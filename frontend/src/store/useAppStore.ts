@@ -1,0 +1,830 @@
+import { create } from 'zustand';
+import { snapToGrid } from '@/lib/gridSnap';
+import { clampFurnitureOnFloor } from '@/lib/furnitureGeometry';
+import { clampModuleOnFloor } from '@/lib/roomGeometry';
+import type { Material, ModuleItem, Project, Quote, Room } from '@/services/types';
+import * as api from '@/services/api';
+import { ApiError } from '@/services/errors';
+import type { FurnitureBuilderType, FurnitureModule } from '@/store/furnitureTypes';
+import { getFurnitureTemplate } from '@/store/furnitureTypes';
+import {
+  addCompartment as addCompartmentStruct,
+  addShelfAtFloorY,
+  addShelfMidInSection,
+  defaultShelfSplitFloorY,
+  makeEqualCompartments,
+  normalizeFurnitureModule,
+  nudgeDivider,
+  nudgeSectionBoundary,
+  removeCompartment as removeCompartmentStruct,
+  removeShelfAtBoundary,
+  setBoundaryFloorY,
+  setCompartmentWidth,
+  setSectionHeight,
+  innerVerticalShelfBounds,
+  compartmentInnerClearM,
+} from '@/lib/furnitureStructure';
+import { defaultMaterialConfig } from '@/lib/furnitureMaterialResolve';
+import type { BoardProjectMode, BoardSpec } from '@/lib/boardOptimization';
+
+export type { FurnitureModule, FurnitureBuilderType } from '@/store/furnitureTypes';
+
+/** Selección de sub-elemento en el mueble (vano, sección, junta de balda, tabique). */
+export type FurniturePick =
+  | { type: 'module' }
+  | { type: 'compartment'; compartmentId: string }
+  | { type: 'section'; compartmentId: string; sectionIndex: number }
+  /** Junta horizontal entre secciones (balda). */
+  | { type: 'shelf'; compartmentId: string; boundaryIndex: number }
+  | { type: 'divider'; boundaryIndex: number };
+
+export type LoadingKey =
+  | 'workspace'
+  | 'creatingProject'
+  | 'creatingRoom'
+  | 'addingModule'
+  | 'removingModule'
+  | 'updatingModule'
+  | 'quote'
+  | 'selectingRoom';
+
+export type LoadingState = Record<LoadingKey, boolean>;
+
+const initialLoading = (): LoadingState => ({
+  workspace: false,
+  creatingProject: false,
+  creatingRoom: false,
+  addingModule: false,
+  removingModule: false,
+  updatingModule: false,
+  quote: false,
+  selectingRoom: false,
+});
+
+function errMessage(e: unknown): string {
+  if (e instanceof ApiError) return e.message;
+  if (e instanceof Error) return e.message;
+  return 'Error inesperado';
+}
+
+export type PlacementDraft = { posX: number; posZ: number };
+
+/** Actualización parcial de un mueble paramétrico (solo frontend). */
+export type FurnitureModuleUpdate = Partial<
+  Pick<
+    FurnitureModule,
+    | 'width'
+    | 'height'
+    | 'depth'
+    | 'thickness'
+    | 'compartments'
+    | 'hasBackPanel'
+    | 'posX'
+    | 'posZ'
+    | 'materialConfig'
+  >
+>;
+
+export type WorkspaceMode = 'furniture' | 'scene';
+
+/** Unidad de visualización en parametría de mueble y cotas 3D (el modelo sigue en metros). */
+export type DimensionDisplayUnit = 'm' | 'mm';
+
+/** Cámara del viewport 3D del editor de mueble (persistente; no se resetea al editar). */
+export type FurnitureViewport3dState = {
+  position: [number, number, number];
+  target: [number, number, number];
+};
+
+/** Vista del editor de mueble en pantalla completa (una a la vez). */
+export type FullscreenEditorView = '2D' | '3D' | 'BOARD';
+
+/** Borrador de dimensiones de habitación (formulario) → vista 3D en vivo sin persistir aún. */
+export type RoomDimensionPreview = {
+  roomId: string;
+  width: number;
+  height: number;
+  depth: number;
+};
+
+type AppState = {
+  project: Project | null;
+  rooms: Room[];
+  activeRoomId: string | null;
+  modules: ModuleItem[];
+  materials: Material[];
+  quote: Quote | null;
+  /** Posición sugerida para el siguiente alta (clic en suelo 3D). */
+  pendingPlacement: PlacementDraft | null;
+  /** Dimensiones en edición (RoomEditor) para sincronizar la caja 3D en tiempo real. */
+  roomDimensionPreview: RoomDimensionPreview | null;
+  loadState: 'idle' | 'loading' | 'error';
+  loading: LoadingState;
+  error: string | null;
+
+  /** Muebles paramétricos en el taller virtual (sin API). */
+  furnitureModules: FurnitureModule[];
+  /** Selección en la escena del taller (muebles). */
+  sceneSelectedModuleId: string | null;
+  /** Modo principal: editor de mueble aislado vs escena en habitación. */
+  workspaceMode: WorkspaceMode;
+  setWorkspaceMode: (mode: WorkspaceMode) => void;
+  dimensionDisplayUnit: DimensionDisplayUnit;
+  setDimensionDisplayUnit: (u: DimensionDisplayUnit) => void;
+
+  /** Modo consumo de tablero: libre vs optimización por placa estándar. */
+  boardProjectMode: BoardProjectMode;
+  boardSpec: BoardSpec;
+  showBoardOptimizationView: boolean;
+  setBoardProjectMode: (mode: BoardProjectMode) => void;
+  setBoardSpec: (partial: Partial<BoardSpec>) => void;
+  setShowBoardOptimizationView: (show: boolean) => void;
+
+  /** Vista 3D del editor de mueble: posición y objetivo de órbita (persisten entre re-renders). */
+  furnitureViewport3d: FurnitureViewport3dState | null;
+  setFurnitureViewport3d: (state: FurnitureViewport3dState) => void;
+  /** Se incrementa al pulsar «Encuadrar» para disparar un encuadre explícito (solo entonces). */
+  furnitureViewportFocusGeneration: number;
+  requestFurnitureViewportFocus: () => void;
+  /** Chrome: tras salir del fullscreen 3D, forzar resize del canvas (sincrónico con fullscreenchange). */
+  furnitureViewportCanvasRelayoutGen: number;
+  requestFurnitureViewportCanvasRelayout: () => void;
+
+  fullscreenView: FullscreenEditorView | null;
+  setFullscreenView: (view: FullscreenEditorView | null) => void;
+  exitFullscreen: () => void | Promise<void>;
+  /** Dispara ajuste a vista en 2D (zoom/pan por defecto) sin remontar el componente. */
+  furniture2DFitGeneration: number;
+  requestFurniture2DFitToView: () => void;
+
+  /** Sub-selección (vano / balda / tabique) para el mueble activo. */
+  furniturePick: { moduleId: string | null; pick: FurniturePick | null };
+  setFurniturePick: (pick: FurniturePick | null) => void;
+  nudgeDividerBoundary: (moduleId: string, boundaryIndex: number, deltaWidthM: number) => void;
+  updateCompartmentWidth: (moduleId: string, compartmentId: string, widthM: number) => void;
+  addCompartmentToModule: (moduleId: string) => void;
+  removeCompartmentFromModule: (moduleId: string, compartmentId: string) => void;
+  addShelfToModule: (moduleId: string, compartmentId: string, heightM?: number) => void;
+  /** Cota Y de la junta (suelo del mueble, m). */
+  updateShelfHeightInModule: (
+    moduleId: string,
+    compartmentId: string,
+    boundaryIndex: number,
+    yFloorM: number,
+  ) => void;
+  removeShelfFromModule: (moduleId: string, compartmentId: string, boundaryIndex: number) => void;
+  /** Inserta balda a mitad del tramo vertical indicado. */
+  addShelfMidInSectionInModule: (
+    moduleId: string,
+    compartmentId: string,
+    sectionIndex: number,
+  ) => void;
+  /** Elimina lo seleccionado (vano, tabique, balda o fusiona tramo). No aplica si la selección es solo el módulo. */
+  deleteFurniturePickTarget: (moduleId: string) => void;
+  nudgeSectionBoundaryInModule: (
+    moduleId: string,
+    compartmentId: string,
+    boundaryIndex: number,
+    deltaHeightM: number,
+  ) => void;
+  setSectionHeightInModule: (
+    moduleId: string,
+    compartmentId: string,
+    sectionIndex: number,
+    heightM: number,
+  ) => void;
+
+  setPendingPlacement: (value: PlacementDraft | null) => void;
+  setRoomDimensionPreview: (value: RoomDimensionPreview | null) => void;
+  setSceneSelectedModuleId: (id: string | null) => void;
+  /** Seleccionar mueble en escena. */
+  selectModule: (id: string | null) => void;
+  /** Quitar mueble activo y sub-selección (p. ej. cerrar proyecto). */
+  clearSelection: () => void;
+  /** Solo quita vano/sección/balda/tabique; el mueble sigue seleccionado en el editor. */
+  resetFurnitureSubPick: () => void;
+  addFurnitureModule: (type: FurnitureBuilderType) => void;
+  updateFurnitureModule: (moduleId: string, partial: FurnitureModuleUpdate) => void;
+  removeFurnitureModule: (moduleId: string) => void;
+  createProject: (name: string) => Promise<Project>;
+  selectRoom: (id: string | null) => Promise<void>;
+  loadWorkspace: (projectId: string) => Promise<void>;
+  createRoom: (dims: { width: number; height: number; depth: number }) => Promise<void>;
+  updateRoomDimensions: (
+    roomId: string,
+    dims: { width: number; height: number; depth: number },
+  ) => Promise<void>;
+  addModule: (payload: {
+    type: string;
+    width: number;
+    height: number;
+    depth: number;
+    materialId: string;
+    posX?: number;
+    posZ?: number;
+  }) => Promise<void>;
+  updateModulePosition: (moduleId: string, pos: PlacementDraft) => Promise<void>;
+  removeModule: (moduleId: string) => Promise<void>;
+  refreshQuote: () => Promise<void>;
+  clearError: () => void;
+};
+
+function getEffectiveRoom(get: () => AppState): Room | null {
+  const s = get();
+  const roomId = s.activeRoomId;
+  if (!roomId) return null;
+  const room = s.rooms.find((r) => r.id === roomId);
+  if (!room) return null;
+  const preview = s.roomDimensionPreview;
+  if (preview && preview.roomId === room.id) {
+    return { ...room, width: preview.width, height: preview.height, depth: preview.depth };
+  }
+  return room;
+}
+
+export const useAppStore = create<AppState>((set, get) => ({
+  project: null,
+  rooms: [],
+  activeRoomId: null,
+  modules: [],
+  materials: [],
+  quote: null,
+  pendingPlacement: null,
+  roomDimensionPreview: null,
+  loadState: 'idle',
+  loading: initialLoading(),
+  error: null,
+
+  furnitureModules: [],
+  sceneSelectedModuleId: null,
+  workspaceMode: 'furniture',
+  setWorkspaceMode: (mode) => set({ workspaceMode: mode }),
+  dimensionDisplayUnit: 'm',
+  setDimensionDisplayUnit: (u) => set({ dimensionDisplayUnit: u }),
+
+  boardProjectMode: 'free',
+  boardSpec: { width: 2.8, height: 2.07, thickness: 0.019 },
+  showBoardOptimizationView: false,
+  setBoardProjectMode: (mode) => set({ boardProjectMode: mode }),
+  setBoardSpec: (partial) =>
+    set((s) => ({
+      boardSpec: { ...s.boardSpec, ...partial },
+    })),
+  setShowBoardOptimizationView: (show) => set({ showBoardOptimizationView: show }),
+
+  furnitureViewport3d: null,
+  setFurnitureViewport3d: (state) => set({ furnitureViewport3d: state }),
+  furnitureViewportFocusGeneration: 0,
+  requestFurnitureViewportFocus: () =>
+    set((s) => ({ furnitureViewportFocusGeneration: s.furnitureViewportFocusGeneration + 1 })),
+
+  furnitureViewportCanvasRelayoutGen: 0,
+  requestFurnitureViewportCanvasRelayout: () =>
+    set((s) => ({
+      furnitureViewportCanvasRelayoutGen: s.furnitureViewportCanvasRelayoutGen + 1,
+    })),
+
+  fullscreenView: null,
+  setFullscreenView: (view) => set({ fullscreenView: view }),
+  exitFullscreen: () => {
+    if (document.fullscreenElement) {
+      return document.exitFullscreen();
+    }
+  },
+  furniture2DFitGeneration: 0,
+  requestFurniture2DFitToView: () =>
+    set((s) => ({ furniture2DFitGeneration: s.furniture2DFitGeneration + 1 })),
+
+  furniturePick: { moduleId: null, pick: null },
+  setFurniturePick: (pick) =>
+    set((s) =>
+      s.sceneSelectedModuleId
+        ? { furniturePick: { moduleId: s.sceneSelectedModuleId, pick: pick ?? null } }
+        : {},
+    ),
+
+  nudgeDividerBoundary: (moduleId, boundaryIndex, deltaWidthM) => {
+    const m = get().furnitureModules.find((x) => x.id === moduleId);
+    if (!m) return;
+    const next = nudgeDivider(m.compartments, boundaryIndex, deltaWidthM);
+    if (!next) return;
+    get().updateFurnitureModule(moduleId, { compartments: next });
+  },
+
+  updateCompartmentWidth: (moduleId, compartmentId, widthM) => {
+    const m = get().furnitureModules.find((x) => x.id === moduleId);
+    if (!m) return;
+    const next = setCompartmentWidth(m.compartments, compartmentId, widthM, m.width);
+    get().updateFurnitureModule(moduleId, { compartments: next });
+  },
+
+  addCompartmentToModule: (moduleId) => {
+    const m = get().furnitureModules.find((x) => x.id === moduleId);
+    if (!m) return;
+    const next = addCompartmentStruct(m.compartments);
+    get().updateFurnitureModule(moduleId, { compartments: next });
+  },
+
+  removeCompartmentFromModule: (moduleId, compartmentId) => {
+    const m = get().furnitureModules.find((x) => x.id === moduleId);
+    if (!m) return;
+    const comps = removeCompartmentStruct(m.compartments, compartmentId);
+    get().updateFurnitureModule(moduleId, { compartments: comps });
+  },
+
+  addShelfToModule: (moduleId, compartmentId, heightM) => {
+    const m = get().furnitureModules.find((x) => x.id === moduleId);
+    if (!m) return;
+    if (!m.compartments.some((c) => c.id === compartmentId)) return;
+    const y = heightM ?? defaultShelfSplitFloorY(m, compartmentId);
+    const next = addShelfAtFloorY(m.compartments, compartmentId, y, m);
+    get().updateFurnitureModule(moduleId, { compartments: next });
+  },
+
+  updateShelfHeightInModule: (moduleId, compartmentId, boundaryIndex, yFloorM) => {
+    const m = get().furnitureModules.find((x) => x.id === moduleId);
+    if (!m) return;
+    const { yMin } = innerVerticalShelfBounds(m);
+    const next = setBoundaryFloorY(m.compartments, compartmentId, boundaryIndex, yFloorM, yMin);
+    get().updateFurnitureModule(moduleId, { compartments: next });
+  },
+
+  removeShelfFromModule: (moduleId, compartmentId, boundaryIndex) => {
+    const m = get().furnitureModules.find((x) => x.id === moduleId);
+    if (!m) return;
+    const innerClear = compartmentInnerClearM(m);
+    const next = removeShelfAtBoundary(m.compartments, compartmentId, boundaryIndex, innerClear);
+    get().updateFurnitureModule(moduleId, { compartments: next });
+  },
+
+  addShelfMidInSectionInModule: (moduleId, compartmentId, sectionIndex) => {
+    const m = get().furnitureModules.find((x) => x.id === moduleId);
+    if (!m) return;
+    const next = addShelfMidInSection(m.compartments, compartmentId, sectionIndex, m);
+    get().updateFurnitureModule(moduleId, { compartments: next });
+  },
+
+  deleteFurniturePickTarget: (moduleId) => {
+    const fp = get().furniturePick;
+    if (fp.moduleId !== moduleId || !fp.pick || fp.pick.type === 'module') return;
+    const m = get().furnitureModules.find((x) => x.id === moduleId);
+    if (!m) return;
+    const pick = fp.pick;
+
+    if (pick.type === 'compartment') {
+      if (m.compartments.length <= 1) return;
+      get().removeCompartmentFromModule(moduleId, pick.compartmentId);
+      get().resetFurnitureSubPick();
+      return;
+    }
+
+    if (pick.type === 'divider') {
+      const r = pick.boundaryIndex + 1;
+      if (m.compartments.length <= 1 || r >= m.compartments.length) return;
+      const leftId = m.compartments[pick.boundaryIndex].id;
+      const rightId = m.compartments[r].id;
+      get().removeCompartmentFromModule(moduleId, rightId);
+      get().setFurniturePick({ type: 'compartment', compartmentId: leftId });
+      return;
+    }
+
+    if (pick.type === 'shelf') {
+      get().removeShelfFromModule(moduleId, pick.compartmentId, pick.boundaryIndex);
+      get().setFurniturePick({ type: 'compartment', compartmentId: pick.compartmentId });
+      return;
+    }
+
+    if (pick.type === 'section') {
+      const c = m.compartments.find((x) => x.id === pick.compartmentId);
+      if (!c?.sections || c.sections.length <= 1) return;
+      const si = pick.sectionIndex;
+      const removedB = si < c.sections.length - 1 ? si : si - 1;
+      get().removeShelfFromModule(moduleId, pick.compartmentId, removedB);
+      const m2 = get().furnitureModules.find((x) => x.id === moduleId);
+      const c2 = m2?.compartments.find((x) => x.id === pick.compartmentId);
+      if (c2?.sections?.length) {
+        let newSi = si;
+        if (si < removedB) newSi = si;
+        else if (si > removedB + 1) newSi = si - 1;
+        else newSi = removedB;
+        newSi = Math.max(0, Math.min(newSi, c2.sections.length - 1));
+        get().setFurniturePick({
+          type: 'section',
+          compartmentId: pick.compartmentId,
+          sectionIndex: newSi,
+        });
+      } else {
+        get().setFurniturePick({ type: 'compartment', compartmentId: pick.compartmentId });
+      }
+    }
+  },
+
+  nudgeSectionBoundaryInModule: (moduleId, compartmentId, boundaryIndex, deltaHeightM) => {
+    const m = get().furnitureModules.find((x) => x.id === moduleId);
+    if (!m) return;
+    const next = nudgeSectionBoundary(m.compartments, compartmentId, boundaryIndex, deltaHeightM);
+    get().updateFurnitureModule(moduleId, { compartments: next });
+  },
+
+  setSectionHeightInModule: (moduleId, compartmentId, sectionIndex, heightM) => {
+    const m = get().furnitureModules.find((x) => x.id === moduleId);
+    if (!m) return;
+    const innerClear = compartmentInnerClearM(m);
+    const next = setSectionHeight(m.compartments, compartmentId, sectionIndex, heightM, innerClear);
+    get().updateFurnitureModule(moduleId, { compartments: next });
+  },
+
+  setPendingPlacement: (value) => set({ pendingPlacement: value }),
+  setRoomDimensionPreview: (value) => set({ roomDimensionPreview: value }),
+  setSceneSelectedModuleId: (id) => set({ sceneSelectedModuleId: id }),
+  selectModule: (id) =>
+    set({
+      sceneSelectedModuleId: id,
+      furniturePick:
+        id === null ? { moduleId: null, pick: null } : { moduleId: id, pick: { type: 'module' } },
+    }),
+
+  clearSelection: () =>
+    set({
+      sceneSelectedModuleId: null,
+      furniturePick: { moduleId: null, pick: null },
+    }),
+
+  resetFurnitureSubPick: () =>
+    set((s) =>
+      s.sceneSelectedModuleId
+        ? {
+            furniturePick: {
+              moduleId: s.sceneSelectedModuleId,
+              pick: { type: 'module' },
+            },
+          }
+        : {},
+    ),
+
+  addFurnitureModule: (type) => {
+    const tpl = getFurnitureTemplate(type);
+    const id = crypto.randomUUID();
+    const index = get().furnitureModules.length;
+    const rawX = snapToGrid((index % 6) * 0.75 - 1.875);
+    const rawZ = snapToGrid(Math.floor(index / 6) * 0.65);
+    const clamped = clampFurnitureOnFloor(rawX, rawZ, tpl.defaultWidth, tpl.defaultDepth);
+    const compartments = makeEqualCompartments(tpl.defaultWidth, tpl.defaultCompartmentCount);
+    const mod = normalizeFurnitureModule({
+      id,
+      type,
+      width: tpl.defaultWidth,
+      height: tpl.defaultHeight,
+      depth: tpl.defaultDepth,
+      thickness: tpl.defaultThickness,
+      compartments,
+      hasBackPanel: tpl.defaultHasBackPanel,
+      posX: snapToGrid(clamped.posX),
+      posZ: snapToGrid(clamped.posZ),
+      frameColor: tpl.frameColor,
+      materialConfig: defaultMaterialConfig(),
+    });
+    set({
+      furnitureModules: [...get().furnitureModules, mod],
+      sceneSelectedModuleId: id,
+      furniturePick: { moduleId: id, pick: { type: 'module' } },
+      error: null,
+    });
+  },
+
+  updateFurnitureModule: (moduleId, partial) => {
+    const idx = get().furnitureModules.findIndex((m) => m.id === moduleId);
+    if (idx < 0) return;
+    const prev = get().furnitureModules[idx];
+    let next: FurnitureModule = { ...prev, ...partial };
+    next = normalizeFurnitureModule(next);
+
+    const c = clampFurnitureOnFloor(next.posX, next.posZ, next.width, next.depth);
+    next.posX = snapToGrid(c.posX);
+    next.posZ = snapToGrid(c.posZ);
+
+    set((s) => ({
+      furnitureModules: s.furnitureModules.map((m) => (m.id === moduleId ? next : m)),
+    }));
+  },
+
+  removeFurnitureModule: (moduleId) => {
+    set((s) => ({
+      furnitureModules: s.furnitureModules.filter((m) => m.id !== moduleId),
+      sceneSelectedModuleId:
+        s.sceneSelectedModuleId === moduleId ? null : s.sceneSelectedModuleId,
+      furniturePick:
+        s.furniturePick?.moduleId === moduleId ? { moduleId: null, pick: null } : s.furniturePick,
+    }));
+  },
+
+  createProject: async (name) => {
+    set((s) => ({
+      loading: { ...s.loading, creatingProject: true },
+      error: null,
+    }));
+    try {
+      const project = await api.createProject(name);
+      set((s) => ({
+        loading: { ...s.loading, creatingProject: false },
+      }));
+      return project;
+    } catch (e) {
+      set((s) => ({
+        loading: { ...s.loading, creatingProject: false },
+        error: errMessage(e),
+      }));
+      throw e;
+    }
+  },
+
+  selectRoom: async (id) => {
+    if (!id) {
+      set((s) => ({
+        activeRoomId: null,
+        modules: [],
+        pendingPlacement: null,
+        roomDimensionPreview: null,
+        sceneSelectedModuleId: null,
+        furniturePick: { moduleId: null, pick: null },
+        error: null,
+        loading: { ...s.loading, selectingRoom: false },
+      }));
+      return;
+    }
+    set((s) => ({
+      activeRoomId: id,
+      error: null,
+      roomDimensionPreview: null,
+      sceneSelectedModuleId: null,
+      furniturePick: { moduleId: null, pick: null },
+      loading: { ...s.loading, selectingRoom: true },
+    }));
+    try {
+      const all = await api.listModules();
+      set((s) => ({
+        modules: all.filter((m) => m.roomId === id),
+        pendingPlacement: null,
+        roomDimensionPreview: null,
+        loading: { ...s.loading, selectingRoom: false },
+      }));
+    } catch (e) {
+      set((s) => ({
+        loading: { ...s.loading, selectingRoom: false },
+        error: errMessage(e),
+      }));
+    }
+  },
+
+  loadWorkspace: async (projectId) => {
+    set((s) => ({
+      loadState: 'loading',
+      error: null,
+      loading: { ...s.loading, workspace: true },
+    }));
+    try {
+      const [project, roomsAll, modulesAll, materials] = await Promise.all([
+        api.getProject(projectId),
+        api.listRooms(),
+        api.listModules(),
+        api.listMaterials(),
+      ]);
+      const rooms = roomsAll.filter((r) => r.projectId === projectId);
+      let activeRoomId = get().activeRoomId;
+      if (activeRoomId && !rooms.some((r) => r.id === activeRoomId)) {
+        activeRoomId = null;
+      }
+      if (!activeRoomId && rooms.length > 0) {
+        activeRoomId = rooms[0].id;
+      }
+      const modules = activeRoomId
+        ? modulesAll.filter((m) => m.roomId === activeRoomId)
+        : [];
+      let quote: Quote | null = null;
+      try {
+        quote = await api.getQuote(projectId);
+      } catch {
+        quote = null;
+      }
+      set((s) => ({
+        project,
+        rooms,
+        activeRoomId,
+        modules,
+        materials,
+        quote,
+        pendingPlacement: null,
+        roomDimensionPreview: null,
+        furnitureModules: [],
+        sceneSelectedModuleId: null,
+        furniturePick: { moduleId: null, pick: null },
+        boardProjectMode: 'free',
+        showBoardOptimizationView: false,
+        loadState: 'idle',
+        loading: { ...s.loading, workspace: false },
+      }));
+    } catch (e) {
+      set((s) => ({
+        loadState: 'error',
+        error: errMessage(e),
+        loading: { ...s.loading, workspace: false },
+      }));
+    }
+  },
+
+  createRoom: async (dims) => {
+    const project = get().project;
+    if (!project) return;
+    set((s) => ({
+      loading: { ...s.loading, creatingRoom: true },
+      error: null,
+    }));
+    try {
+      const room = await api.createRoom({ projectId: project.id, ...dims });
+      const rooms = [...get().rooms, room].sort((a, b) => a.id.localeCompare(b.id));
+      set((s) => ({
+        rooms,
+        activeRoomId: room.id,
+        modules: [],
+        pendingPlacement: null,
+        roomDimensionPreview: null,
+        sceneSelectedModuleId: null,
+        loading: { ...s.loading, creatingRoom: false },
+      }));
+      await get().refreshQuote();
+    } catch (e) {
+      set((s) => ({
+        loading: { ...s.loading, creatingRoom: false },
+        error: errMessage(e),
+      }));
+    }
+  },
+
+  updateRoomDimensions: async (roomId, dims) => {
+    const prevRooms = get().rooms;
+    set((s) => ({
+      error: null,
+      rooms: s.rooms.map((r) => (r.id === roomId ? { ...r, ...dims } : r)),
+      roomDimensionPreview: null,
+    }));
+    try {
+      await api.updateRoom(roomId, dims);
+    } catch (e) {
+      set({ rooms: prevRooms, error: errMessage(e) });
+    }
+  },
+
+  addModule: async (payload) => {
+    const roomId = get().activeRoomId;
+    if (!roomId) {
+      set({ error: 'Selecciona o crea una habitación primero.' });
+      return;
+    }
+    const effectiveRoom = getEffectiveRoom(get);
+    if (!effectiveRoom) {
+      set({ error: 'Habitación no encontrada' });
+      return;
+    }
+    const clamped = clampModuleOnFloor(
+      payload.posX ?? 0,
+      payload.posZ ?? 0,
+      effectiveRoom.width,
+      effectiveRoom.depth,
+      payload.width,
+      payload.depth,
+    );
+    const optimisticId = `optimistic-${crypto.randomUUID()}`;
+    const optimisticModule: ModuleItem = {
+      id: optimisticId,
+      roomId,
+      type: payload.type,
+      width: payload.width,
+      height: payload.height,
+      depth: payload.depth,
+      materialId: payload.materialId,
+      posX: clamped.posX,
+      posZ: clamped.posZ,
+    };
+    set((s) => ({
+      modules: [...s.modules, optimisticModule],
+      loading: { ...s.loading, addingModule: true },
+      error: null,
+    }));
+    try {
+      const created = await api.addModule({
+        roomId,
+        ...payload,
+        posX: clamped.posX,
+        posZ: clamped.posZ,
+      });
+      set((s) => ({
+        modules: s.modules.map((m) => (m.id === optimisticId ? created : m)),
+        pendingPlacement: null,
+        loading: { ...s.loading, addingModule: false },
+      }));
+      void get().refreshQuote();
+    } catch (e) {
+      set((s) => ({
+        modules: s.modules.filter((m) => m.id !== optimisticId),
+        loading: { ...s.loading, addingModule: false },
+        error: errMessage(e),
+      }));
+    }
+  },
+
+  updateModulePosition: async (moduleId, pos) => {
+    const fm = get().furnitureModules.find((m) => m.id === moduleId);
+    if (fm) {
+      const clamped = clampFurnitureOnFloor(pos.posX, pos.posZ, fm.width, fm.depth);
+      get().updateFurnitureModule(moduleId, {
+        posX: snapToGrid(clamped.posX),
+        posZ: snapToGrid(clamped.posZ),
+      });
+      return;
+    }
+
+    const effectiveRoom = getEffectiveRoom(get);
+    if (!effectiveRoom) return;
+
+    const mod = get().modules.find((m) => m.id === moduleId);
+    if (!mod) return;
+    const clamped = clampModuleOnFloor(
+      pos.posX,
+      pos.posZ,
+      effectiveRoom.width,
+      effectiveRoom.depth,
+      mod.width,
+      mod.depth,
+    );
+    const posX = snapToGrid(clamped.posX);
+    const posZ = snapToGrid(clamped.posZ);
+    const snapshot = get().modules;
+    set((s) => ({
+      modules: s.modules.map((m) =>
+        m.id === moduleId ? { ...m, posX, posZ } : m,
+      ),
+      loading: { ...s.loading, updatingModule: true },
+      error: null,
+    }));
+    try {
+      await api.patchModule(moduleId, { posX, posZ });
+      set((s) => ({ loading: { ...s.loading, updatingModule: false } }));
+      void get().refreshQuote();
+    } catch (e) {
+      set((s) => ({
+        modules: snapshot,
+        loading: { ...s.loading, updatingModule: false },
+        error: errMessage(e),
+      }));
+    }
+  },
+
+  removeModule: async (moduleId) => {
+    if (get().furnitureModules.some((m) => m.id === moduleId)) {
+      get().removeFurnitureModule(moduleId);
+      return;
+    }
+
+    const snapshot = get().modules;
+    set((s) => ({
+      modules: s.modules.filter((m) => m.id !== moduleId),
+      loading: { ...s.loading, removingModule: true },
+      error: null,
+    }));
+    try {
+      await api.deleteModule(moduleId);
+      set((s) => ({ loading: { ...s.loading, removingModule: false } }));
+      void get().refreshQuote();
+    } catch (e) {
+      set((s) => ({
+        modules: snapshot,
+        loading: { ...s.loading, removingModule: false },
+        error: errMessage(e),
+      }));
+    }
+  },
+
+  refreshQuote: async () => {
+    const project = get().project;
+    if (!project) return;
+    set((s) => ({
+      loading: { ...s.loading, quote: true },
+      error: null,
+    }));
+    try {
+      const quote = await api.getQuote(project.id);
+      set((s) => ({
+        quote,
+        loading: { ...s.loading, quote: false },
+      }));
+    } catch (e) {
+      set((s) => ({
+        quote: null,
+        loading: { ...s.loading, quote: false },
+        error: errMessage(e),
+      }));
+    }
+  },
+
+  clearError: () => set({ error: null }),
+}));

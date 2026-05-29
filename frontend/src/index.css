@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Chrome + canvas WebGL: clip no basta en body/#root; evita barra horizontal tras exitFullscreen. */
+html,
+body,
+#root {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+body {
+  @apply bg-surface text-ink min-h-screen;
+}
+
+/* Refuerzo si algún estilo inline deja el canvas más ancho que el flex parent */
+[data-furniture-editor-3d] canvas {
+  max-width: 100% !important;
+}

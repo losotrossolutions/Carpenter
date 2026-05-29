@@ -1,0 +1,46 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Material } from '@prisma/client';
+import { CreateMaterialDto } from '../dto/create-material.dto';
+import { UpdateMaterialDto } from '../dto/update-material.dto';
+import { MaterialRepository } from '../domain/material.repository';
+
+@Injectable()
+export class MaterialService {
+  constructor(private readonly materialRepository: MaterialRepository) {}
+
+  create(dto: CreateMaterialDto): Promise<Material> {
+    return this.materialRepository.create({
+      name: dto.name,
+      price: dto.price,
+    });
+  }
+
+  findAll(): Promise<Material[]> {
+    return this.materialRepository.findAll();
+  }
+
+  async findOne(id: string): Promise<Material> {
+    const material = await this.materialRepository.findById(id);
+    if (!material) {
+      throw new NotFoundException(`Material with id ${id} not found`);
+    }
+    return material;
+  }
+
+  async update(id: string, dto: UpdateMaterialDto): Promise<Material> {
+    await this.ensureExists(id);
+    return this.materialRepository.update(id, dto);
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.ensureExists(id);
+    await this.materialRepository.delete(id);
+  }
+
+  private async ensureExists(id: string): Promise<void> {
+    const exists = await this.materialRepository.findById(id);
+    if (!exists) {
+      throw new NotFoundException(`Material with id ${id} not found`);
+    }
+  }
+}

@@ -1,0 +1,92 @@
+import { useMemo } from 'react';
+import type { FurnitureModule } from '@/store/furnitureTypes';
+import { calculateFurnitureCost } from '@/services/costCalculator';
+
+type Props = {
+  modules: FurnitureModule[];
+  selectedModuleId: string | null;
+};
+
+function eur(n: number): string {
+  return new Intl.NumberFormat('es-ES', {
+    style: 'currency',
+    currency: 'EUR',
+    maximumFractionDigits: 2,
+  }).format(n);
+}
+
+export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
+  const totals = useMemo(() => {
+    const selected = selectedModuleId
+      ? modules.find((m) => m.id === selectedModuleId) ?? null
+      : null;
+    const selectedCost = selected ? calculateFurnitureCost(selected) : null;
+
+    const all = modules.map((m) => calculateFurnitureCost(m));
+    const projectPanels = all.reduce((s, c) => s + c.panelsSubtotal, 0);
+    const projectShelves = all.reduce((s, c) => s + c.shelvesSubtotal, 0);
+    const projectTotal = all.reduce((s, c) => s + c.total, 0);
+
+    return { selected, selectedCost, projectPanels, projectShelves, projectTotal };
+  }, [modules, selectedModuleId]);
+
+  return (
+    <section className="rounded-xl border border-amber-200/80 bg-amber-50/90 px-4 py-3 text-amber-950 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-amber-900/85">
+          Presupuesto
+        </h3>
+        <span className="text-[11px] text-amber-900/85">
+          {modules.length} {modules.length === 1 ? 'mueble' : 'muebles'}
+        </span>
+      </div>
+
+      <div className="mt-2 grid gap-2 text-sm md:grid-cols-2">
+        <div className="rounded-lg border border-amber-200/80 bg-white/70 px-3 py-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-900/80">
+            Proyecto
+          </p>
+          <p className="mt-1 flex justify-between text-[12px]">
+            <span>Paneles</span>
+            <span>{eur(totals.projectPanels)}</span>
+          </p>
+          <p className="flex justify-between text-[12px]">
+            <span>Baldas</span>
+            <span>{eur(totals.projectShelves)}</span>
+          </p>
+          <p className="mt-1 flex justify-between border-t border-amber-200/80 pt-1 font-semibold">
+            <span>Total</span>
+            <span>{eur(totals.projectTotal)}</span>
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-amber-200/80 bg-white/70 px-3 py-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-900/80">
+            Mueble seleccionado
+          </p>
+          {totals.selected && totals.selectedCost ? (
+            <>
+              <p className="mt-1 flex justify-between text-[12px]">
+                <span>Paneles</span>
+                <span>{eur(totals.selectedCost.panelsSubtotal)}</span>
+              </p>
+              <p className="flex justify-between text-[12px]">
+                <span>Baldas</span>
+                <span>{eur(totals.selectedCost.shelvesSubtotal)}</span>
+              </p>
+              <p className="mt-1 flex justify-between border-t border-amber-200/80 pt-1 font-semibold">
+                <span>Total</span>
+                <span>{eur(totals.selectedCost.total)}</span>
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-[12px] text-amber-900/80">
+              Selecciona un mueble para ver su detalle.
+            </p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
