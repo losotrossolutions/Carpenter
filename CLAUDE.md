@@ -9,6 +9,23 @@ Cada una tiene su propio `package.json` y `node_modules`; no hay workspaces de n
 
 ## Comandos
 
+### Base de datos (Docker)
+
+`docker-compose.yml` levanta solo PostgreSQL 16 (`postgres:16-alpine`, contenedor `carpenter-postgres`, puerto `5432`, BD `carpenter`, datos en el volumen `postgres_data`). La API y el frontend se ejecutan fuera de Docker.
+
+```bash
+docker compose up -d      # arrancar PostgreSQL
+docker compose down       # parar (conserva datos); `down -v` borra el volumen
+```
+
+`.env` para usarlo (credenciales de desarrollo definidas en el compose):
+
+```
+DATABASE_URL="postgresql://postgres:admin@localhost:5432/carpenter?schema=public"
+```
+
+Primer arranque: `docker compose up -d` → `npm run prisma:migrate` → `npm run start:dev`.
+
 ### Backend (raíz)
 
 ```bash
