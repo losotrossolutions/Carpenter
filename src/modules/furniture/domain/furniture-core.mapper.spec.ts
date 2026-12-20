@@ -1,0 +1,50 @@
+import type { Furniture, Material } from '@prisma/client';
+import { furnitureToCoreModule, materialsToCatalog } from './furniture-core.mapper';
+
+const MAT_A = '33333333-3333-4333-8333-333333333333';
+
+function row(): Furniture {
+  return {
+    id: '22222222-2222-4222-8222-222222222222',
+    projectId: '11111111-1111-4111-8111-111111111111',
+    type: 'base_cabinet',
+    name: 'Bajo',
+    width: 0.6,
+    height: 0.8,
+    depth: 0.5,
+    thickness: 0.018,
+    hasBackPanel: true,
+    posX: 1,
+    posZ: 2,
+    frameColor: '#8b7355',
+    compartments: [
+      { id: 'c1', width: 0.1, sections: [{ id: 's1', height: 0.5 }] },
+      { id: 'c2', width: 0.1, sections: [{ id: 's2', height: 0.5 }] },
+    ],
+    materialConfig: {
+      defaultMaterialId: MAT_A,
+      overrides: { panels: {}, shelves: {}, compartments: {} },
+    },
+    schemaVersion: 1,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  } as unknown as Furniture;
+}
+
+describe('furniture-core.mapper', () => {
+  it('convierte materiales a catálogo con precio numérico', () => {
+    const catalog = materialsToCatalog([
+      { id: MAT_A, name: 'Melamina', price: '24000.50' } as unknown as Material,
+    ]);
+    expect(catalog).toEqual([{ id: MAT_A, name: 'Melamina', pricePerM2: 24000.5 }]);
+  });
+
+  it('lee una fila sin normalizar como módulo coherente', () => {
+    const catalog = [{ id: MAT_A, name: 'Melamina', pricePerM2: 1 }];
+    const mod = furnitureToCoreModule(row(), catalog);
+    const sum = mod.compartments.reduce((s, c) => s + c.width, 0);
+    expect(sum).toBeCloseTo(0.6, 6);
+    expect(mod.id).toBe('22222222-2222-4222-8222-222222222222');
+    expect(mod.materialConfig?.defaultMaterialId).toBe(MAT_A);
+  });
+});

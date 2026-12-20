@@ -30,11 +30,41 @@ function buildDto(): CreateFurnitureDto {
   } as CreateFurnitureDto;
 }
 
+function existingRow(over: Record<string, unknown> = {}) {
+  return {
+    id: FURNITURE_ID,
+    projectId: PROJECT_ID,
+    type: 'base_cabinet',
+    name: null,
+    width: 0.6,
+    height: 0.8,
+    depth: 0.5,
+    thickness: 0.018,
+    hasBackPanel: true,
+    posX: 0,
+    posZ: 0,
+    frameColor: '#8b7355',
+    compartments: [
+      { id: 'c1', width: 0.3, sections: [{ id: 's1', height: 0.764 }] },
+      { id: 'c2', width: 0.3, sections: [{ id: 's2', height: 0.764 }] },
+    ],
+    materialConfig: {
+      defaultMaterialId: MATERIAL_ID,
+      overrides: { panels: {}, shelves: {}, compartments: {} },
+    },
+    ...over,
+  };
+}
+
+function sumWidths(compartments: unknown): number {
+  return (compartments as { width: number }[]).reduce((s, c) => s + c.width, 0);
+}
+
 function setup(options: { project?: boolean; existing?: boolean; materials?: string[] }) {
   const repository = {
     create: jest.fn().mockImplementation((data) => Promise.resolve(data)),
     findAllByProject: jest.fn().mockResolvedValue([]),
-    findById: jest.fn().mockResolvedValue(options.existing ? { id: FURNITURE_ID } : null),
+    findById: jest.fn().mockResolvedValue(options.existing ? existingRow() : null),
     update: jest.fn().mockImplementation((_id, data) => Promise.resolve(data)),
     delete: jest.fn().mockResolvedValue(undefined),
   };
@@ -45,7 +75,13 @@ function setup(options: { project?: boolean; existing?: boolean; materials?: str
     material: {
       findMany: jest
         .fn()
-        .mockResolvedValue((options.materials ?? [MATERIAL_ID, OTHER_MATERIAL_ID]).map((id) => ({ id }))),
+        .mockResolvedValue(
+          (options.materials ?? [MATERIAL_ID, OTHER_MATERIAL_ID]).map((id) => ({
+            id,
+            name: `Mat ${id}`,
+            price: '24000',
+          })),
+        ),
     },
   };
   const service = new FurnitureService(
@@ -125,5 +161,59 @@ describe('FurnitureService', () => {
     const { service, repository } = setup({});
     await service.findAllByProject(PROJECT_ID);
     expect(repository.findAllByProject).toHaveBeenCalledWith(PROJECT_ID);
+  });
+  it('create normaliza vanos que no suman el ancho', async () => {
+    const { service, repository } = setup({});
+    const dto = buildDto();
+    dto.width = 0.8;
+    await service.create(dto);
+    const saved = repository.create.mock.calls[0][0];
+    expect(saved.width).toBe(0.8);
+    expect(sumWidths(saved.compartments)).toBeCloseTo(0.8, 6);
+  });
+
+  it('update con vanos incoherentes guarda la suma igual al ancho', async () => {
+    const { service, repository } = setup({ existing: true });
+    await service.update(FURNITURE_ID, {
+      compartments: [
+        { id: 'c1', width: 0.1, sections: [{ id: 's1', height: 0.764 }] },
+        { id: 'c2', width: 0.1, sections: [{ id: 's2', height: 0.764 }] },
+      ],
+    });
+    const data = repository.update.mock.calls[0][1];
+    expect(sumWidths(data.compartments)).toBeCloseTo(0.6, 6);
+  });
+
+  it('update solo de width reescala los vanos existentes', async () => {
+    const { service, repository } = setup({ existing: true });
+    await service.update(FURNITURE_ID, { width: 1 });
+    const data = repository.update.mock.calls[0][1];
+    expect(data.width).toBe(1);
+    expect(sumWidths(data.compartments)).toBeCloseTo(1, 6);
+  });
+
+  it('update solo de posX no envía los demás campos opcionales', async () => {
+    const { service, repository } = setup({ existing: true });
+    await service.update(FURNITURE_ID, { posX: 2 });
+    const data = repository.update.mock.calls[0][1];
+    expect(data.posX).toBe(2);
+    expect(data.hasBackPanel).toBeUndefined();
+    expect(data.frameColor).toBeUndefined();
+    expect(data.type).toBeUndefined();
+    expect(data.name).toBeUndefined();
+    expect(data.posZ).toBeUndefined();
+  });
+
+  it('getCutList devuelve las piezas del mueble', async () => {
+    const { service } = setup({ existing: true });
+    const pieces = await service.getCutList(FURNITURE_ID);
+    expect(pieces.length).toBeGreaterThan(0);
+    expect(pieces.every((p) => p.moduleId === FURNITURE_ID)).toBe(true);
+    expect(pieces.map((p) => p.panelId)).toContain('panel-left');
+  });
+
+  it('getCutList responde 404 si el mueble no existe', async () => {
+    const { service } = setup({});
+    await expect(service.getCutList(FURNITURE_ID)).rejects.toBeInstanceOf(NotFoundException);
   });
 });
