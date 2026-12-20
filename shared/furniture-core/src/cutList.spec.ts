@@ -1,14 +1,35 @@
-import { buildCutList, labelForPanel } from './cutList';
+import {
+  buildCutList,
+  EDGE_WASTE_PER_EDGE_M,
+  edgeBandingMeters,
+  edgeBandingMetersById,
+  labelForPanel,
+} from './cutList';
 import { buildFurniturePanels } from './geometry';
 import { resolveBoardMaterialId } from './materials';
 import { DEFAULT_CONSTRUCTION } from './types';
-import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './types';
+import type { BoardMaterialRef, EdgeConfig, FurnitureCatalog, FurnitureModule } from './types';
 
 const BOARDS: BoardMaterialRef[] = [
   { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000 },
   { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 },
 ];
 const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [] };
+
+const PVC2 = 'pvc-2';
+const PVC04 = 'pvc-04';
+const CON_CANTOS: FurnitureCatalog = {
+  boards: BOARDS,
+  edges: [
+    { id: PVC2, name: 'PVC 2 mm', thickness: 0.002, discount: true, pricePerMeter: 1_000 },
+    { id: PVC04, name: 'PVC 0,4 mm', thickness: 0.0004, discount: false, pricePerMeter: 400 },
+  ],
+};
+
+/** Mueble con la config de cantos dada ya normalizada. */
+function conCantos(edgeConfig: EdgeConfig, base: FurnitureModule = referencia()): FurnitureModule {
+  return { ...base, edgeConfig };
+}
 
 /** Mueble de referencia: bajo 0,60 × 0,80 × 0,50, 18 mm, 2 vanos de 0,30, con fondo. */
 function referencia(over: Partial<FurnitureModule> = {}): FurnitureModule {
@@ -57,7 +78,7 @@ describe('buildCutList', () => {
       ['panel-right', 'sideRight', 'Lateral D', 0.8, 0.497],
       ['panel-bottom', 'bottom', 'Base', 0.564, 0.497],
       ['panel-top', 'top', 'Tapa', 0.564, 0.497],
-      ['panel-back', 'back', 'Fondo', 0.8, 0.6],
+      ['panel-back', 'back', 'Fondo', 0.6, 0.8],
       ['separator-1', 'divider', 'Tabique 1', 0.764, 0.497],
     ];
     const piezas = buildCutList(referencia(), CATALOG);
@@ -149,7 +170,7 @@ const conBaldas = (): FurnitureModule =>
   });
 
 describe('despiece con baldas y ranura', () => {
-  it('lista todas las piezas y las dos baldas miden 0,477 × 0,272', () => {
+  it('lista todas las piezas y las dos baldas miden 0,272 × 0,477', () => {
     const piezas = buildCutList(conBaldas(), CATALOG);
     expect(piezas.map((p) => p.panelId)).toEqual([
       'panel-left',
@@ -163,11 +184,11 @@ describe('despiece con baldas y ranura', () => {
     ]);
     for (const id of ['shelf-b0-c1', 'shelf-b0-c2']) {
       const b = piezas.find((p) => p.panelId === id)!;
-      expect([b.lengthM, b.widthM, b.thicknessM]).toEqual([0.477, 0.272, 0.018]);
+      expect([b.lengthM, b.widthM, b.thicknessM]).toEqual([0.272, 0.477, 0.018]);
     }
   });
 
-  it('con 3 vanos de 0,20 las baldas miden 0,172, 0,181 y 0,172 de ancho', () => {
+  it('con 3 vanos de 0,20 las baldas miden 0,172, 0,181 y 0,172 de largo', () => {
     const tercios = ['c1', 'c2', 'c3'].map((id) => ({
       id,
       width: 0.2,
@@ -177,8 +198,8 @@ describe('despiece con baldas y ranura', () => {
       ],
     }));
     const piezas = buildCutList(referencia({ compartments: tercios }), CATALOG);
-    const anchos = piezas.filter((p) => p.role === 'shelf').map((p) => p.widthM);
-    expect(anchos).toEqual([0.172, 0.181, 0.172]);
+    const largos = piezas.filter((p) => p.role === 'shelf').map((p) => p.lengthM);
+    expect(largos).toEqual([0.172, 0.181, 0.172]);
   });
 
   const construccion = (type: 'none' | 'nailed' | 'grooved'): FurnitureModule =>
@@ -195,7 +216,7 @@ describe('despiece con baldas y ranura', () => {
   it('con trasera en ranura ajusta las medidas y anota la ranura en 4 piezas', () => {
     const piezas = buildCutList(construccion('grooved'), CATALOG);
     const por = Object.fromEntries(piezas.map((p) => [p.panelId, p]));
-    expect([por['panel-back'].lengthM, por['panel-back'].widthM]).toEqual([0.78, 0.58]);
+    expect([por['panel-back'].lengthM, por['panel-back'].widthM]).toEqual([0.58, 0.78]);
     expect(por['panel-back'].thicknessM).toBe(0.003);
     expect([por['panel-left'].lengthM, por['panel-left'].widthM]).toEqual([0.8, 0.5]);
     expect(por['separator-1'].widthM).toBe(0.482);
@@ -205,10 +226,10 @@ describe('despiece con baldas y ranura', () => {
     for (const id of conNota) expect(por[id].notes).toEqual(nota);
   });
 
-  it('la trasera en ranura mide (0,564 + 0,016) × (0,764 + 0,016)', () => {
+  it('la trasera en ranura mide (0,564 + 0,016) × (0,764 + 0,016) de largo × ancho', () => {
     const fondo = buildCutList(construccion('grooved'), CATALOG).find((p) => p.role === 'back')!;
-    expect(fondo.lengthM).toBe(0.78);
-    expect(fondo.widthM).toBe(0.58);
+    expect(fondo.lengthM).toBe(0.58);
+    expect(fondo.widthM).toBe(0.78);
   });
 
   it('la trasera clavada no lleva observaciones', () => {
@@ -263,8 +284,14 @@ describe('despiece con baldas y ranura', () => {
           shelves: { frontSetback: rand() * 0.1, widthClearance: rand() * 0.005 },
         },
       });
-      for (const p of buildCutList(mod, CATALOG)) {
-        for (const v of [p.lengthM, p.widthM, p.thicknessM]) expect(decimales(v)).toBeLessThan(1e-12);
+      mod.edgeConfig = {
+        defaultEdgeBandingId: rand() > 0.3 ? PVC2 : PVC04,
+        overrides: rand() > 0.5 ? { 'panel-left': { A1: PVC04, A2: PVC2, L2: PVC2 } } : {},
+      };
+      for (const p of buildCutList(mod, CON_CANTOS)) {
+        const medidas = [p.lengthM, p.widthM, p.finishedLengthM, p.finishedWidthM, p.thicknessM];
+        for (const v of medidas) expect(decimales(v)).toBeLessThan(1e-12);
+        expect(decimales(edgeBandingMeters(p))).toBeLessThan(1e-12);
       }
     }
   });
@@ -281,5 +308,89 @@ describe('labelForPanel', () => {
     expect(etiquetas).toContainEqual(['separator-1', 'Tabique 1']);
     expect(etiquetas).toContainEqual(['shelf-b0-c1', 'Balda']);
     expect(etiquetas).toContainEqual(['comp-hit-s0-c1', 'comp-hit-s0-c1']);
+  });
+});
+
+describe('tapacantos y medida de corte', () => {
+  const lateral = (piezas: ReturnType<typeof buildCutList>) =>
+    piezas.find((p) => p.panelId === 'panel-left')!;
+
+  it('sin tapacanto la medida de corte es la final y no hay metros', () => {
+    for (const p of buildCutList(referencia(), CON_CANTOS)) {
+      expect([p.lengthM, p.widthM]).toEqual([p.finishedLengthM, p.finishedWidthM]);
+      expect(p.edges).toEqual({ L1: null, L2: null, A1: null, A2: null });
+      expect(edgeBandingMeters(p)).toBe(0);
+    }
+  });
+
+  it('lateral de referencia con PVC 2 mm en L1: corte 0,800 × 0,495, final 0,800 × 0,497, 0,83 m', () => {
+    const mod = conCantos({ defaultEdgeBandingId: PVC2, overrides: {} });
+    const p = lateral(buildCutList(mod, CON_CANTOS));
+    expect([p.lengthM, p.widthM]).toEqual([0.8, 0.495]);
+    expect([p.finishedLengthM, p.finishedWidthM]).toEqual([0.8, 0.497]);
+    expect(p.edges.L1).toBe(PVC2);
+    expect(EDGE_WASTE_PER_EDGE_M).toBe(0.03);
+    expect(edgeBandingMeters(p)).toBe(0.83);
+    expect(p.areaM2).toBe(0.396);
+  });
+
+  it('con PVC 0,4 mm (sin descuento) la medida de corte es igual a la final', () => {
+    const mod = conCantos({ defaultEdgeBandingId: PVC04, overrides: {} });
+    const p = lateral(buildCutList(mod, CON_CANTOS));
+    expect([p.lengthM, p.widthM]).toEqual([0.8, 0.497]);
+    expect(edgeBandingMeters(p)).toBe(0.83);
+  });
+
+  it('la balda lleva el canto en su frente de 0,272: corte 0,272 × 0,475 y 0,302 m', () => {
+    const mod = conCantos({ defaultEdgeBandingId: PVC2, overrides: {} }, conBaldas());
+    const b = buildCutList(mod, CON_CANTOS).find((p) => p.panelId === 'shelf-b0-c1')!;
+    expect([b.finishedLengthM, b.finishedWidthM]).toEqual([0.272, 0.477]);
+    expect([b.lengthM, b.widthM]).toEqual([0.272, 0.475]);
+    expect(edgeBandingMeters(b)).toBe(0.302);
+  });
+
+  it('con los cuatro lados: descuenta 2 mm por lado y suma los cuatro perímetros', () => {
+    const lados = { L1: PVC2, L2: PVC2, A1: PVC2, A2: PVC2 };
+    const mod = conCantos({ defaultEdgeBandingId: null, overrides: { 'panel-left': lados } });
+    const p = lateral(buildCutList(mod, CON_CANTOS));
+    expect([p.lengthM, p.widthM]).toEqual([0.796, 0.493]);
+    expect(edgeBandingMeters(p)).toBe(2.714);
+  });
+
+  it('una excepción null quita el canto que daría el defecto', () => {
+    const mod = conCantos({
+      defaultEdgeBandingId: PVC2,
+      overrides: { 'panel-left': { L1: null } },
+    });
+    const piezas = buildCutList(mod, CON_CANTOS);
+    expect(lateral(piezas).edges.L1).toBeNull();
+    expect(lateral(piezas).widthM).toBe(0.497);
+    expect(piezas.find((p) => p.panelId === 'panel-right')!.edges.L1).toBe(PVC2);
+  });
+
+  it('el defecto aplica L1 a laterales, base, tapa y tabique; la trasera queda sin canto', () => {
+    const mod = conCantos({ defaultEdgeBandingId: PVC2, overrides: {} });
+    for (const p of buildCutList(mod, CON_CANTOS)) {
+      expect(p.edges).toEqual({ L1: p.role === 'back' ? null : PVC2, L2: null, A1: null, A2: null });
+    }
+  });
+
+  it('la trasera no lleva canto aunque el mueble tenga uno por defecto', () => {
+    const mod = conCantos({ defaultEdgeBandingId: PVC2, overrides: {} });
+    const fondo = buildCutList(mod, CON_CANTOS).find((p) => p.role === 'back')!;
+    expect(edgeBandingMeters(fondo)).toBe(0);
+    expect([fondo.lengthM, fondo.widthM]).toEqual([0.6, 0.8]);
+  });
+
+  it('un lateral con tipos mezclados agrupa los metros y el total es la suma de los grupos', () => {
+    const mod = conCantos({
+      defaultEdgeBandingId: PVC2,
+      overrides: { 'panel-left': { A1: PVC04 } },
+    });
+    const p = lateral(buildCutList(mod, CON_CANTOS));
+    expect([p.lengthM, p.widthM]).toEqual([0.8, 0.495]);
+    const grupos = edgeBandingMetersById(p);
+    expect(grupos).toEqual({ [PVC2]: 0.83, [PVC04]: 0.527 });
+    expect(edgeBandingMeters(p)).toBe(1.357);
   });
 });
