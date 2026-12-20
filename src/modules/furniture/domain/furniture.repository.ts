@@ -16,6 +16,8 @@ export type CreateFurnitureData = {
   compartments: Prisma.InputJsonValue;
   materialConfig: Prisma.InputJsonValue;
   construction: Prisma.InputJsonValue;
+  /** Optional: when omitted the column default (no edge banding) applies. */
+  edgeConfig?: Prisma.InputJsonValue;
 };
 
 export type UpdateFurnitureData = Partial<Omit<CreateFurnitureData, 'id' | 'projectId'>>;
@@ -28,4 +30,6 @@ export abstract class FurnitureRepository {
   abstract delete(id: string): Promise<void>;
   /** Number of furniture items whose materialConfig or back panel references the material. */
   abstract countReferencingMaterial(materialId: string): Promise<number>;
+  /** Number of furniture items whose edgeConfig references the edge banding. */
+  abstract countReferencingEdgeBanding(edgeBandingId: string): Promise<number>;
 }

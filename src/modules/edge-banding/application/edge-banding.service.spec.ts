@@ -1,0 +1,88 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
+import { EdgeBandingRepository } from '../domain/edge-banding.repository';
+import { EdgeBandingService } from './edge-banding.service';
+
+const EDGE_ID = '44444444-4444-4444-8444-444444444444';
+
+function duplicatedCode() {
+  return new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+    code: 'P2002',
+    clientVersion: 'test',
+  });
+}
+
+function setup(options: { exists?: boolean; references?: number; writeError?: Error }) {
+  const writeResult = options.writeError
+    ? jest.fn().mockRejectedValue(options.writeError)
+    : jest.fn().mockResolvedValue({ id: EDGE_ID });
+  const edgeBandingRepository = {
+    findById: jest.fn().mockResolvedValue(options.exists === false ? null : { id: EDGE_ID }),
+    create: writeResult,
+    update: writeResult,
+    delete: jest.fn().mockResolvedValue(undefined),
+  };
+  const furnitureRepository = {
+    countReferencingEdgeBanding: jest.fn().mockResolvedValue(options.references ?? 0),
+  };
+  const service = new EdgeBandingService(
+    edgeBandingRepository as unknown as EdgeBandingRepository,
+    furnitureRepository as unknown as FurnitureRepository,
+  );
+  return { service, edgeBandingRepository };
+}
+
+describe('EdgeBandingService.remove', () => {
+  it('responde 409 y no borra si hay muebles que usan el tapacanto', async () => {
+    const { service, edgeBandingRepository } = setup({ references: 3 });
+    await expect(service.remove(EDGE_ID)).rejects.toThrow(
+      new ConflictException(`EdgeBanding with id ${EDGE_ID} is used by 3 furniture item(s)`),
+    );
+    expect(edgeBandingRepository.delete).not.toHaveBeenCalled();
+  });
+
+  it('borra el tapacanto si ningún mueble lo usa', async () => {
+    const { service, edgeBandingRepository } = setup({ references: 0 });
+    await service.remove(EDGE_ID);
+    expect(edgeBandingRepository.delete).toHaveBeenCalledWith(EDGE_ID);
+  });
+
+  it('responde 404 si el tapacanto no existe', async () => {
+    const { service, edgeBandingRepository } = setup({ exists: false });
+    await expect(service.remove(EDGE_ID)).rejects.toBeInstanceOf(NotFoundException);
+    expect(edgeBandingRepository.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe('EdgeBandingService.findOne', () => {
+  it('responde 404 si el tapacanto no existe', async () => {
+    const { service } = setup({ exists: false });
+    await expect(service.findOne(EDGE_ID)).rejects.toThrow(
+      new NotFoundException(`EdgeBanding with id ${EDGE_ID} not found`),
+    );
+  });
+});
+
+describe('EdgeBandingService código duplicado', () => {
+  it('create responde 409 si el código ya existe', async () => {
+    const { service } = setup({ writeError: duplicatedCode() });
+    await expect(
+      service.create({ name: 'PVC', thickness: 0.002, pricePerMeter: 10, code: 'pvc-x' }),
+    ).rejects.toThrow(new ConflictException('EdgeBanding with code pvc-x already exists'));
+  });
+
+  it('update responde 409 si el código ya existe', async () => {
+    const { service } = setup({ writeError: duplicatedCode() });
+    await expect(service.update(EDGE_ID, { code: 'pvc-x' })).rejects.toThrow(
+      new ConflictException('EdgeBanding with code pvc-x already exists'),
+    );
+  });
+
+  it('update responde 404 si el tapacanto no existe', async () => {
+    const { service } = setup({ exists: false });
+    await expect(service.update(EDGE_ID, { name: 'x' })).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+});

@@ -41,6 +41,8 @@ model Furniture {
   materialConfig Json
   /// FurnitureConstruction: trasera y parámetros de las baldas (m).
   construction   Json     @default("{\"back\":{\"type\":\"nailed\",\"thickness\":0.003,\"grooveDepth\":0.008,\"grooveOffset\":0.015},\"shelves\":{\"frontSetback\":0.02,\"widthClearance\":0.001}}")
+  /// EdgeConfig: tapacanto por defecto y cantos por pieza (ids de EdgeBanding).
+  edgeConfig     Json     @default("{\"defaultEdgeBandingId\":null,\"overrides\":{}}")
   schemaVersion  Int      @default(2)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -90,6 +92,21 @@ model Material {
   boardWidth  Float    @default(2.75)
   boardHeight Float    @default(1.83)
   modules     Module[]
+}
+
+model EdgeBanding {
+  id            String  @id @default(uuid())
+  code          String? @unique
+  name          String
+  /// Espesor del canto (m), p. ej. 0.0004 o 0.002.
+  thickness     Float
+  /// Alto del canto (m), p. ej. 0.022.
+  height        Float   @default(0.022)
+  color         String  @default("#d6d3d1")
+  /// Si se descuenta su espesor de la medida de corte.
+  discount      Boolean @default(false)
+  /// Precio por metro lineal (ARS).
+  pricePerMeter Decimal @db.Decimal(12, 2)
 }
 
 model Quote {
