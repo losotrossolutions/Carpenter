@@ -6,6 +6,7 @@ import { computeFurniturePricing } from './furniture-pricing';
 
 const MAT_A = '33333333-3333-4333-8333-333333333333';
 const MAT_B = '44444444-4444-4444-8444-444444444444';
+const MAT_HDF = '55555555-5555-4555-8555-555555555555';
 
 function mod(over: Partial<FurnitureModule> = {}, id = 'f1'): FurnitureModule {
   return {
@@ -33,13 +34,18 @@ function mod(over: Partial<FurnitureModule> = {}, id = 'f1'): FurnitureModule {
 
 function materials(priceA: string, priceB = '1000') {
   return [
-    { id: MAT_A, name: 'Melamina', price: new Prisma.Decimal(priceA) },
-    { id: MAT_B, name: 'MDF', price: new Prisma.Decimal(priceB) },
+    { id: MAT_A, name: 'Melamina', thickness: 0.018, price: new Prisma.Decimal(priceA) },
+    { id: MAT_B, name: 'MDF', thickness: 0.018, price: new Prisma.Decimal(priceB) },
   ];
 }
 
 function catalogOf(ms: ReturnType<typeof materials>): BoardMaterialRef[] {
-  return ms.map((m) => ({ id: m.id, name: m.name, pricePerM2: Number(m.price) }));
+  return ms.map((m) => ({
+    id: m.id,
+    name: m.name,
+    thickness: m.thickness,
+    pricePerM2: Number(m.price),
+  }));
 }
 
 describe('computeFurniturePricing', () => {
@@ -47,10 +53,11 @@ describe('computeFurniturePricing', () => {
     const ms = materials('24000');
     const normalized = normalizeFurnitureModule(mod(), catalogOf(ms));
     const { total, lines } = computeFurniturePricing([normalized], ms);
-    expect(total.toFixed(2)).toBe('51915.46');
+    // Sin material de 3 mm en el catálogo, la trasera usa el material por defecto.
+    expect(total.toFixed(2)).toBe('53172.58');
     expect(lines.every((l) => l.furnitureId === 'f1')).toBe(true);
     const area = lines.reduce((s, l) => s + l.areaM2, 0);
-    expect(area).toBeCloseTo(2.163144, 6);
+    expect(area).toBeCloseTo(2.215524, 6);
   });
 
   it('suma varios muebles y respeta los overrides de material', () => {
@@ -86,7 +93,11 @@ describe('computeFurniturePricing', () => {
       seed = (seed * 1664525 + 1013904223) % 4294967296;
       return seed / 4294967296;
     };
-    const ms = materials('24000.37', '18543.91');
+    const ms = [
+      ...materials('24000.37', '18543.91'),
+      { id: MAT_HDF, name: 'Fibrofácil', thickness: 0.003, price: new Prisma.Decimal('7312.49') },
+    ];
+    const types = ['none', 'nailed', 'grooved'] as const;
     const catalog = catalogOf(ms);
     let shelfLines = 0;
     let n = 0;
@@ -119,7 +130,15 @@ describe('computeFurniturePricing', () => {
               height,
               depth: 0.25 + rnd() * 0.5,
               thickness: 0.015 + rnd() * 0.01,
-              hasBackPanel: rnd() > 0.3,
+              construction: {
+                back: {
+                  type: types[Math.floor(rnd() * 3)],
+                  thickness: rnd() > 0.5 ? 0.003 : 0.002 + rnd() * 0.018,
+                  grooveDepth: 0.002 + rnd() * 0.013,
+                  grooveOffset: rnd() * 0.05,
+                },
+                shelves: { frontSetback: rnd() * 0.1, widthClearance: rnd() * 0.005 },
+              },
               compartments,
               materialConfig: {
                 defaultMaterialId: rnd() > 0.5 ? MAT_A : MAT_B,

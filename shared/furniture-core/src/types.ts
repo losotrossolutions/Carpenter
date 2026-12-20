@@ -39,6 +39,43 @@ export type FurnitureMaterialConfig = {
   };
 };
 
+/** Cómo se arma el mueble en el taller (medidas en m). */
+export type FurnitureConstruction = {
+  back: {
+    /** none: sin trasera; nailed: clavada por detrás; grooved: en ranura. */
+    type: 'none' | 'nailed' | 'grooved';
+    /** Espesor de la trasera, p. ej. 0.003. */
+    thickness: number;
+    /** Material de la trasera; si falta, el primero del catálogo con ese espesor. */
+    materialId?: string;
+    /** Solo grooved: profundidad de la ranura. */
+    grooveDepth: number;
+    /** Solo grooved: distancia de la ranura al canto trasero. */
+    grooveOffset: number;
+  };
+  shelves: {
+    /** Retranqueo de las baldas respecto del frente. */
+    frontSetback: number;
+    /** Holgura total en el ancho de cada balda, para que entre sin forzar. */
+    widthClearance: number;
+  };
+};
+
+/** Valores por defecto del taller. */
+export const DEFAULT_CONSTRUCTION: FurnitureConstruction = {
+  back: { type: 'nailed', thickness: 0.003, grooveDepth: 0.008, grooveOffset: 0.015 },
+  shelves: { frontSetback: 0.02, widthClearance: 0.001 },
+};
+
+/** Límites de `FurnitureConstruction` (m): los comparten la normalización, el DTO y la UI. */
+export const CONSTRUCTION_LIMITS = {
+  backThickness: { min: 0.002, max: 0.02 },
+  grooveDepth: { min: 0.002, max: 0.015 },
+  grooveOffset: { min: 0, max: 0.05 },
+  shelfFrontSetback: { min: 0, max: 0.1 },
+  shelfWidthClearance: { min: 0, max: 0.005 },
+} as const;
+
 export type FurnitureModule = {
   id: string;
   type: FurnitureBuilderType;
@@ -48,10 +85,13 @@ export type FurnitureModule = {
   thickness: number;
   /** Vanos de izquierda a derecha; anchuras suman `width`. */
   compartments: FurnitureCompartment[];
+  /** Derivado de `construction.back.type !== 'none'`; se mantiene por compatibilidad. */
   hasBackPanel: boolean;
   posX: number;
   posZ: number;
   frameColor: string;
+  /** Si falta (datos viejos), se rellena en `normalizeFurnitureModule`. */
+  construction?: FurnitureConstruction;
   /** Si falta, se rellena en `normalizeFurnitureModule`. */
   materialConfig?: FurnitureMaterialConfig;
   /**
@@ -69,6 +109,8 @@ export function shelfPanelFullId(compartmentId: string, boundaryIndex: number): 
 export type BoardMaterialRef = {
   id: string;
   name: string;
+  /** Espesor del tablero (m). */
+  thickness: number;
   /** Precio por m² de una cara de tablero. */
   pricePerM2: number;
 };

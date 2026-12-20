@@ -34,13 +34,15 @@ function row(): Furniture {
 describe('furniture-core.mapper', () => {
   it('convierte materiales a catálogo con precio numérico', () => {
     const catalog = materialsToCatalog([
-      { id: MAT_A, name: 'Melamina', price: '24000.50' } as unknown as Material,
+      { id: MAT_A, name: 'Melamina', thickness: 0.018, price: '24000.50' } as unknown as Material,
     ]);
-    expect(catalog).toEqual([{ id: MAT_A, name: 'Melamina', pricePerM2: 24000.5 }]);
+    expect(catalog).toEqual([
+      { id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 24000.5 },
+    ]);
   });
 
   it('lee una fila sin normalizar como módulo coherente', () => {
-    const catalog = [{ id: MAT_A, name: 'Melamina', pricePerM2: 1 }];
+    const catalog = [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }];
     const mod = furnitureToCoreModule(row(), catalog);
     const sum = mod.compartments.reduce((s, c) => s + c.width, 0);
     expect(sum).toBeCloseTo(0.6, 6);

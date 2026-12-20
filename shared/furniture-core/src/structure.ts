@@ -5,6 +5,7 @@ import type {
   FurnitureSection,
   FurnitureShelfLegacy,
 } from './types';
+import { resolveConstruction } from './construction';
 import { normalizeMaterialConfig } from './materials';
 
 /** Mínimo ancho de vano (50 mm). Unidades siempre en metros. */
@@ -473,6 +474,15 @@ export function normalizeFurnitureModule(
 
   compartments = compartments.map((c) => ensureCompartmentSections(c, yMin, innerClear, legacyShelves));
 
+  const construction = resolveConstruction(mod);
+  if (
+    construction.back.materialId !== undefined &&
+    catalog.length > 0 &&
+    !catalog.some((m) => m.id === construction.back.materialId)
+  ) {
+    delete construction.back.materialId;
+  }
+
   const merged: FurnitureModule = {
     id: mod.id,
     type: mod.type,
@@ -481,7 +491,8 @@ export function normalizeFurnitureModule(
     depth: D,
     thickness: t,
     compartments,
-    hasBackPanel: mod.hasBackPanel,
+    hasBackPanel: construction.back.type !== 'none',
+    construction,
     posX: mod.posX,
     posZ: mod.posZ,
     frameColor: mod.frameColor,

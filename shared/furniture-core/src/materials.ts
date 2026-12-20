@@ -1,8 +1,21 @@
 import type { BoardMaterialRef, FurnitureModule, FurnitureMaterialConfig } from './types';
 import type { PanelRole, PanelSpec } from './geometry';
-/** Material por defecto: el primero del catálogo, o '' si está vacío. */
+import { resolveConstruction } from './construction';
+
+/** Espesor mínimo (m) para considerar un tablero apto para el cuerpo del mueble. */
+export const MIN_BODY_BOARD_THICKNESS_M = 0.01;
+
+/**
+ * True si el tablero sirve para el cuerpo (laterales, tapas, baldas). El catálogo se ordena por
+ * nombre y un «Fibrofácil» de 3 mm queda antes que «Melamina»: no debe ser el material por defecto.
+ */
+export function isBodyBoard(m: Pick<BoardMaterialRef, 'thickness'>): boolean {
+  return m.thickness >= MIN_BODY_BOARD_THICKNESS_M;
+}
+
+/** Material por defecto: el primer tablero de cuerpo, si no el primero del catálogo, o ''. */
 function defaultMaterialId(catalog: readonly BoardMaterialRef[]): string {
-  return catalog[0]?.id ?? '';
+  return (catalog.find(isBodyBoard) ?? catalog[0])?.id ?? '';
 }
 
 function hasMaterial(catalog: readonly BoardMaterialRef[], id: string): boolean {
@@ -43,9 +56,8 @@ export function normalizeMaterialConfig(
     if (sep) {
       const num = Number(sep[1]);
       if (num >= 1 && num <= maxSep) panels[k] = v;
-    } else if (
-      ['panel-left', 'panel-right', 'panel-top', 'panel-bottom', 'panel-back'].includes(k)
-    ) {
+    } else if (['panel-left', 'panel-right', 'panel-top', 'panel-bottom'].includes(k)) {
+      // 'panel-back' ya no es válido: su material vive en construction.back.materialId.
       panels[k] = v;
     }
   }
@@ -111,6 +123,13 @@ export function resolveBoardMaterialId(
       return def;
     }
     return def;
+  }
+
+  if (panel.role === 'back') {
+    const { back } = resolveConstruction(mod);
+    if (back.materialId) return back.materialId;
+    const match = catalog.find((m) => Math.abs(m.thickness - back.thickness) < 5e-4 + 1e-9);
+    return match?.id ?? def;
   }
 
   const panelKey = panel.id;

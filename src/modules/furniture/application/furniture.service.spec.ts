@@ -79,6 +79,7 @@ function setup(options: { project?: boolean; existing?: boolean; materials?: str
           (options.materials ?? [MATERIAL_ID, OTHER_MATERIAL_ID]).map((id) => ({
             id,
             name: `Mat ${id}`,
+            thickness: 0.018,
             price: '24000',
           })),
         ),
