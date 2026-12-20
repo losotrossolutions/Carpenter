@@ -230,7 +230,10 @@ type AppState = {
   furnitureSave: FurnitureSaveState;
   flushFurnitureSaves: () => Promise<void>;
   retryFurnitureSave: () => Promise<void>;
-  /** Descarta los guardados pendientes o fallidos de muebles. */
+  /**
+   * Descarta los guardados pendientes o fallidos de muebles y suelta el proyecto en memoria,
+   * que tiene los cambios descartados; después hay que llamar a loadWorkspace.
+   */
   discardFurnitureSaves: () => void;
   /** Proyecto que no se pudo abrir por haber guardados pendientes o fallidos del anterior. */
   blockedProjectId: string | null;
@@ -621,7 +624,16 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   flushFurnitureSaves: () => furnitureSaveQueue.flush(),
   retryFurnitureSave: () => furnitureSaveQueue.retry(),
-  discardFurnitureSaves: () => furnitureSaveQueue.reset(),
+  discardFurnitureSaves: () => {
+    furnitureSaveQueue.reset();
+    set({
+      project: null,
+      furnitureModules: [],
+      quote: null,
+      sceneSelectedModuleId: null,
+      furniturePick: { moduleId: null, pick: null },
+    });
+  },
 
   createProject: async (name) => {
     set((s) => ({
