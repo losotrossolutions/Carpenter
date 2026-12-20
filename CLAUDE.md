@@ -4,6 +4,7 @@ Carpenter: aplicación de diseño paramétrico de mobiliario (carpintería) con 
 
 - **Raíz (`/`)** — API REST `carpenter-api` (NestJS + Prisma + PostgreSQL).
 - **`frontend/`** — SPA `carpenter-web` (React + Vite + Three.js).
+- **`shared/furniture-core/`** — motor del mueble (TypeScript puro) que usan las dos. No es un paquete: se importa por código fuente con el alias `@core`.
 
 Cada una tiene su propio `package.json` y `node_modules`; no hay workspaces de npm. Ejecuta los comandos desde el directorio correspondiente.
 
@@ -35,8 +36,9 @@ npm run prisma:migrate    # prisma migrate dev (crea/aplica migraciones)
 npm run prisma:studio
 npm run prisma:seed       # prisma/seed.ts: upsert por code de los 4 materiales de tablero (idempotente)
 npm run start:dev         # Nest en watch, puerto PORT ?? 3000
-npm run build             # nest build → dist/
-npm test                  # jest (ts-jest), rootDir src, archivos *.spec.ts
+npm run build             # nest build → dist/src/main.js (y dist/shared/)
+npm run start:prod        # node -r tsconfig-paths/register dist/src/main
+npm test                  # jest (ts-jest), archivos *.spec.ts de src/ y shared/
 npx jest src/modules/quote/domain/pricing.engine.spec.ts   # un solo test
 ```
 
@@ -53,7 +55,7 @@ npm run preview
 ```
 
 - `VITE_API_BASE` (opcional) fija la URL del API en producción; por defecto `/api`.
-- No hay tests ni linter en el frontend.
+- No hay tests ni linter en el frontend; la lógica del mueble se prueba en `shared/furniture-core` con el Jest de la raíz.
 
 ## Stack
 
@@ -66,6 +68,23 @@ npm run preview
 | 3D | three 0.170, @react-three/fiber 8, @react-three/drei 9 |
 | HTTP | axios (instancia única `httpClient`) |
 | TS | Backend: commonjs/ES2021, `strictNullChecks` + `noImplicitAny` (no `strict` completo). Frontend: `strict`, `noUnusedLocals`, `noUnusedParameters` |
+
+## Motor compartido: `shared/furniture-core/src`
+
+Geometría, estructura, despiece y costo del mueble. Lo importan la API y el frontend, así que el precio y las piezas salen del mismo código. Sin dependencias de React, Nest ni Prisma; imports internos relativos; tests `*.spec.ts` al lado.
+
+| Archivo | Contenido |
+|---|---|
+| `types.ts`, `templates.ts` | `FurnitureModule` y afines, `BoardMaterialRef`, plantillas de la paleta |
+| `structure.ts` | mutaciones de vanos y secciones, `normalizeFurnitureModule(mod, catalog)` (idempotente: el backend guarda lo mismo que ve el frontend) |
+| `geometry.ts` | `buildFurniturePanels`, límites del taller |
+| `materials.ts` | resolución de materiales; el catálogo (`BoardMaterialRef[]`) siempre es un parámetro |
+| `cutList.ts` | `buildCutList` → `CutPiece[]`, `labelForPanel` |
+| `cost.ts` | `calculateFurnitureCost`, `roundMoney` |
+
+- **Costo = área de UNA cara (largo × ancho) × `Material.price` (ARS por m²)**, por pieza y sin los `compartmentHit`. Se suma sin redondear y se redondea al centavo una sola vez, al final, tanto en la API (`Decimal`) como en pantalla (`roundMoney`): si se redondea antes, los totales dejan de coincidir.
+- Alias: `@core/<archivo>`, sin índice. Está en `tsconfig.json` (raíz), `frontend/tsconfig.json`, `frontend/vite.config.ts` y `moduleNameMapper` de `jest.config.js`. `nest build` ya reescribe `@core/...` a rutas relativas en `dist/`; `start:dev` y `start:prod` registran además `tsconfig-paths`.
+- Vite solo sirve archivos de fuera de `frontend/` si están en `server.fs.allow`.
 
 ## Backend: arquitectura
 
@@ -91,16 +110,16 @@ Convenciones:
 - Servicios: `findOne` / `update` / `remove` validan existencia con un `private ensureExists(id)` y lanzan `NotFoundException(\`<Entidad> with id ${id} not found\`)`. Las FKs se validan igual (`ensureProjectExists`, etc.).
 - Controladores: CRUD estándar `POST /`, `GET /`, `GET /:id`, `PATCH /:id`, `DELETE /:id` (204 con `@HttpCode(HttpStatus.NO_CONTENT)`). Los ids se parsean con `ParseUUIDPipe`. Sin lógica en el controlador.
 - `ValidationPipe` global con `whitelist`, `forbidNonWhitelisted`, `transform` y conversión implícita: todo campo de entrada debe estar decorado en el DTO o la petición se rechaza.
-- Lógica de dominio pura (sin Nest ni BD) en `domain/`, p. ej. `quote/domain/pricing.engine.ts`, con su `*.spec.ts` al lado. Usar `Prisma.Decimal` para cálculos de dinero, nunca `number`.
+- Lógica de dominio pura (sin Nest ni BD) en `domain/`, p. ej. `quote/domain/furniture-pricing.ts`, con su `*.spec.ts` al lado. Usar `Prisma.Decimal` para cálculos de dinero, nunca `number`.
 - `findAll` en repositorios ordena por `id: 'asc'`.
 
-Rutas (`@Controller`): `projects`, `rooms`, `modules` (módulo `module-item`, modelo Prisma `Module`), `materials`, `furniture`, `quotes` + `POST /quotes/project/:projectId/calculate` (recalcula y hace upsert del `Quote` único por proyecto: Σ ancho×alto×fondo×precio del material).
+Rutas (`@Controller`): `projects`, `rooms`, `modules` (módulo `module-item`, modelo Prisma `Module`), `materials`, `furniture`, `quotes` + `POST /quotes/project/:projectId/calculate` (suma en `Decimal` el despiece de todos los `Furniture` del proyecto con `quote/domain/furniture-pricing.ts`, hace upsert del `Quote` único por proyecto y responde `{ ...quote, lines }`; las líneas no se guardan). La fórmula por volumen de `pricing.engine.ts` está @deprecated y ya no se usa.
 
 ### Modelo de datos (`prisma/schema.prisma`)
 
 `Project` 1—N `Room` 1—N `Module` N—1 `Material`; `Project` 1—1 `Quote` (`projectId @unique`). Borrado en cascada desde Project/Room; `Material` es `Restrict`. Dimensiones en `Float` (metros); `Module.posX/posZ` = posición en el suelo de la habitación. Tras cambiar el schema: `npm run prisma:migrate` y commitear la carpeta de migración.
 
-`Furniture` (módulo `src/modules/furniture`): mueble paramétrico persistido por `Project` (cascada). El `id` lo genera el cliente (UUID). `compartments` y `materialConfig` son `Json`. API: `POST /furniture` (201; 404 proyecto inexistente, 400 material inexistente en `materialConfig`, 409 id repetido), `GET /furniture?projectId=` (ordenado por `createdAt`), `GET|PATCH /furniture/:id` (404 si no existe), `DELETE /furniture/:id` (204). La validación cruzada vive en `FurnitureService` vía `PrismaService`; la persistencia, en `FurnitureRepository`.
+`Furniture` (módulo `src/modules/furniture`): mueble paramétrico persistido por `Project` (cascada). El `id` lo genera el cliente (UUID). `compartments` y `materialConfig` son `Json`. API: `POST /furniture` (201; 404 proyecto inexistente, 400 material inexistente en `materialConfig`, 409 id repetido), `GET /furniture?projectId=` (ordenado por `createdAt`), `GET|PATCH /furniture/:id` (404 si no existe; un `null` en una medida del PATCH, 400), `GET /furniture/:id/cut-list` (`CutPiece[]`), `DELETE /furniture/:id` (204). `create` y `update` guardan siempre el mueble normalizado; las filas se pasan al motor con `furniture/domain/furniture-core.mapper.ts`. La validación cruzada vive en `FurnitureService` vía `PrismaService`; la persistencia, en `FurnitureRepository`.
 
 `materialConfig` referencia `Material` sin FK: los ids salen de `collectMaterialIds` (`furniture/domain`) y `DELETE /materials/:id` responde 409 si `FurnitureRepository.countReferencingMaterial` encuentra muebles que lo usan (por eso `MaterialModule` importa `FurnitureModule`).
 
@@ -113,17 +132,15 @@ src/
   components/            # componentes React (named exports, un componente por archivo, PascalCase)
   components/three/      # escenas 3D de habitación
   store/useAppStore.ts   # store Zustand único (estado + acciones async contra el API)
-  store/furnitureTypes.ts# tipos y plantillas del mueble paramétrico (FURNITURE_TEMPLATES)
   services/              # client.ts (axios + ApiError), api.ts (funciones REST), types.ts (DTOs del API)
-                         # costCalculator.ts, furnitureMaterials.ts (catálogo local de tableros)
-  lib/                   # lógica pura: geometría, estructura del mueble, snap, optimización de tableros
+  lib/                   # lógica pura: catálogo de tableros, cola de guardado, persistencia, snap, optimización
   hooks/                 # hooks (useFurnitureCost)
 ```
 
 Hay dos dominios separados — no mezclarlos:
 
-1. **Persistido en API**: `Project`, `Room`, `ModuleItem`, `Material`, `Quote` (tipos en `services/types.ts`; los `Decimal` llegan como `string`).
-2. **Mueble paramétrico persistido**: `FurnitureModule` (vanos `compartments` → `sections`, baldas = fronteras entre secciones, tabiques, trasera) en `store.furnitureModules`. Se carga en `loadWorkspace` (`listFurniture`), el alta y la baja son optimistas y la edición se guarda con debounce de 600 ms por mueble (`lib/furnitureSaveQueue.ts`). Si al cambiar de proyecto queda algo sin guardar, `loadWorkspace` no abre el nuevo: pone `blockedProjectId` y `ProjectWorkspacePage` ofrece reintentar o descartar (`discardFurnitureSaves`). Sus materiales vienen del catálogo `Material` de la API (`setFurnitureBoardCatalog`; `FURNITURE_BOARD_MATERIALS` está @deprecated). El presupuesto del mueble se calcula en cliente (`calculateFurnitureCost`: área de doble cara × precio/m² por panel).
+1. **Persistido en API**: `Project`, `Room`, `ModuleItem`, `Material`, `QuoteWithLines` (tipos en `services/types.ts`; los `Decimal` llegan como `string`).
+2. **Mueble paramétrico persistido**: `FurnitureModule` (vanos `compartments` → `sections`, baldas = fronteras entre secciones, tabiques, trasera) en `store.furnitureModules`. Se carga en `loadWorkspace` (`listFurniture`), el alta y la baja son optimistas y la edición se guarda con debounce de 600 ms por mueble (`lib/furnitureSaveQueue.ts`). Si al cambiar de proyecto queda algo sin guardar, `loadWorkspace` no abre el nuevo: pone `blockedProjectId` y `ProjectWorkspacePage` ofrece reintentar o descartar (`discardFurnitureSaves`). Sus materiales vienen de `store.materials`, convertidos con el selector memoizado `selectBoardCatalog` (`lib/boardCatalog.ts`). `FurnitureBudgetPanel` muestra la vista previa (`calculateFurnitureCost`) y el total guardado del backend; después de cada guardado, alta o baja el store recalcula el `Quote` con debounce de 300 ms por proyecto y `quoteStatus` (`fresh | pending | error`) dice si está al día.
 
 La UI actual del workspace es `FurnitureEditor` (paleta, vista 2D, viewport 3D, panel de configuración, presupuesto, optimización de tablero). `RoomEditor`, `RoomEditor3D`, `RoomSceneView`, `QuotePanel`, `ModuleListPanel` y `ModulePositionControls` corresponden al flujo de habitaciones y no se importan desde la UI actual.
 
@@ -132,11 +149,12 @@ Convenciones:
 - Imports con alias `@/` → `src/` (configurado en `vite.config.ts` y `tsconfig.json`). `import type` para tipos.
 - **Estado**: todo en `useAppStore`; leer con selectores individuales `useAppStore((s) => s.x)`. Las acciones async siguen el patrón `set loading[key]=true, error=null` → `try` llamada `api.*` → `catch` `error: errMessage(e)` → `finally` limpiar loading. Añadir nuevas claves a `LoadingKey`.
 - **API**: nunca usar axios directamente; añadir funciones a `services/api.ts` que usen `httpClient` y devuelvan `data`. Los errores llegan normalizados como `ApiError` (`status`, `isNetworkError`).
-- **Lógica pura en `lib/`**, no en componentes. Las mutaciones del mueble (añadir/quitar vano, balda, mover tabique…) viven en `lib/furnitureStructure.ts` y se invocan desde acciones del store; pasar por `normalizeFurnitureModule` al cargar datos.
+- **Lógica pura en `lib/`**, no en componentes. Las mutaciones del mueble (añadir/quitar vano, balda, mover tabique…) viven en `@core/structure` y se invocan desde acciones del store; pasar por `normalizeFurnitureModule` al cargar datos. `lib/furnitureStructure.ts`, `lib/furnitureGeometry.ts`, `lib/furnitureMaterialResolve.ts`, `store/furnitureTypes.ts`, `services/costCalculator.ts` y `services/furnitureMaterials.ts` son reexportaciones @deprecated: en código nuevo importar de `@core/...` o `@/lib/boardCatalog`.
+- **Dinero**: en pantalla siempre ARS con `formatArs` (`lib/formatMoney.ts`).
 - **Unidades**: el modelo siempre en **metros** (espesor típico 0.018). `dimensionDisplayUnit` (`'m' | 'mm'`) solo afecta a la visualización.
 - **Coordenadas 3D**: Y hacia arriba; posiciones de mueble = centro en planta (`posX`, `posZ`), limitadas con `clampFurnitureOnFloor` (taller de ±`WORKSPACE_HALF` = 8 m) y `snapToGrid` (paso 1 m). `PanelSpec.position` es el centro del panel en espacio local del mueble (origen en el centro del suelo del mueble).
 - Ids de panel con formato fijo (`panel-left`, `separator-{n}`, `shelf-b{n}-{compartmentId}`, `comp-hit-{cid}-s{idx}`): se usan como claves de overrides de material, no cambiarlos a la ligera. Los paneles `compartmentHit` son solo volúmenes de picking y se excluyen de costes y despiece.
-- Optimización de tablero en `lib/boardOptimization/` con motor intercambiable (`BoardLayoutEngine`, MVP `shelfGuillotineLayout`); exportar todo por su `index.ts`.
+- Optimización de tablero en `lib/boardOptimization/` con motor intercambiable (`BoardLayoutEngine`, MVP `shelfGuillotineLayout`); exportar todo por su `index.ts`. Las piezas salen de `buildCutList`, igual que `GET /furniture/:id/cut-list`.
 - **Estilos**: Tailwind con tokens propios (`surface`, `surface-card`, `surface-border`, `ink`, `ink-muted`, `accent`, `accent-hover`; fuente DM Sans). Preferirlos a colores arbitrarios. Componentes base: `Button` (`variant: primary | ghost | danger`), `Card`, `TextField`.
 
 ## Estilo de código (ambas apps)
