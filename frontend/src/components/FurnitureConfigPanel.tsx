@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FurnitureModule } from '@core/types';
-import { shelfPanelFullId } from '@core/types';
+import { DEFAULT_EDGE_CONFIG, shelfPanelFullId } from '@core/types';
 import { getFurnitureTemplate } from '@core/templates';
 import {
   boundaryFloorY,
@@ -16,6 +16,14 @@ import { useAppStore, type DimensionDisplayUnit, type FurniturePick } from '@/st
 import { Button } from '@/components/Button';
 import { TextField } from '@/components/TextField';
 import { FurnitureConstructionSection } from '@/components/FurnitureConstructionSection';
+import { PieceEdgesSection } from '@/components/PieceEdgesSection';
+
+const PANEL_PICK_LABELS = {
+  'panel-left': 'Lateral izquierdo',
+  'panel-right': 'Lateral derecho',
+  'panel-bottom': 'Base',
+  'panel-top': 'Tapa',
+} as const;
 
 type Props = {
   module: FurnitureModule;
@@ -120,6 +128,14 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
     });
   };
 
+  /** Cambia solo el tapacanto por defecto, sobre el mueble vigente y conservando las excepciones. */
+  const setDefaultEdgeBanding = (id: string | null) => {
+    const current = useAppStore.getState().furnitureModules.find((m) => m.id === module.id);
+    if (!current) return;
+    const cfg = current.edgeConfig ?? DEFAULT_EDGE_CONFIG;
+    updateFurnitureModule(module.id, { edgeConfig: { ...cfg, defaultEdgeBandingId: id } });
+  };
+
   const setPanelOverride = (panelKey: string, materialId: string | null) => {
     const panels = { ...mc.overrides.panels };
     if (!materialId) delete panels[panelKey];
@@ -151,7 +167,7 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
     furniturePick.moduleId === module.id ? furniturePick.pick : null;
 
   const canDeletePick = useMemo(() => {
-    if (!activePick || activePick.type === 'module') return false;
+    if (!activePick || activePick.type === 'module' || activePick.type === 'panel') return false;
     if (activePick.type === 'compartment') return module.compartments.length > 1;
     if (activePick.type === 'divider') {
       return (
@@ -322,6 +338,12 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
     return `separator-${activePick.boundaryIndex + 1}`;
   }, [activePick]);
 
+  /** Pieza elegida con cantos editables: lado, base, tapa, tabique o balda. */
+  const pieceEdgesPanelId =
+    activePick?.type === 'panel'
+      ? activePick.panelId
+      : separatorPanelKey ?? selectedShelfPanelId;
+
   const applyCompartmentWidth = () => {
     if (!selectedCompartmentId) return;
     const val = parseDimensionInput(compWidth, dimensionDisplayUnit);
@@ -362,7 +384,8 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
 
       <p className="mb-3 text-[11px] leading-relaxed text-ink-muted">
         Clic en vanos, tabiques o baldas en 3D. Mín. vano {Math.round(MIN_COMPARTMENT_WIDTH_M * 1000)}&nbsp;mm.
-        Arrastra tabiques o baldas para ajustar.
+        Arrastra tabiques o baldas para ajustar. En la vista 2D, un clic en el borde del mueble
+        elige laterales, base y tapa para decidir su tapacanto.
       </p>
 
       <div className="mb-3 rounded-lg border border-surface-border bg-white p-3">
@@ -380,6 +403,23 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
           </select>
           <MaterialSwatch materialId={mc.defaultMaterialId} />
         </label>
+        <label className="mt-2 block">
+          <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-muted">
+            Tapacanto por defecto
+          </span>
+          <select
+            className="w-full rounded-lg border border-surface-border bg-white px-3 py-2 text-sm text-ink outline-none ring-accent ring-offset-2 transition focus:ring-2"
+            value={module.edgeConfig?.defaultEdgeBandingId ?? ''}
+            onChange={(e) => setDefaultEdgeBanding(e.target.value || null)}
+          >
+            <option value="">Sin tapacanto</option>
+            {catalog.edges.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name} — {formatArs(e.pricePerMeter)}/m
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <FurnitureConstructionSection module={module} />
@@ -394,10 +434,16 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
               ? `Sección (vano ${module.compartments.findIndex((c) => c.id === activePick.compartmentId) + 1}, tramo ${activePick.sectionIndex + 1})`
               : activePick.type === 'shelf'
                 ? 'Junta / balda'
-                : `Tabique ${activePick.boundaryIndex + 1}`}
+                : activePick.type === 'panel'
+                  ? PANEL_PICK_LABELS[activePick.panelId]
+                  : `Tabique ${activePick.boundaryIndex + 1}`}
       </div>
 
-      {activePick && activePick.type !== 'module' ? (
+      {pieceEdgesPanelId ? (
+        <PieceEdgesSection key={pieceEdgesPanelId} module={module} panelId={pieceEdgesPanelId} />
+      ) : null}
+
+      {activePick && activePick.type !== 'module' && activePick.type !== 'panel' ? (
         <div className="mb-3 flex flex-wrap gap-2">
           <Button
             type="button"

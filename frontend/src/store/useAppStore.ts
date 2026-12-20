@@ -50,7 +50,12 @@ export type FurniturePick =
   | { type: 'section'; compartmentId: string; sectionIndex: number }
   /** Junta horizontal entre secciones (balda). */
   | { type: 'shelf'; compartmentId: string; boundaryIndex: number }
-  | { type: 'divider'; boundaryIndex: number };
+  | { type: 'divider'; boundaryIndex: number }
+  /** Pieza del cuerpo (lateral, base o tapa), elegible en la vista 2D. */
+  | {
+      type: 'panel';
+      panelId: 'panel-left' | 'panel-right' | 'panel-bottom' | 'panel-top';
+    };
 
 export type LoadingKey =
   | 'workspace'
@@ -500,7 +505,13 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   deleteFurniturePickTarget: (moduleId) => {
     const fp = get().furniturePick;
-    if (fp.moduleId !== moduleId || !fp.pick || fp.pick.type === 'module') return;
+    if (
+      fp.moduleId !== moduleId ||
+      !fp.pick ||
+      fp.pick.type === 'module' ||
+      fp.pick.type === 'panel'
+    )
+      return;
     const m = get().furnitureModules.find((x) => x.id === moduleId);
     if (!m) return;
     const pick = fp.pick;

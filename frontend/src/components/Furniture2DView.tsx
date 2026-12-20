@@ -466,7 +466,9 @@ export const Furniture2DView = memo(function Furniture2DView({ mod, className = 
   const { zoom, panX, panY } = viewport;
 
   const canDeleteSelection = useMemo(() => {
-    if (!selectedPick || selectedPick.type === 'module') return false;
+    if (!selectedPick || selectedPick.type === 'module' || selectedPick.type === 'panel') {
+      return false;
+    }
     if (selectedPick.type === 'compartment') return mod.compartments.length > 1;
     if (selectedPick.type === 'divider') {
       return (
@@ -569,7 +571,7 @@ export const Furniture2DView = memo(function Furniture2DView({ mod, className = 
           >
             Ajustar vista
           </button>
-          {selectedPick && selectedPick.type !== 'module' ? (
+          {selectedPick && selectedPick.type !== 'module' && selectedPick.type !== 'panel' ? (
             <div className="flex flex-wrap items-center gap-1 border-l border-stone-200 pl-2">
               <button
                 type="button"
@@ -1062,6 +1064,51 @@ export const Furniture2DView = memo(function Furniture2DView({ mod, className = 
               );
             });
           })}
+
+          {(() => {
+            const { x0, y0, plotW, plotH } = geometry;
+            const panelHitW = Math.max(12, 20 / eff);
+            const panelBorders = [
+              { id: 'panel-left', x1: x0, y1: y0, x2: x0, y2: y0 + plotH },
+              { id: 'panel-right', x1: x0 + plotW, y1: y0, x2: x0 + plotW, y2: y0 + plotH },
+              { id: 'panel-top', x1: x0, y1: y0, x2: x0 + plotW, y2: y0 },
+              { id: 'panel-bottom', x1: x0, y1: y0 + plotH, x2: x0 + plotW, y2: y0 + plotH },
+            ] as const;
+            return panelBorders.map((pb) => {
+              const active = selectedPick?.type === 'panel' && selectedPick.panelId === pb.id;
+              const vertical = pb.x1 === pb.x2;
+              return (
+                <g key={pb.id}>
+                  {active ? (
+                    <line
+                      x1={pb.x1}
+                      y1={pb.y1}
+                      x2={pb.x2}
+                      y2={pb.y2}
+                      stroke="#0ea5e9"
+                      strokeWidth={3 / eff}
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  ) : null}
+                  <rect
+                    data-panel-hit={pb.id}
+                    x={vertical ? pb.x1 - panelHitW / 2 : pb.x1}
+                    y={vertical ? pb.y1 : pb.y1 - panelHitW / 2}
+                    width={vertical ? panelHitW : pb.x2 - pb.x1}
+                    height={vertical ? pb.y2 - pb.y1 : panelHitW}
+                    fill="transparent"
+                    style={{ cursor: spaceHeld ? 'grab' : 'pointer' }}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      e.stopPropagation();
+                      selectModule(mod.id);
+                      setFurniturePick({ type: 'panel', panelId: pb.id });
+                    }}
+                  />
+                </g>
+              );
+            });
+          })()}
 
           {geometry.boundaries.map((b) => {
             const active =

@@ -57,6 +57,7 @@ function emissiveProps(
 
 function pickHighlightForPanel(p: PanelSpec, selectedPick: FurniturePick | null): boolean {
   if (!selectedPick) return false;
+  if (selectedPick.type === 'panel') return p.id === selectedPick.panelId;
   if (p.role === 'divider' && selectedPick.type === 'divider') {
     const m = /^separator-(\d+)$/.exec(p.id);
     if (!m) return false;

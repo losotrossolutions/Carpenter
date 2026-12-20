@@ -65,6 +65,16 @@ export function moduleToPatchPayload(mod: FurnitureModule): FurniturePatchPayloa
           },
         }
       : {}),
+    ...(mod.edgeConfig
+      ? {
+          edgeConfig: {
+            defaultEdgeBandingId: mod.edgeConfig.defaultEdgeBandingId,
+            overrides: Object.fromEntries(
+              Object.entries(mod.edgeConfig.overrides).map(([k, v]) => [k, { ...v }]),
+            ),
+          },
+        }
+      : {}),
   };
 }
 
