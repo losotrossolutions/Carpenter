@@ -4,7 +4,7 @@ import { clampFurnitureOnFloor } from '@/lib/furnitureGeometry';
 import { clampModuleOnFloor } from '@/lib/roomGeometry';
 import type { Material, ModuleItem, Project, Quote, Room } from '@/services/types';
 import * as api from '@/services/api';
-import { setFurnitureBoardCatalog } from '@/services/furnitureMaterials';
+import { NO_MATERIALS_MESSAGE, setFurnitureBoardCatalog } from '@/services/furnitureMaterials';
 import { ApiError } from '@/services/errors';
 import type { FurnitureBuilderType, FurnitureModule } from '@/store/furnitureTypes';
 import { getFurnitureTemplate } from '@/store/furnitureTypes';
@@ -494,6 +494,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     ),
 
   addFurnitureModule: (type) => {
+    if (get().materials.length === 0) {
+      set({ error: NO_MATERIALS_MESSAGE });
+      return;
+    }
     const tpl = getFurnitureTemplate(type);
     const id = crypto.randomUUID();
     const index = get().furnitureModules.length;
