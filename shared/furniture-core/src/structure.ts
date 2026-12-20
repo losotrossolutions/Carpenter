@@ -1,11 +1,12 @@
 import type {
-  BoardMaterialRef,
+  FurnitureCatalog,
   FurnitureCompartment,
   FurnitureModule,
   FurnitureSection,
   FurnitureShelfLegacy,
 } from './types';
 import { resolveConstruction } from './construction';
+import { normalizeEdgeConfig } from './edges';
 import { normalizeMaterialConfig } from './materials';
 
 /** Mínimo ancho de vano (50 mm). Unidades siempre en metros. */
@@ -452,7 +453,7 @@ export function defaultShelfSplitFloorY(mod: FurnitureModule, compartmentId: str
 
 export function normalizeFurnitureModule(
   mod: FurnitureModule,
-  catalog: readonly BoardMaterialRef[],
+  catalog: FurnitureCatalog,
 ): FurnitureModule {
   const W = Math.max(0.08, mod.width);
   const H = Math.max(0.08, mod.height);
@@ -477,8 +478,8 @@ export function normalizeFurnitureModule(
   const construction = resolveConstruction(mod);
   if (
     construction.back.materialId !== undefined &&
-    catalog.length > 0 &&
-    !catalog.some((m) => m.id === construction.back.materialId)
+    catalog.boards.length > 0 &&
+    !catalog.boards.some((m) => m.id === construction.back.materialId)
   ) {
     delete construction.back.materialId;
   }
@@ -498,6 +499,7 @@ export function normalizeFurnitureModule(
     frameColor: mod.frameColor,
   };
   merged.materialConfig = normalizeMaterialConfig(merged, mod.materialConfig, catalog);
+  merged.edgeConfig = normalizeEdgeConfig(merged, mod.edgeConfig, catalog);
 
   return merged;
 }

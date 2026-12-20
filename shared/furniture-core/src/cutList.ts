@@ -1,7 +1,7 @@
 import { resolveConstruction } from './construction';
 import { buildFurniturePanels, type PanelRole, type PanelSpec } from './geometry';
 import { resolveBoardMaterialId } from './materials';
-import type { BoardMaterialRef, FurnitureModule } from './types';
+import type { FurnitureCatalog, FurnitureModule } from './types';
 
 /** Pieza del despiece (medidas de corte en m). */
 export type CutPiece = {
@@ -78,7 +78,7 @@ function mmText(m: number): string {
  */
 export function buildCutList(
   mod: FurnitureModule,
-  catalog: readonly BoardMaterialRef[],
+  catalog: FurnitureCatalog,
 ): CutPiece[] {
   const pieces: CutPiece[] = [];
   const { back } = resolveConstruction(mod);

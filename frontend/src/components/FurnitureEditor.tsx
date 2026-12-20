@@ -8,7 +8,7 @@ import { BoardOptimizationToolbar } from '@/components/BoardOptimizationToolbar'
 import { FurnitureConfigPanel } from '@/components/FurnitureConfigPanel';
 import { ViewFullscreenHost } from '@/components/ViewFullscreenHost';
 import { normalizeFurnitureModule } from '@core/structure';
-import { selectBoardCatalog } from '@/lib/boardCatalog';
+import { selectFurnitureCatalog } from '@/lib/boardCatalog';
 import { useAppStore, type FullscreenEditorView } from '@/store/useAppStore';
 
 /** Misma clase que en `DimensionLabels` (wrapper de &lt;Html&gt; drei). */
@@ -63,7 +63,7 @@ export function FurnitureEditor() {
       if (s.furnitureModules.length === 0) return s;
       return {
         furnitureModules: s.furnitureModules.map((m) =>
-          normalizeFurnitureModule({ ...m }, selectBoardCatalog(s)),
+          normalizeFurnitureModule({ ...m }, selectFurnitureCatalog(s)),
         ),
       };
     });

@@ -1,4 +1,4 @@
-import type { FurnitureConstruction } from '@core/types';
+import type { EdgeConfig, FurnitureConstruction } from '@core/types';
 
 export type Project = {
   id: string;
@@ -27,6 +27,22 @@ export type Material = {
   boardHeight: number;
 };
 
+/** Tapacanto del catálogo de la API (medidas en metros; el precio llega como string). */
+export type EdgeBanding = {
+  id: string;
+  code: string | null;
+  name: string;
+  /** Espesor del tapacanto (m). */
+  thickness: number;
+  /** Alto del rollo (m). */
+  height: number;
+  color: string;
+  /** Si true, su espesor se descuenta de la medida de corte. */
+  discount: boolean;
+  /** Precio por metro lineal (ARS). */
+  pricePerMeter: string;
+};
+
 /** Mueble persistido en la API (medidas en metros). */
 export type Furniture = {
   id: string;
@@ -40,6 +56,8 @@ export type Furniture = {
   hasBackPanel: boolean;
   /** Construcción (trasera, baldas); ausente en datos viejos. */
   construction?: FurnitureConstruction;
+  /** Tapacantos por pieza; ausente en datos viejos. */
+  edgeConfig?: EdgeConfig;
   posX: number;
   posZ: number;
   frameColor: string;

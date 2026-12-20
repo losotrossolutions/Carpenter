@@ -9,7 +9,7 @@ import {
   MIN_SECTION_HEIGHT_M,
 } from '@core/structure';
 import { defaultMaterialConfig, isBodyBoard } from '@core/materials';
-import { selectBoardCatalog } from '@/lib/boardCatalog';
+import { selectFurnitureCatalog } from '@/lib/boardCatalog';
 import { formatArs } from '@/lib/formatMoney';
 import { formatMetersForDisplay, parseDimensionInput } from '@/lib/dimensionInput';
 import { useAppStore, type DimensionDisplayUnit, type FurniturePick } from '@/store/useAppStore';
@@ -111,7 +111,7 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
   const updateShelfHeightInModule = useAppStore((s) => s.updateShelfHeightInModule);
   const setSectionHeightInModule = useAppStore((s) => s.setSectionHeightInModule);
 
-  const catalog = useAppStore(selectBoardCatalog);
+  const catalog = useAppStore(selectFurnitureCatalog);
   const mc = module.materialConfig ?? defaultMaterialConfig(catalog);
 
   const setDefaultMaterial = (id: string) => {

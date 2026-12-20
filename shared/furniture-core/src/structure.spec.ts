@@ -1,11 +1,12 @@
 import { normalizeFurnitureModule, sectionsTotalM } from './structure';
 import { DEFAULT_CONSTRUCTION } from './types';
-import type { BoardMaterialRef, FurnitureModule } from './types';
+import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './types';
 
-const CATALOG: BoardMaterialRef[] = [
+const BOARDS: BoardMaterialRef[] = [
   { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 10_000 },
   { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 20_000 },
 ];
+const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [] };
 
 const sum = (xs: number[]): number => xs.reduce((a, x) => a + x, 0);
 
@@ -99,7 +100,7 @@ describe('normalizeFurnitureModule', () => {
         overrides: { panels: { 'panel-left': 'y' }, shelves: {}, compartments: {} },
       },
     });
-    const out = normalizeFurnitureModule(mod, []);
+    const out = normalizeFurnitureModule(mod, { boards: [], edges: [] });
     expect(out.materialConfig?.defaultMaterialId).toBe('x');
     expect(out.materialConfig?.overrides.panels).toEqual({ 'panel-left': 'y' });
   });

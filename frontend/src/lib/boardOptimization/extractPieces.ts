@@ -1,5 +1,5 @@
 import { buildCutList } from '@core/cutList';
-import type { BoardMaterialRef, FurnitureModule } from '@core/types';
+import type { FurnitureCatalog, FurnitureModule } from '@core/types';
 import type { FlatPiece } from '@/lib/boardOptimization/types';
 
 /**
@@ -8,7 +8,7 @@ import type { FlatPiece } from '@/lib/boardOptimization/types';
  */
 export function extractPieces(
   mod: FurnitureModule,
-  catalog: readonly BoardMaterialRef[],
+  catalog: FurnitureCatalog,
   options?: { boardThickness?: number; thicknessToleranceM?: number },
 ): FlatPiece[] {
   const tol = options?.thicknessToleranceM ?? 0.002;
@@ -36,7 +36,7 @@ export function extractPieces(
 /** Lista global: todos los módulos del taller. */
 export function collectFlatPieces(
   modules: FurnitureModule[],
-  catalog: readonly BoardMaterialRef[],
+  catalog: FurnitureCatalog,
   options?: { boardThickness?: number; thicknessToleranceM?: number },
 ): FlatPiece[] {
   const all: FlatPiece[] = [];

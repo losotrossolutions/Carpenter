@@ -1,6 +1,7 @@
-import { Prisma, Quote } from '@prisma/client';
+import { EdgeBanding, Prisma, Quote } from '@prisma/client';
 import { buildCutList } from '@core/cutList';
-import type { FurnitureModule } from '@core/types';
+import type { FurnitureCatalog, FurnitureModule } from '@core/types';
+import { edgeBandingsToCatalog } from '../../furniture/domain/furniture-core.mapper';
 
 /** One priced piece of a furniture cut list. Money values are strings with 2 decimals. */
 export type QuoteLine = {
@@ -37,14 +38,18 @@ export type FurniturePricing = { lines: QuoteLine[]; total: Prisma.Decimal };
 export function computeFurniturePricing(
   modules: readonly FurnitureModule[],
   materials: readonly MaterialPriceInput[],
+  edgeBandings: readonly EdgeBanding[],
 ): FurniturePricing {
   const byId = new Map(materials.map((m) => [m.id, m]));
-  const catalog = materials.map((m) => ({
-    id: m.id,
-    name: m.name,
-    thickness: m.thickness,
-    pricePerM2: Number(m.price),
-  }));
+  const catalog: FurnitureCatalog = {
+    boards: materials.map((m) => ({
+      id: m.id,
+      name: m.name,
+      thickness: m.thickness,
+      pricePerM2: Number(m.price),
+    })),
+    edges: edgeBandingsToCatalog(edgeBandings),
+  };
   const lines: QuoteLine[] = [];
   let total = new Prisma.Decimal(0);
   for (const mod of modules) {

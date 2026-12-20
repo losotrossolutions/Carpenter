@@ -8,12 +8,13 @@ import {
   resolveBoardMaterialId,
 } from './materials';
 import { DEFAULT_CONSTRUCTION } from './types';
-import type { BoardMaterialRef, FurnitureModule } from './types';
+import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './types';
 
 const HDF: BoardMaterialRef = { id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000 };
 const MEL: BoardMaterialRef = { id: 'mel', name: 'Melamina', thickness: 0.018, pricePerM2: 24_000 };
 const OTRO: BoardMaterialRef = { id: 'otro', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 };
-const CATALOG = [HDF, MEL, OTRO];
+const catalogDe = (...boards: BoardMaterialRef[]): FurnitureCatalog => ({ boards, edges: [] });
+const CATALOG = catalogDe(HDF, MEL, OTRO);
 
 function mueble(over: Partial<FurnitureModule> = {}): FurnitureModule {
   return {
@@ -35,7 +36,7 @@ function mueble(over: Partial<FurnitureModule> = {}): FurnitureModule {
   };
 }
 
-const idDeFondo = (mod: FurnitureModule, catalog: BoardMaterialRef[]): string =>
+const idDeFondo = (mod: FurnitureModule, catalog: FurnitureCatalog): string =>
   resolveBoardMaterialId(mod, buildFurniturePanels(mod).find((p) => p.role === 'back')!, catalog);
 
 describe('material por defecto', () => {
@@ -49,8 +50,8 @@ describe('material por defecto', () => {
   });
 
   it('si solo hay tableros finos usa el primero; sin catálogo, vacío', () => {
-    expect(defaultMaterialConfig([HDF]).defaultMaterialId).toBe('hdf');
-    expect(defaultMaterialConfig([]).defaultMaterialId).toBe('');
+    expect(defaultMaterialConfig(catalogDe(HDF)).defaultMaterialId).toBe('hdf');
+    expect(defaultMaterialConfig(catalogDe()).defaultMaterialId).toBe('');
   });
 });
 
@@ -74,18 +75,18 @@ describe('material de la trasera', () => {
 
   it('sin material de ese espesor usa el material por defecto del mueble', () => {
     const mod = mueble();
-    mod.materialConfig = defaultMaterialConfig([MEL, OTRO]);
-    expect(idDeFondo(mod, [MEL, OTRO])).toBe('mel');
+    mod.materialConfig = defaultMaterialConfig(catalogDe(MEL, OTRO));
+    expect(idDeFondo(mod, catalogDe(MEL, OTRO))).toBe('mel');
   });
 
   it('acepta una diferencia de espesor menor a 0,5 mm y no una mayor', () => {
     const casi: BoardMaterialRef = { ...HDF, id: 'casi', thickness: 0.0034 };
     const lejos: BoardMaterialRef = { ...HDF, id: 'lejos', thickness: 0.0036 };
     const mod = mueble();
-    mod.materialConfig = defaultMaterialConfig([MEL, lejos]);
-    expect(idDeFondo(mod, [MEL, lejos])).toBe('mel');
-    mod.materialConfig = defaultMaterialConfig([MEL, casi]);
-    expect(idDeFondo(mod, [MEL, casi])).toBe('casi');
+    mod.materialConfig = defaultMaterialConfig(catalogDe(MEL, lejos));
+    expect(idDeFondo(mod, catalogDe(MEL, lejos))).toBe('mel');
+    mod.materialConfig = defaultMaterialConfig(catalogDe(MEL, casi));
+    expect(idDeFondo(mod, catalogDe(MEL, casi))).toBe('casi');
   });
 
   it('panel-back ya no es una clave válida de overrides.panels', () => {

@@ -11,7 +11,7 @@ import {
 import { boundaryFloorY, innerVerticalShelfBounds } from '@core/structure';
 import type { FurnitureModule } from '@core/types';
 import { resolveBoardColorHex } from '@core/materials';
-import { selectBoardCatalog } from '@/lib/boardCatalog';
+import { selectFurnitureCatalog } from '@/lib/boardCatalog';
 import { useAppStore } from '@/store/useAppStore';
 import type { FurniturePick } from '@/store/useAppStore';
 
@@ -200,7 +200,7 @@ export const FurnitureMesh = memo(function FurnitureMesh({
 
   const { camera, gl, controls } = useThree();
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
-  const catalog = useAppStore(selectBoardCatalog);
+  const catalog = useAppStore(selectFurnitureCatalog);
 
   const dragRef = useRef<DragRef | null>(null);
   const [dragGuide, setDragGuide] = useState<DragGuideKind | null>(null);

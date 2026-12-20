@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { calculateFurnitureCost, roundMoney } from '@core/cost';
 import { normalizeFurnitureModule } from '@core/structure';
-import type { BoardMaterialRef, FurnitureModule } from '@core/types';
+import type { FurnitureCatalog, FurnitureModule } from '@core/types';
 import { computeFurniturePricing } from './furniture-pricing';
 
 const MAT_A = '33333333-3333-4333-8333-333333333333';
@@ -39,20 +39,23 @@ function materials(priceA: string, priceB = '1000') {
   ];
 }
 
-function catalogOf(ms: ReturnType<typeof materials>): BoardMaterialRef[] {
-  return ms.map((m) => ({
-    id: m.id,
-    name: m.name,
-    thickness: m.thickness,
-    pricePerM2: Number(m.price),
-  }));
+function catalogOf(ms: ReturnType<typeof materials>): FurnitureCatalog {
+  return {
+    boards: ms.map((m) => ({
+      id: m.id,
+      name: m.name,
+      thickness: m.thickness,
+      pricePerM2: Number(m.price),
+    })),
+    edges: [],
+  };
 }
 
 describe('computeFurniturePricing', () => {
   it('cobra el mueble de referencia por una sola cara', () => {
     const ms = materials('24000');
     const normalized = normalizeFurnitureModule(mod(), catalogOf(ms));
-    const { total, lines } = computeFurniturePricing([normalized], ms);
+    const { total, lines } = computeFurniturePricing([normalized], ms, []);
     // Sin material de 3 mm en el catálogo, la trasera usa el material por defecto.
     expect(total.toFixed(2)).toBe('53172.58');
     expect(lines.every((l) => l.furnitureId === 'f1')).toBe(true);
@@ -72,17 +75,17 @@ describe('computeFurniturePricing', () => {
       }, 'f2'),
       catalogOf(ms),
     );
-    const { total, lines } = computeFurniturePricing([a, b], ms);
+    const { total, lines } = computeFurniturePricing([a, b], ms, []);
     const left = lines.find((l) => l.furnitureId === 'f2' && l.panelId === 'panel-left')!;
     expect(left.materialId).toBe(MAT_B);
     expect(left.materialName).toBe('MDF');
     expect(left.unitPrice).toBe('10000.00');
-    const alone = computeFurniturePricing([a], ms).total;
+    const alone = computeFurniturePricing([a], ms, []).total;
     expect(total.lt(alone.mul(2))).toBe(true);
   });
 
   it('da cero sin muebles', () => {
-    const { total, lines } = computeFurniturePricing([], materials('24000'));
+    const { total, lines } = computeFurniturePricing([], materials('24000'), []);
     expect(total.toFixed(2)).toBe('0.00');
     expect(lines).toEqual([]);
   });
@@ -158,7 +161,7 @@ describe('computeFurniturePricing', () => {
       const expected = roundMoney(
         set.reduce((s2, x) => s2 + calculateFurnitureCost(x, catalog).total, 0),
       );
-      const result = computeFurniturePricing(set, ms);
+      const result = computeFurniturePricing(set, ms, []);
       shelfLines += result.lines.filter((l) => l.label === 'Balda').length;
       n++;
       expect(result.total.toFixed(2)).toBe(expected.toFixed(2));

@@ -2,12 +2,13 @@ import { buildCutList, labelForPanel } from './cutList';
 import { buildFurniturePanels } from './geometry';
 import { resolveBoardMaterialId } from './materials';
 import { DEFAULT_CONSTRUCTION } from './types';
-import type { BoardMaterialRef, FurnitureModule } from './types';
+import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './types';
 
-const CATALOG: BoardMaterialRef[] = [
+const BOARDS: BoardMaterialRef[] = [
   { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000 },
   { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 },
 ];
+const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [] };
 
 /** Mueble de referencia: bajo 0,60 × 0,80 × 0,50, 18 mm, 2 vanos de 0,30, con fondo. */
 function referencia(over: Partial<FurnitureModule> = {}): FurnitureModule {

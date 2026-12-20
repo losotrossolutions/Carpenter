@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react';
 import { computeBoardLayout, type BoardSpec, type FlatPiece } from '@/lib/boardOptimization';
-import { selectBoardCatalog } from '@/lib/boardCatalog';
+import { selectFurnitureCatalog } from '@/lib/boardCatalog';
 import type { FurnitureModule } from '@core/types';
 import { useAppStore } from '@/store/useAppStore';
 
@@ -21,9 +21,9 @@ export const BoardLayoutView = memo(function BoardLayoutView({ modules, board, c
   const boardFullscreen = useAppStore((s) => s.fullscreenView === 'BOARD');
   // Por defecto solo piezas del espesor del tablero: la trasera de 3 mm no se corta de ese tablero.
   const [filterByThickness, setFilterByThickness] = useState(true);
-  const catalog = useAppStore(selectBoardCatalog);
+  const catalog = useAppStore(selectFurnitureCatalog);
   const pieceColor = (materialId: string): string =>
-    catalog.find((m) => m.id === materialId)?.color ?? '#c4b8a8';
+    catalog.boards.find((m) => m.id === materialId)?.color ?? '#c4b8a8';
 
   const { pieces, layout } = useMemo(
     () =>

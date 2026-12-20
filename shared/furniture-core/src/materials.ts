@@ -1,4 +1,9 @@
-import type { BoardMaterialRef, FurnitureModule, FurnitureMaterialConfig } from './types';
+import type {
+  BoardMaterialRef,
+  FurnitureCatalog,
+  FurnitureModule,
+  FurnitureMaterialConfig,
+} from './types';
 import type { PanelRole, PanelSpec } from './geometry';
 import { resolveConstruction } from './construction';
 
@@ -22,9 +27,11 @@ function hasMaterial(catalog: readonly BoardMaterialRef[], id: string): boolean 
   return catalog.some((m) => m.id === id);
 }
 
-export function defaultMaterialConfig(catalog: readonly BoardMaterialRef[]): FurnitureMaterialConfig {
+export function defaultMaterialConfig(
+  catalog: Pick<FurnitureCatalog, 'boards'>,
+): FurnitureMaterialConfig {
   return {
-    defaultMaterialId: defaultMaterialId(catalog),
+    defaultMaterialId: defaultMaterialId(catalog.boards),
     overrides: {
       panels: {},
       shelves: {},
@@ -37,9 +44,10 @@ export function defaultMaterialConfig(catalog: readonly BoardMaterialRef[]): Fur
 export function normalizeMaterialConfig(
   mod: FurnitureModule,
   cfg: FurnitureMaterialConfig | undefined,
-  catalog: readonly BoardMaterialRef[],
+  fullCatalog: Pick<FurnitureCatalog, 'boards'>,
 ): FurnitureMaterialConfig {
-  const base = cfg ?? defaultMaterialConfig(catalog);
+  const catalog = fullCatalog.boards;
+  const base = cfg ?? defaultMaterialConfig(fullCatalog);
   // Sin catálogo cargado no se puede validar: se conserva la config tal cual.
   if (catalog.length === 0) return base;
   const defId = hasMaterial(catalog, base.defaultMaterialId)
@@ -101,10 +109,11 @@ export function normalizeMaterialConfig(
 /** Resuelve qué material de catálogo usa un panel renderizado. */
 export function resolveBoardMaterialId(
   mod: FurnitureModule,
-  panel: PanelSpec,
-  catalog: readonly BoardMaterialRef[],
+  panel: Pick<PanelSpec, 'id' | 'role'>,
+  fullCatalog: Pick<FurnitureCatalog, 'boards'>,
 ): string {
-  const cfg = mod.materialConfig ?? defaultMaterialConfig(catalog);
+  const catalog = fullCatalog.boards;
+  const cfg = mod.materialConfig ?? defaultMaterialConfig(fullCatalog);
   const def = cfg.defaultMaterialId || defaultMaterialId(catalog);
 
   if (panel.role === 'shelf') {
@@ -141,10 +150,10 @@ export function resolveBoardMaterialId(
 export function resolveBoardColorHex(
   mod: FurnitureModule,
   panel: PanelSpec,
-  catalog: readonly (BoardMaterialRef & { color?: string })[],
+  catalog: { boards: readonly (BoardMaterialRef & { color?: string })[] },
 ): string {
   const id = resolveBoardMaterialId(mod, panel, catalog);
-  const mat = catalog.find((m) => m.id === id);
+  const mat = catalog.boards.find((m) => m.id === id);
   if (mat?.color) return mat.color;
   return tintForRole(panel.role, mod.frameColor);
 }

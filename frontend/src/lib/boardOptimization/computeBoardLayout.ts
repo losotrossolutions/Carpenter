@@ -1,7 +1,7 @@
 import type { BoardLayoutEngine, BoardLayoutResult, BoardSpec, FlatPiece } from '@/lib/boardOptimization/types';
 import { collectFlatPieces } from '@/lib/boardOptimization/extractPieces';
 import { shelfGuillotineLayout } from '@/lib/boardOptimization/shelfGuillotineEngine';
-import type { BoardMaterialRef, FurnitureModule } from '@core/types';
+import type { FurnitureCatalog, FurnitureModule } from '@core/types';
 
 export type ComputeBoardLayoutOptions = {
   engine?: BoardLayoutEngine;
@@ -16,7 +16,7 @@ const defaultEngine: BoardLayoutEngine = shelfGuillotineLayout;
  */
 export function computeBoardLayout(
   modules: FurnitureModule[],
-  catalog: readonly BoardMaterialRef[],
+  catalog: FurnitureCatalog,
   board: BoardSpec,
   options?: ComputeBoardLayoutOptions,
 ): { pieces: FlatPiece[]; layout: BoardLayoutResult } {

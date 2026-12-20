@@ -9,7 +9,8 @@ import { buildCutList, CutPiece } from '@core/cutList';
 import { resolveConstruction, withBackPanel } from '@core/construction';
 import { normalizeFurnitureModule } from '@core/structure';
 import type {
-  BoardMaterialRef,
+  EdgeConfig,
+  FurnitureCatalog,
   FurnitureCompartment,
   FurnitureConstruction,
   FurnitureMaterialConfig,
@@ -17,7 +18,7 @@ import type {
 } from '@core/types';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { collectMaterialIds } from '../domain/collect-material-ids';
-import { furnitureToCoreModule, materialsToCatalog } from '../domain/furniture-core.mapper';
+import { furnitureToCoreModule, toFurnitureCatalog } from '../domain/furniture-core.mapper';
 import { FurnitureRepository, UpdateFurnitureData } from '../domain/furniture.repository';
 import {
   CreateFurnitureDto,
@@ -135,6 +136,8 @@ export class FurnitureService {
         compartments: (dto.compartments ?? current.compartments) as unknown as FurnitureCompartment[],
         materialConfig: (dto.materialConfig ??
           current.materialConfig) as unknown as FurnitureMaterialConfig,
+        // Stored as is: saving edgeConfig through the API is not available yet.
+        edgeConfig: current.edgeConfig as unknown as EdgeConfig,
       },
       catalog,
     );
@@ -186,16 +189,17 @@ export class FurnitureService {
   }
 
   /**
-   * Loads the whole material catalog in the order GET /materials returns it (the first one is
+   * Loads the whole material and edge banding catalog in the order GET /materials returns it (the first one is
    * the default material) and, when a config is given, checks that its materials exist.
    */
   private async loadCatalog(
     config?: FurnitureMaterialConfigDto,
     construction?: FurnitureConstructionDto,
-  ): Promise<BoardMaterialRef[]> {
-    const materials = await this.prisma.material.findMany({
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    });
+  ): Promise<FurnitureCatalog> {
+    const [materials, edgeBandings] = await Promise.all([
+      this.prisma.material.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+      this.prisma.edgeBanding.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+    ]);
     const ids = new Set<string>(config ? collectMaterialIds(config) : []);
     if (construction?.back.materialId) ids.add(construction.back.materialId);
     const known = new Set(materials.map((m) => m.id));
@@ -204,7 +208,7 @@ export class FurnitureService {
         throw new BadRequestException(`Material with id ${id} not found`);
       }
     }
-    return materialsToCatalog(materials);
+    return toFurnitureCatalog(materials, edgeBandings);
   }
 }
 

@@ -1,4 +1,4 @@
-import type { BoardMaterialRef, FurnitureModule } from '@core/types';
+import type { FurnitureCatalog, FurnitureModule } from '@core/types';
 import { normalizeFurnitureModule } from '@core/structure';
 import { resolveConstruction } from '@core/construction';
 import type { FurnitureCreatePayload, FurniturePatchPayload } from '@/services/api';
@@ -7,7 +7,7 @@ import type { Furniture } from '@/services/types';
 /** Mapea un mueble de la API al módulo del editor (metros), normalizado. */
 export function furnitureToModule(
   f: Furniture,
-  catalog: readonly BoardMaterialRef[],
+  catalog: FurnitureCatalog,
 ): FurnitureModule {
   return normalizeFurnitureModule(
     {
@@ -28,6 +28,7 @@ export function furnitureToModule(
       posZ: f.posZ,
       frameColor: f.frameColor,
       materialConfig: f.materialConfig,
+      edgeConfig: f.edgeConfig,
     },
     catalog,
   );

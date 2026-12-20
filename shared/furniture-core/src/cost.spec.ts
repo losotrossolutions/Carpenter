@@ -1,10 +1,11 @@
 import { calculateFurnitureCost, roundMoney } from './cost';
-import type { BoardMaterialRef, FurnitureModule } from './types';
+import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './types';
 
-const CATALOG: BoardMaterialRef[] = [
+const BOARDS: BoardMaterialRef[] = [
   { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000 },
   { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 },
 ];
+const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [] };
 
 /** Mueble de referencia: bajo 0,60 × 0,80 × 0,50, 18 mm, 2 vanos de 0,30, con fondo. */
 function referencia(over: Partial<FurnitureModule> = {}): FurnitureModule {
@@ -81,10 +82,10 @@ describe('calculateFurnitureCost', () => {
 
 describe('costo de la trasera', () => {
   it('usa el precio del material de 3 mm para el fondo', () => {
-    const catalog: BoardMaterialRef[] = [
-      { id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000 },
-      ...CATALOG,
-    ];
+    const catalog: FurnitureCatalog = {
+      boards: [{ id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000 }, ...BOARDS],
+      edges: [],
+    };
     const { lines, total } = calculateFurnitureCost(referencia(), catalog);
     const fondo = lines.find((l) => l.panelId === 'panel-back')!;
     expect(fondo.materialName).toBe('Fibrofácil');

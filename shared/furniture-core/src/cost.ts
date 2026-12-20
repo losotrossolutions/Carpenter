@@ -1,5 +1,5 @@
 import { buildCutList, type CutPiece } from './cutList';
-import type { BoardMaterialRef, FurnitureModule } from './types';
+import type { FurnitureCatalog, FurnitureModule } from './types';
 
 export type CostLine = CutPiece & {
   materialName: string;
@@ -13,10 +13,10 @@ export type FurnitureCost = { lines: CostLine[]; total: number };
 /** Costo del mueble: Σ (área de UNA cara × precio/m²) por pieza del despiece. */
 export function calculateFurnitureCost(
   mod: FurnitureModule,
-  catalog: readonly BoardMaterialRef[],
+  catalog: FurnitureCatalog,
 ): FurnitureCost {
   const lines = buildCutList(mod, catalog).map((piece): CostLine => {
-    const mat = catalog.find((m) => m.id === piece.materialId);
+    const mat = catalog.boards.find((m) => m.id === piece.materialId);
     const unitPricePerM2 = mat?.pricePerM2 ?? 0;
     return {
       ...piece,

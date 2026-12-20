@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { FurnitureModule } from '@core/types';
 import { calculateFurnitureCost, roundMoney, type FurnitureCost } from '@core/cost';
-import { selectBoardCatalog } from '@/lib/boardCatalog';
+import { selectFurnitureCatalog } from '@/lib/boardCatalog';
 import { formatArs } from '@/lib/formatMoney';
 import { Button } from '@/components/Button';
 import { useAppStore } from '@/store/useAppStore';
@@ -18,7 +18,7 @@ function splitCost(c: FurnitureCost): { panels: number; shelves: number } {
 }
 
 export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
-  const catalog = useAppStore(selectBoardCatalog);
+  const catalog = useAppStore(selectFurnitureCatalog);
   const quote = useAppStore((s) => s.quote);
   const quoteStatus = useAppStore((s) => s.quoteStatus);
   const refreshQuote = useAppStore((s) => s.refreshQuote);
