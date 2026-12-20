@@ -19,7 +19,8 @@ function hashString(s: string): number {
 export const BoardLayoutView = memo(function BoardLayoutView({ modules, board, className = '' }: Props) {
   /** Solo en fullscreen de placa: layout flex que llena el host; fuera de fullscreen el grid del editor necesita medidas “normales”. */
   const boardFullscreen = useAppStore((s) => s.fullscreenView === 'BOARD');
-  const [filterByThickness, setFilterByThickness] = useState(false);
+  // Por defecto solo piezas del espesor del tablero: la trasera de 3 mm no se corta de ese tablero.
+  const [filterByThickness, setFilterByThickness] = useState(true);
   const catalog = useAppStore(selectBoardCatalog);
   const pieceColor = (materialId: string): string =>
     catalog.find((m) => m.id === materialId)?.color ?? '#c4b8a8';

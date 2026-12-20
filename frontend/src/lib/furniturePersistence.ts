@@ -1,5 +1,6 @@
 import type { BoardMaterialRef, FurnitureModule } from '@core/types';
 import { normalizeFurnitureModule } from '@core/structure';
+import { resolveConstruction } from '@core/construction';
 import type { FurnitureCreatePayload, FurniturePatchPayload } from '@/services/api';
 import type { Furniture } from '@/services/types';
 
@@ -22,6 +23,7 @@ export function furnitureToModule(
         sections: c.sections.map((s) => ({ id: s.id, height: s.height })),
       })),
       hasBackPanel: f.hasBackPanel,
+      construction: f.construction,
       posX: f.posX,
       posZ: f.posZ,
       frameColor: f.frameColor,
@@ -41,6 +43,7 @@ export function moduleToPatchPayload(mod: FurnitureModule): FurniturePatchPayloa
     depth: mod.depth,
     thickness: mod.thickness,
     hasBackPanel: mod.hasBackPanel,
+    construction: resolveConstruction(mod),
     posX: mod.posX,
     posZ: mod.posZ,
     frameColor: mod.frameColor,
