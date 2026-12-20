@@ -65,6 +65,23 @@ describe('furniture-core.mapper', () => {
     expect(mod.construction).toEqual(construction);
   });
 
+  it('una fila con edgeConfig la conserva y descarta lo que ya no existe', () => {
+    const EDGE = '55555555-5555-4555-8555-555555555555';
+    const catalog = {
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      edges: [{ id: EDGE, name: 'PVC', thickness: 0.001, discount: true, pricePerMeter: 1 }],
+    };
+    const edgeConfig = {
+      defaultEdgeBandingId: EDGE,
+      overrides: { 'panel-left': { L2: EDGE, A1: null }, 'panel-fantasma': { L1: EDGE } },
+    };
+    const mod = furnitureToCoreModule({ ...row(), edgeConfig } as unknown as Furniture, catalog);
+    expect(mod.edgeConfig).toEqual({
+      defaultEdgeBandingId: EDGE,
+      overrides: { 'panel-left': { L2: EDGE, A1: null } },
+    });
+  });
+
   it('lee una fila sin normalizar como módulo coherente', () => {
     const catalog = {
       boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],

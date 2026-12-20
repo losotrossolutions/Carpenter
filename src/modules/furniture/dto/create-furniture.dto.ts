@@ -21,7 +21,8 @@ import {
   ValidateNested,
   ValidationOptions,
 } from 'class-validator';
-import { CONSTRUCTION_LIMITS } from '@core/types';
+import { CONSTRUCTION_LIMITS, EDGE_SIDES } from '@core/types';
+import type { EdgeSide } from '@core/types';
 
 export const FURNITURE_TYPES = ['base_cabinet', 'wall_cabinet', 'tall_cabinet', 'drawer_unit'];
 
@@ -42,6 +43,41 @@ function IsUuidRecord(options?: ValidationOptions): PropertyDecorator {
           Object.keys(value).length <= 500 &&
           Object.values(value).every((v) => typeof v === 'string' && UUID_RE.test(v)),
         defaultMessage: () => '$property must be an object of material UUIDs',
+      },
+    },
+    options,
+  );
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Plain object keyed by panel id (max 500, non-empty keys up to 200 chars) whose values are plain
+ * objects with only edge sides as keys and edge banding UUIDs or null as values.
+ */
+function IsEdgeOverrides(options?: ValidationOptions): PropertyDecorator {
+  return ValidateBy(
+    {
+      name: 'isEdgeOverrides',
+      validator: {
+        validate: (value: unknown) =>
+          isPlainObject(value) &&
+          Object.keys(value).length <= 500 &&
+          Object.entries(value).every(
+            ([panelId, sides]) =>
+              panelId.length > 0 &&
+              panelId.length <= 200 &&
+              isPlainObject(sides) &&
+              Object.entries(sides).every(
+                ([side, id]) =>
+                  (EDGE_SIDES as readonly string[]).includes(side) &&
+                  (id === null || (typeof id === 'string' && UUID_RE.test(id))),
+              ),
+          ),
+        defaultMessage: () =>
+          '$property must map panel ids to objects of edge sides with edge banding UUIDs or null',
       },
     },
     options,
@@ -151,6 +187,17 @@ export class FurnitureConstructionDto {
   shelves: FurnitureShelvesConstructionDto;
 }
 
+export class FurnitureEdgeConfigDto {
+  /** UUID or null (no edge banding); required. */
+  @ValidateIf((_, value) => value !== null)
+  @IsUUID()
+  defaultEdgeBandingId: string | null;
+
+  @IsObject()
+  @IsEdgeOverrides()
+  overrides: Record<string, Partial<Record<EdgeSide, string | null>>>;
+}
+
 export class CreateFurnitureDto {
   @IsUUID()
   id: string;
@@ -220,4 +267,11 @@ export class CreateFurnitureDto {
   @ValidateNested()
   @Type(() => FurnitureConstructionDto)
   construction?: FurnitureConstructionDto;
+
+  /** Optional only when undefined: null is rejected (400), also in PATCH. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FurnitureEdgeConfigDto)
+  edgeConfig?: FurnitureEdgeConfigDto;
 }

@@ -28,6 +28,29 @@ describe('UpdateFurnitureDto', () => {
     await expect(run({ posX: 1 })).resolves.toBeDefined();
   });
 
+  describe('edgeConfig', () => {
+    const EDGE = '55555555-5555-4555-8555-555555555555';
+    const cfg = { defaultEdgeBandingId: null, overrides: { 'panel-left': { L1: EDGE, L2: null } } };
+
+    it('acepta una config válida y conserva los null anidados', async () => {
+      const out = (await run({ edgeConfig: cfg })) as UpdateFurnitureDto;
+      expect(out.edgeConfig).toEqual(cfg);
+      expect(out.edgeConfig?.defaultEdgeBandingId).toBeNull();
+    });
+
+    it('rechaza null, lado desconocido, valor no uuid y config incompleta', async () => {
+      for (const edgeConfig of [
+        null,
+        { ...cfg, overrides: { 'panel-left': { X: EDGE } } },
+        { ...cfg, overrides: { 'panel-left': { L1: 'no-uuid' } } },
+        { defaultEdgeBandingId: null },
+        { overrides: {} },
+      ]) {
+        await expect(run({ edgeConfig })).rejects.toBeInstanceOf(BadRequestException);
+      }
+    });
+  });
+
   it('sigue aceptando name null', async () => {
     await expect(run({ name: null })).resolves.toBeDefined();
   });

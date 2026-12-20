@@ -142,6 +142,60 @@ describe('CreateFurnitureDto', () => {
     });
   });
 
+  describe('edgeConfig', () => {
+    const EDGE = '55555555-5555-4555-8555-555555555555';
+
+    function edgeConfig(over: Record<string, unknown> = {}): Record<string, unknown> {
+      return {
+        defaultEdgeBandingId: EDGE,
+        overrides: { 'panel-left': { L1: EDGE, A2: null } },
+        ...over,
+      };
+    }
+
+    it('acepta una config válida, la omisión y el defecto null, y conserva los null', async () => {
+      const out = (await run({ ...validPayload(), edgeConfig: edgeConfig() })) as CreateFurnitureDto;
+      expect(out.edgeConfig?.overrides).toEqual({ 'panel-left': { L1: EDGE, A2: null } });
+      expect(Object.getPrototypeOf(out.edgeConfig?.overrides)).toBe(Object.prototype);
+      await expect(run(validPayload())).resolves.toBeDefined();
+      await expect(
+        run({ ...validPayload(), edgeConfig: edgeConfig({ defaultEdgeBandingId: null }) }),
+      ).resolves.toBeDefined();
+    });
+
+    it('rechaza edgeConfig null', async () => {
+      await expect(run({ ...validPayload(), edgeConfig: null })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it.each([
+      ['lado desconocido', edgeConfig({ overrides: { 'panel-left': { L3: EDGE } } })],
+      ['valor no uuid', edgeConfig({ overrides: { 'panel-left': { L1: 'no-uuid' } } })],
+      ['valor numérico', edgeConfig({ overrides: { 'panel-left': { L1: 1 } } })],
+      ['lados como array', edgeConfig({ overrides: { 'panel-left': [EDGE] } })],
+      ['clave vacía', edgeConfig({ overrides: { '': { L1: EDGE } } })],
+      ['clave de más de 200 caracteres', edgeConfig({ overrides: { ['x'.repeat(201)]: {} } })],
+      ['overrides como array', edgeConfig({ overrides: [] })],
+      ['sin overrides', { defaultEdgeBandingId: EDGE }],
+      ['sin defecto', { overrides: {} }],
+      ['defecto no uuid', edgeConfig({ defaultEdgeBandingId: 'no-uuid' })],
+      ['campo extra', edgeConfig({ extra: 1 })],
+    ])('rechaza %s', async (_name, value) => {
+      await expect(run({ ...validPayload(), edgeConfig: value })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it('rechaza más de 500 paneles', async () => {
+      const overrides: Record<string, unknown> = {};
+      for (let i = 0; i < 501; i++) overrides[`p${i}`] = {};
+      await expect(
+        run({ ...validPayload(), edgeConfig: edgeConfig({ overrides }) }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
   it('rechaza vanos vacíos o sin secciones', async () => {
     await expect(run({ ...validPayload(), compartments: [] })).rejects.toBeInstanceOf(
       BadRequestException,

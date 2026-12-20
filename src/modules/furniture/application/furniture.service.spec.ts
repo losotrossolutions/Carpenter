@@ -9,6 +9,8 @@ const PROJECT_ID = '11111111-1111-4111-8111-111111111111';
 const FURNITURE_ID = '22222222-2222-4222-8222-222222222222';
 const MATERIAL_ID = '33333333-3333-4333-8333-333333333333';
 const OTHER_MATERIAL_ID = '44444444-4444-4444-8444-444444444444';
+const EDGE_ID = '55555555-5555-4555-8555-555555555555';
+const OTHER_EDGE_ID = '66666666-6666-4666-8666-666666666666';
 
 function buildDto(): CreateFurnitureDto {
   return {
@@ -61,7 +63,12 @@ function sumWidths(compartments: unknown): number {
   return (compartments as { width: number }[]).reduce((s, c) => s + c.width, 0);
 }
 
-function setup(options: { project?: boolean; existing?: boolean; materials?: string[] }) {
+function setup(options: {
+  project?: boolean;
+  existing?: boolean;
+  materials?: string[];
+  edges?: string[];
+}) {
   const repository = {
     create: jest.fn().mockImplementation((data) => Promise.resolve(data)),
     findAllByProject: jest.fn().mockResolvedValue([]),
@@ -73,7 +80,17 @@ function setup(options: { project?: boolean; existing?: boolean; materials?: str
     project: {
       findUnique: jest.fn().mockResolvedValue(options.project === false ? null : { id: PROJECT_ID }),
     },
-    edgeBanding: { findMany: jest.fn().mockResolvedValue([]) },
+    edgeBanding: {
+      findMany: jest.fn().mockResolvedValue(
+        (options.edges ?? [EDGE_ID, OTHER_EDGE_ID]).map((id) => ({
+          id,
+          name: `Canto ${id}`,
+          thickness: 0.001,
+          discount: true,
+          pricePerMeter: '500',
+        })),
+      ),
+    },
     material: {
       findMany: jest
         .fn()
@@ -307,6 +324,93 @@ describe('FurnitureService', () => {
       repository.findById.mockResolvedValue(existingRow({ construction: grooved }));
       const pieces = await service.getCutList(FURNITURE_ID);
       expect(pieces.some((p) => !!p.notes)).toBe(true);
+    });
+  });
+
+  describe('cantos', () => {
+    const edgeConfig = {
+      defaultEdgeBandingId: EDGE_ID,
+      overrides: { 'panel-left': { L2: OTHER_EDGE_ID, A1: null as string | null } },
+    };
+
+    it('responde 400 si el tapacanto por defecto no existe (create y update)', async () => {
+      const error = new BadRequestException(`EdgeBanding with id ${EDGE_ID} not found`);
+      const { service } = setup({ edges: [OTHER_EDGE_ID] });
+      await expect(
+        service.create({ ...buildDto(), edgeConfig: { defaultEdgeBandingId: EDGE_ID, overrides: {} } }),
+      ).rejects.toThrow(error);
+      const other = setup({ existing: true, edges: [OTHER_EDGE_ID] });
+      await expect(
+        other.service.update(FURNITURE_ID, { edgeConfig }),
+      ).rejects.toThrow(error);
+    });
+
+    it('responde 400 si un override apunta a un tapacanto inexistente', async () => {
+      const { service, repository } = setup({ edges: [EDGE_ID] });
+      await expect(service.create({ ...buildDto(), edgeConfig })).rejects.toThrow(
+        new BadRequestException(`EdgeBanding with id ${OTHER_EDGE_ID} not found`),
+      );
+      expect(repository.create).not.toHaveBeenCalled();
+    });
+
+    it('create sin edgeConfig guarda el de por defecto', async () => {
+      const { service, repository } = setup({});
+      await service.create(buildDto());
+      expect(repository.create.mock.calls[0][0].edgeConfig).toEqual({
+        defaultEdgeBandingId: null,
+        overrides: {},
+      });
+    });
+
+    it('create guarda el edgeConfig normalizado y como objeto plano', async () => {
+      const { service, repository } = setup({});
+      await service.create({
+        ...buildDto(),
+        edgeConfig: {
+          ...edgeConfig,
+          overrides: { ...edgeConfig.overrides, 'panel-fantasma': { L1: EDGE_ID } },
+        },
+      });
+      const saved = repository.create.mock.calls[0][0].edgeConfig;
+      expect(saved).toEqual(edgeConfig);
+      expect(Object.getPrototypeOf(saved)).toBe(Object.prototype);
+    });
+
+    it('update con edgeConfig lo reemplaza y descarta los paneles inexistentes', async () => {
+      const { service, repository } = setup({ existing: true });
+      await service.update(FURNITURE_ID, {
+        edgeConfig: {
+          ...edgeConfig,
+          overrides: { ...edgeConfig.overrides, 'separator-9': { L1: EDGE_ID } },
+        },
+      });
+      expect(repository.update.mock.calls[0][1].edgeConfig).toEqual(edgeConfig);
+    });
+
+    it('update de otro campo conserva el edgeConfig guardado', async () => {
+      const { service, repository } = setup({ existing: true });
+      repository.findById.mockResolvedValue(existingRow({ edgeConfig }));
+      await service.update(FURNITURE_ID, { posX: 2 });
+      expect(repository.update.mock.calls[0][1].edgeConfig).toEqual(edgeConfig);
+    });
+
+    it('quitar un vano descarta los overrides de los tabiques que ya no existen', async () => {
+      const { service, repository } = setup({ existing: true });
+      repository.findById.mockResolvedValue(
+        existingRow({
+          edgeConfig: {
+            defaultEdgeBandingId: EDGE_ID,
+            overrides: { 'separator-1': { L1: null }, 'panel-left': { L2: EDGE_ID } },
+          },
+        }),
+      );
+      await service.update(FURNITURE_ID, {
+        compartments: [{ id: 'c1', width: 0.6, sections: [{ id: 's1', height: 0.764 }] }],
+      });
+      expect(repository.update.mock.calls[0][1].edgeConfig).toEqual({
+        defaultEdgeBandingId: EDGE_ID,
+        overrides: { 'panel-left': { L2: EDGE_ID } },
+      });
     });
   });
 
