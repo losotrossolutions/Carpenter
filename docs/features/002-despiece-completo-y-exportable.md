@@ -1,6 +1,6 @@
 # 002 · Despiece completo y exportable
 
-- **Estado:** Lista para implementar
+- **Estado:** Parte A implementada
 - **Prioridad:** 2 (base del optimizador multiplaca y de herrajes)
 - **Implementación sugerida:** tres PRs desde la misma rama de feature, uno por parte (A, B, C).
 
@@ -124,14 +124,31 @@ la cara interior del lateral (`± (W/2 − t)`), y entre vanos es la cara del ta
 
 ### Criterios de aceptación (A)
 
-- [ ] Mueble de referencia (bajo 0,60 × 0,80 × 0,50, 18 mm, 2 vanos de 0,30, trasera clavada de
+- [x] Mueble de referencia (bajo 0,60 × 0,80 × 0,50, 18 mm, 2 vanos de 0,30, trasera clavada de
       3 mm, una balda por vano): laterales 0,800 × 0,497; base y tapa 0,564 × 0,497; tabique
       0,764 × 0,497; balda `(0,30 − 0,018 − 0,009 − 0,001) × (0,497 − 0,02)` = 0,272 × 0,477 m.
-- [ ] Con 3 vanos de 0,20 m, las baldas de los extremos miden 0,172 m de ancho (lateral + medio
+- [x] Con 3 vanos de 0,20 m, las baldas de los extremos miden 0,172 m de ancho (lateral + medio
       tabique) y la del centro 0,181 m (dos medios tabiques), descontada la holgura.
-- [ ] La trasera clavada mide `W × H` y tiene 3 mm; con `none` desaparece del despiece y del 3D.
-- [ ] Ninguna medida del despiece tiene más de 4 decimales en metros (décimas de milímetro).
-- [ ] Muebles guardados antes de esta parte se abren con `DEFAULT_CONSTRUCTION`.
+- [x] La trasera clavada mide `W × H` y tiene 3 mm; con `none` desaparece del despiece y del 3D.
+- [x] Ninguna medida del despiece tiene más de 4 decimales en metros (décimas de milímetro).
+- [x] Muebles guardados antes de esta parte se abren con `DEFAULT_CONSTRUCTION`.
+
+### Notas de la implementación (A)
+
+- **Material por defecto del cuerpo:** el catálogo se ordena por nombre y "Fibrofácil blanco 3 mm"
+  queda primero. El motor recibe ahora el espesor de cada material y toma por defecto el primer
+  tablero de 10 mm o más; la UI no ofrece los más finos para el cuerpo.
+- **Material de la trasera:** vive solo en `construction.back.materialId`. El override
+  `panels['panel-back']` se descarta al normalizar, porque elegía un tablero de 18 mm. Si el
+  catálogo no tiene ningún material con el espesor de la trasera, usa el material por defecto del
+  mueble. En la UI, elegir un material también fija su espesor.
+- **Muebles viejos sin trasera:** se abren con `DEFAULT_CONSTRUCTION` salvo el tipo, que queda en
+  `none`, para no agregarles una.
+- **Límites que la spec no definía:** profundidad de ranura 0,002–0,015 m y distancia al canto
+  0–0,05 m.
+- **Precio del fibrofácil en el seed:** 9.000 ARS/m², de ejemplo.
+- **Optimizador:** muestra por defecto solo las piezas del espesor de la placa, para no ubicar la
+  trasera de 3 mm en un tablero de 18.
 
 ## Parte B · Tapacantos
 
