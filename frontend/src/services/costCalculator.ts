@@ -1,7 +1,6 @@
-import { buildFurniturePanels, type PanelSpec } from '@/lib/furnitureGeometry';
-import type { FurnitureModule } from '@/store/furnitureTypes';
-import { getFurnitureBoardMaterial } from '@/services/furnitureMaterials';
-import { resolveBoardMaterialId } from '@/lib/furnitureMaterialResolve';
+import { buildFurniturePanels, type PanelSpec } from '@core/geometry';
+import { resolveBoardMaterialId } from '@core/materials';
+import type { BoardMaterialRef, FurnitureModule } from '@core/types';
 
 /** Área de las dos caras principales de un tablero fino: 2 × (las dos mayores dimensiones). */
 export function boardDoubleFaceAreaM2(size: [number, number, number]): number {
@@ -30,7 +29,10 @@ export type FurnitureCostResult = {
  * Presupuesto simplificado: suma (área m² × precio/m²) por pieza.
  * No incluye volúmenes de picking (`compartmentHit`).
  */
-export function calculateFurnitureCost(mod: FurnitureModule): FurnitureCostResult {
+export function calculateFurnitureCost(
+  mod: FurnitureModule,
+  catalog: readonly BoardMaterialRef[],
+): FurnitureCostResult {
   const panels = buildFurniturePanels(mod);
   const lines: CostLine[] = [];
 
@@ -38,8 +40,8 @@ export function calculateFurnitureCost(mod: FurnitureModule): FurnitureCostResul
     if (p.role === 'compartmentHit') continue;
 
     const areaM2 = boardDoubleFaceAreaM2(p.size);
-    const materialId = resolveBoardMaterialId(mod, p);
-    const mat = getFurnitureBoardMaterial(materialId);
+    const materialId = resolveBoardMaterialId(mod, p, catalog);
+    const mat = catalog.find((m) => m.id === materialId);
     const price = mat?.pricePerM2 ?? 0;
     const cost = areaM2 * price;
 

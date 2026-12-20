@@ -1,6 +1,6 @@
-import { buildFurniturePanels } from '@/lib/furnitureGeometry';
-import { resolveBoardMaterialId } from '@/lib/furnitureMaterialResolve';
-import type { FurnitureModule } from '@/store/furnitureTypes';
+import { buildFurniturePanels } from '@core/geometry';
+import { resolveBoardMaterialId } from '@core/materials';
+import type { BoardMaterialRef, FurnitureModule } from '@core/types';
 import type { FlatPiece } from '@/lib/boardOptimization/types';
 
 /** Las dos mayores dimensiones del prisma = rectángulo de corte en vista plana. */
@@ -19,6 +19,7 @@ function smallestDim(size: [number, number, number]): number {
  */
 export function extractPieces(
   mod: FurnitureModule,
+  catalog: readonly BoardMaterialRef[],
   options?: { boardThickness?: number; thicknessToleranceM?: number },
 ): FlatPiece[] {
   const panels = buildFurniturePanels(mod);
@@ -42,7 +43,7 @@ export function extractPieces(
       id: `${mod.id}:${panel.id}`,
       width,
       height,
-      materialId: resolveBoardMaterialId(mod, panel),
+      materialId: resolveBoardMaterialId(mod, panel, catalog),
       moduleId: mod.id,
       sourcePanelId: panel.id,
     });
@@ -54,11 +55,12 @@ export function extractPieces(
 /** Lista global: todos los módulos del taller. */
 export function collectFlatPieces(
   modules: FurnitureModule[],
+  catalog: readonly BoardMaterialRef[],
   options?: { boardThickness?: number; thicknessToleranceM?: number },
 ): FlatPiece[] {
   const all: FlatPiece[] = [];
   for (const m of modules) {
-    all.push(...extractPieces(m, options));
+    all.push(...extractPieces(m, catalog, options));
   }
   return all;
 }

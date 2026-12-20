@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
-import type { FurnitureModule } from '@/store/furnitureTypes';
+import type { FurnitureModule } from '@core/types';
 import { calculateFurnitureCost } from '@/services/costCalculator';
+import { selectBoardCatalog } from '@/lib/boardCatalog';
+import { useAppStore } from '@/store/useAppStore';
 
 type Props = {
   modules: FurnitureModule[];
@@ -16,19 +18,20 @@ function eur(n: number): string {
 }
 
 export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
+  const catalog = useAppStore(selectBoardCatalog);
   const totals = useMemo(() => {
     const selected = selectedModuleId
       ? modules.find((m) => m.id === selectedModuleId) ?? null
       : null;
-    const selectedCost = selected ? calculateFurnitureCost(selected) : null;
+    const selectedCost = selected ? calculateFurnitureCost(selected, catalog) : null;
 
-    const all = modules.map((m) => calculateFurnitureCost(m));
+    const all = modules.map((m) => calculateFurnitureCost(m, catalog));
     const projectPanels = all.reduce((s, c) => s + c.panelsSubtotal, 0);
     const projectShelves = all.reduce((s, c) => s + c.shelvesSubtotal, 0);
     const projectTotal = all.reduce((s, c) => s + c.total, 0);
 
     return { selected, selectedCost, projectPanels, projectShelves, projectTotal };
-  }, [modules, selectedModuleId]);
+  }, [modules, catalog, selectedModuleId]);
 
   return (
     <section className="rounded-xl border border-amber-200/80 bg-amber-50/90 px-4 py-3 text-amber-950 shadow-sm">

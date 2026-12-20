@@ -1,13 +1,13 @@
 import { create } from 'zustand';
 import { snapToGrid } from '@/lib/gridSnap';
-import { clampFurnitureOnFloor } from '@/lib/furnitureGeometry';
+import { clampFurnitureOnFloor } from '@core/geometry';
 import { clampModuleOnFloor } from '@/lib/roomGeometry';
 import type { Material, ModuleItem, Project, Quote, Room } from '@/services/types';
 import * as api from '@/services/api';
-import { NO_MATERIALS_MESSAGE, setFurnitureBoardCatalog } from '@/services/furnitureMaterials';
+import { NO_MATERIALS_MESSAGE, selectBoardCatalog } from '@/lib/boardCatalog';
 import { ApiError } from '@/services/errors';
-import type { FurnitureBuilderType, FurnitureModule } from '@/store/furnitureTypes';
-import { getFurnitureTemplate } from '@/store/furnitureTypes';
+import type { FurnitureBuilderType, FurnitureModule } from '@core/types';
+import { getFurnitureTemplate } from '@core/templates';
 import {
   addCompartment as addCompartmentStruct,
   addShelfAtFloorY,
@@ -24,8 +24,8 @@ import {
   setSectionHeight,
   innerVerticalShelfBounds,
   compartmentInnerClearM,
-} from '@/lib/furnitureStructure';
-import { defaultMaterialConfig } from '@/lib/furnitureMaterialResolve';
+} from '@core/structure';
+import { defaultMaterialConfig } from '@core/materials';
 import type { BoardProjectMode, BoardSpec } from '@/lib/boardOptimization';
 import {
   furnitureToModule,
@@ -34,7 +34,7 @@ import {
 } from '@/lib/furniturePersistence';
 import { createFurnitureSaveQueue, type FurnitureSaveState } from '@/lib/furnitureSaveQueue';
 
-export type { FurnitureModule, FurnitureBuilderType } from '@/store/furnitureTypes';
+export type { FurnitureModule, FurnitureBuilderType } from '@core/types';
 
 /** Selección de sub-elemento en el mueble (vano, sección, junta de balda, tabique). */
 export type FurniturePick =
@@ -516,20 +516,24 @@ export const useAppStore = create<AppState>((set, get) => ({
     const rawZ = snapToGrid(Math.floor(index / 6) * 0.65);
     const clamped = clampFurnitureOnFloor(rawX, rawZ, tpl.defaultWidth, tpl.defaultDepth);
     const compartments = makeEqualCompartments(tpl.defaultWidth, tpl.defaultCompartmentCount);
-    const mod = normalizeFurnitureModule({
-      id,
-      type,
-      width: tpl.defaultWidth,
-      height: tpl.defaultHeight,
-      depth: tpl.defaultDepth,
-      thickness: tpl.defaultThickness,
-      compartments,
-      hasBackPanel: tpl.defaultHasBackPanel,
-      posX: snapToGrid(clamped.posX),
-      posZ: snapToGrid(clamped.posZ),
-      frameColor: tpl.frameColor,
-      materialConfig: defaultMaterialConfig(),
-    });
+    const catalog = selectBoardCatalog(get());
+    const mod = normalizeFurnitureModule(
+      {
+        id,
+        type,
+        width: tpl.defaultWidth,
+        height: tpl.defaultHeight,
+        depth: tpl.defaultDepth,
+        thickness: tpl.defaultThickness,
+        compartments,
+        hasBackPanel: tpl.defaultHasBackPanel,
+        posX: snapToGrid(clamped.posX),
+        posZ: snapToGrid(clamped.posZ),
+        frameColor: tpl.frameColor,
+        materialConfig: defaultMaterialConfig(catalog),
+      },
+      catalog,
+    );
     const projectId = get().project?.id;
     if (!projectId) {
       set({ error: 'Abre un proyecto antes de añadir un mueble.' });
@@ -565,7 +569,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (idx < 0) return;
     const prev = get().furnitureModules[idx];
     let next: FurnitureModule = { ...prev, ...partial };
-    next = normalizeFurnitureModule(next);
+    next = normalizeFurnitureModule(next, selectBoardCatalog(get()));
 
     const c = clampFurnitureOnFloor(next.posX, next.posZ, next.width, next.depth);
     next.posX = snapToGrid(c.posX);
@@ -723,8 +727,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         api.listFurniture(projectId),
       ]);
       if (seq !== workspaceLoadSeq) return;
-      setFurnitureBoardCatalog(materials);
-      const furnitureModules = furnitureAll.map(furnitureToModule);
+      const catalog = selectBoardCatalog({ materials });
+      const furnitureModules = furnitureAll.map((f) => furnitureToModule(f, catalog));
       const rooms = roomsAll.filter((r) => r.projectId === projectId);
       let activeRoomId = get().activeRoomId;
       if (activeRoomId && !rooms.some((r) => r.id === activeRoomId)) {

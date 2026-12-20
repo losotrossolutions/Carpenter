@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react';
 import { computeBoardLayout, type BoardSpec, type FlatPiece } from '@/lib/boardOptimization';
-import { getFurnitureBoardMaterial } from '@/services/furnitureMaterials';
-import type { FurnitureModule } from '@/store/furnitureTypes';
+import { selectBoardCatalog } from '@/lib/boardCatalog';
+import type { FurnitureModule } from '@core/types';
 import { useAppStore } from '@/store/useAppStore';
 
 type Props = {
@@ -9,10 +9,6 @@ type Props = {
   board: BoardSpec;
   className?: string;
 };
-
-function pieceColor(materialId: string): string {
-  return getFurnitureBoardMaterial(materialId)?.color ?? '#c4b8a8';
-}
 
 function hashString(s: string): number {
   let h = 0;
@@ -24,13 +20,16 @@ export const BoardLayoutView = memo(function BoardLayoutView({ modules, board, c
   /** Solo en fullscreen de placa: layout flex que llena el host; fuera de fullscreen el grid del editor necesita medidas “normales”. */
   const boardFullscreen = useAppStore((s) => s.fullscreenView === 'BOARD');
   const [filterByThickness, setFilterByThickness] = useState(false);
+  const catalog = useAppStore(selectBoardCatalog);
+  const pieceColor = (materialId: string): string =>
+    catalog.find((m) => m.id === materialId)?.color ?? '#c4b8a8';
 
   const { pieces, layout } = useMemo(
     () =>
-      computeBoardLayout(modules, board, {
+      computeBoardLayout(modules, catalog, board, {
         filterByBoardThickness: filterByThickness,
       }),
-    [modules, board.width, board.height, board.thickness, filterByThickness],
+    [modules, catalog, board.width, board.height, board.thickness, filterByThickness],
   );
 
   const pieceById = useMemo(() => {

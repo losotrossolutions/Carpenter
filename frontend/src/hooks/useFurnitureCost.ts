@@ -1,7 +1,10 @@
 import { useMemo } from 'react';
 import { calculateFurnitureCost, type FurnitureCostResult } from '@/services/costCalculator';
-import type { FurnitureModule } from '@/store/furnitureTypes';
+import type { FurnitureModule } from '@core/types';
+import { selectBoardCatalog } from '@/lib/boardCatalog';
+import { useAppStore } from '@/store/useAppStore';
 
 export function useFurnitureCost(module: FurnitureModule): FurnitureCostResult {
-  return useMemo(() => calculateFurnitureCost(module), [module]);
+  const catalog = useAppStore(selectBoardCatalog);
+  return useMemo(() => calculateFurnitureCost(module, catalog), [module, catalog]);
 }

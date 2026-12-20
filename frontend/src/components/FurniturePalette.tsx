@@ -3,11 +3,11 @@ import {
   FURNITURE_TEMPLATES,
   PALETTE_CATEGORY_LABELS,
   PALETTE_CATEGORY_ORDER,
-  type FurnitureBuilderType,
   type FurniturePaletteCategory,
   type FurnitureTemplate,
-} from '@/store/furnitureTypes';
-import { NO_MATERIALS_MESSAGE } from '@/services/furnitureMaterials';
+} from '@core/templates';
+import type { FurnitureBuilderType } from '@core/types';
+import { NO_MATERIALS_MESSAGE } from '@/lib/boardCatalog';
 import { useAppStore } from '@/store/useAppStore';
 
 function CabinetGlyph({ className }: { className?: string }) {
