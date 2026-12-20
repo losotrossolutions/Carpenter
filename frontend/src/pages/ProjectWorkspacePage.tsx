@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { Button } from '@/components/Button';
 import { FurnitureEditor } from '@/components/FurnitureEditor';
 import { useAppStore } from '@/store/useAppStore';
 
@@ -19,6 +20,30 @@ export function ProjectWorkspacePage() {
     if (!projectId) return;
     void loadWorkspace(projectId);
   }, [projectId, loadWorkspace]);
+
+  const furnitureSave = useAppStore((s) => s.furnitureSave);
+  const flushFurnitureSaves = useAppStore((s) => s.flushFurnitureSaves);
+  const retryFurnitureSave = useAppStore((s) => s.retryFurnitureSave);
+
+  // Al salir del proyecto se envía lo pendiente.
+  useEffect(() => {
+    return () => {
+      void flushFurnitureSaves();
+    };
+  }, [flushFurnitureSaves]);
+
+  // Al cerrar la pestaña: se fuerza el envío y se avisa si hay guardados en curso o con error.
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      void flushFurnitureSaves();
+      if (useAppStore.getState().furnitureSave.status !== 'idle') {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [flushFurnitureSaves]);
 
   useEffect(() => {
     if (
@@ -76,6 +101,22 @@ export function ProjectWorkspacePage() {
             <p className="mt-1 text-sm text-ink-muted">
               Diseño paramétrico de mobiliario · Espacio de edición técnica
             </p>
+          </div>
+          <div className="flex items-center gap-2 text-sm" role="status" aria-live="polite">
+            {furnitureSave.status === 'saving' ? (
+              <span className="text-ink-muted">Guardando…</span>
+            ) : furnitureSave.status === 'error' ? (
+              <>
+                <span className="text-red-700" title={furnitureSave.error}>
+                  No se pudo guardar ·
+                </span>
+                <Button variant="ghost" onClick={() => void retryFurnitureSave()}>
+                  Reintentar
+                </Button>
+              </>
+            ) : (
+              <span className="text-ink-muted">Guardado</span>
+            )}
           </div>
         </div>
       </header>

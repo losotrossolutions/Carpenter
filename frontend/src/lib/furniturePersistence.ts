@@ -1,0 +1,71 @@
+import type { FurnitureModule } from '@/store/furnitureTypes';
+import { normalizeFurnitureModule } from '@/lib/furnitureStructure';
+import type { FurnitureCreatePayload, FurniturePatchPayload } from '@/services/api';
+import type { Furniture } from '@/services/types';
+
+/** Mapea un mueble de la API al módulo del editor (metros), normalizado. */
+export function furnitureToModule(f: Furniture): FurnitureModule {
+  return normalizeFurnitureModule({
+    id: f.id,
+    type: f.type as FurnitureModule['type'],
+    width: f.width,
+    height: f.height,
+    depth: f.depth,
+    thickness: f.thickness,
+    compartments: f.compartments.map((c) => ({
+      id: c.id,
+      width: c.width,
+      sections: c.sections.map((s) => ({ id: s.id, height: s.height })),
+    })),
+    hasBackPanel: f.hasBackPanel,
+    posX: f.posX,
+    posZ: f.posZ,
+    frameColor: f.frameColor,
+    materialConfig: f.materialConfig,
+  });
+}
+
+/** Campos persistibles de un módulo (sin `shelves` legacy). */
+export function moduleToPatchPayload(mod: FurnitureModule): FurniturePatchPayload {
+  const cfg = mod.materialConfig;
+  return {
+    type: mod.type,
+    width: mod.width,
+    height: mod.height,
+    depth: mod.depth,
+    thickness: mod.thickness,
+    hasBackPanel: mod.hasBackPanel,
+    posX: mod.posX,
+    posZ: mod.posZ,
+    frameColor: mod.frameColor,
+    compartments: mod.compartments.map((c) => ({
+      id: c.id,
+      width: c.width,
+      sections: c.sections.map((s) => ({ id: s.id, height: s.height })),
+    })),
+    ...(cfg
+      ? {
+          materialConfig: {
+            defaultMaterialId: cfg.defaultMaterialId,
+            overrides: {
+              panels: { ...cfg.overrides.panels },
+              shelves: { ...cfg.overrides.shelves },
+              compartments: { ...(cfg.overrides.compartments ?? {}) },
+            },
+          },
+        }
+      : {}),
+  };
+}
+
+/** Payload de creación: el id lo genera el cliente. */
+export function moduleToCreatePayload(
+  mod: FurnitureModule,
+  projectId: string,
+): FurnitureCreatePayload {
+  return {
+    ...(moduleToPatchPayload(mod) as Omit<FurnitureCreatePayload, 'id' | 'projectId'>),
+    id: mod.id,
+    projectId,
+  };
+}

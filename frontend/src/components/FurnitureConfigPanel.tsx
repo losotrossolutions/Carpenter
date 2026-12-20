@@ -8,7 +8,6 @@ import {
   MIN_SECTION_HEIGHT_M,
 } from '@/lib/furnitureStructure';
 import { defaultMaterialConfig } from '@/lib/furnitureMaterialResolve';
-import { FURNITURE_BOARD_MATERIALS } from '@/services/furnitureMaterials';
 import { useAppStore, type DimensionDisplayUnit, type FurniturePick } from '@/store/useAppStore';
 import { Button } from '@/components/Button';
 import { TextField } from '@/components/TextField';
@@ -54,6 +53,32 @@ type MaterialSelectProps = {
   allowInherit?: boolean;
 };
 
+const arsFormat = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
+
+function MaterialOptions() {
+  const materials = useAppStore((s) => s.materials);
+  return (
+    <>
+      {materials.map((m) => (
+        <option key={m.id} value={m.id}>
+          {m.name} — {arsFormat.format(Number(m.price))}/m²
+        </option>
+      ))}
+    </>
+  );
+}
+
+function MaterialSwatch({ materialId }: { materialId: string | undefined }) {
+  const color = useAppStore((s) => s.materials.find((m) => m.id === materialId)?.color);
+  if (!color) return null;
+  return (
+    <span
+      className="mt-1 inline-block h-3 w-6 rounded border border-surface-border"
+      style={{ backgroundColor: color }}
+    />
+  );
+}
+
 function MaterialSelect({ label, value, onChange, allowInherit = true }: MaterialSelectProps) {
   return (
     <label className="block">
@@ -67,12 +92,9 @@ function MaterialSelect({ label, value, onChange, allowInherit = true }: Materia
         }}
       >
         {allowInherit ? <option value="">Predeterminado del mueble</option> : null}
-        {FURNITURE_BOARD_MATERIALS.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.name} — {m.pricePerM2} €/m²
-          </option>
-        ))}
+        <MaterialOptions />
       </select>
+      <MaterialSwatch materialId={value} />
     </label>
   );
 }
@@ -364,12 +386,9 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
             value={mc.defaultMaterialId}
             onChange={(e) => setDefaultMaterial(e.target.value)}
           >
-            {FURNITURE_BOARD_MATERIALS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} — {m.pricePerM2} €/m²
-              </option>
-            ))}
+            <MaterialOptions />
           </select>
+          <MaterialSwatch materialId={mc.defaultMaterialId} />
         </label>
       </div>
 

@@ -5,6 +5,7 @@ import { RoomModule } from './modules/room/room.module';
 import { ModuleItemModule } from './modules/module-item/module-item.module';
 import { MaterialModule } from './modules/material/material.module';
 import { QuoteModule } from './modules/quote/quote.module';
+import { FurnitureModule } from './modules/furniture/furniture.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { QuoteModule } from './modules/quote/quote.module';
     ModuleItemModule,
     MaterialModule,
     QuoteModule,
+    FurnitureModule,
   ],
 })
 export class AppModule {}

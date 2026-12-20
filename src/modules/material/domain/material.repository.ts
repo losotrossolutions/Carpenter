@@ -3,11 +3,21 @@ import { Material, Prisma } from '@prisma/client';
 export type CreateMaterialData = {
   name: string;
   price: Prisma.Decimal | number | string;
+  code?: string;
+  color?: string;
+  thickness?: number;
+  boardWidth?: number;
+  boardHeight?: number;
 };
 
 export type UpdateMaterialData = {
   name?: string;
   price?: Prisma.Decimal | number | string;
+  code?: string;
+  color?: string;
+  thickness?: number;
+  boardWidth?: number;
+  boardHeight?: number;
 };
 
 export abstract class MaterialRepository {

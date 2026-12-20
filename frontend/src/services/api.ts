@@ -1,5 +1,5 @@
 import { httpClient } from './client';
-import type { Material, ModuleItem, Project, Quote, Room } from './types';
+import type { Furniture, Material, ModuleItem, Project, Quote, Room } from './types';
 
 /**
  * Capa de acceso al API REST (NestJS). Todas las llamadas pasan por {@link httpClient}.
@@ -93,6 +93,36 @@ export async function deleteModule(id: string): Promise<void> {
 export async function listMaterials(): Promise<Material[]> {
   const { data } = await httpClient.get<Material[]>('/materials');
   return data;
+}
+
+// ——— Furniture ———
+
+export type FurnitureCreatePayload = Omit<Furniture, 'name' | 'createdAt' | 'updatedAt'> & {
+  name?: string;
+};
+
+export type FurniturePatchPayload = Partial<Omit<FurnitureCreatePayload, 'id' | 'projectId'>>;
+
+export async function listFurniture(projectId: string): Promise<Furniture[]> {
+  const { data } = await httpClient.get<Furniture[]>('/furniture', { params: { projectId } });
+  return data;
+}
+
+export async function createFurniture(payload: FurnitureCreatePayload): Promise<Furniture> {
+  const { data } = await httpClient.post<Furniture>('/furniture', payload);
+  return data;
+}
+
+export async function patchFurniture(
+  id: string,
+  payload: FurniturePatchPayload,
+): Promise<Furniture> {
+  const { data } = await httpClient.patch<Furniture>(`/furniture/${id}`, payload);
+  return data;
+}
+
+export async function deleteFurniture(id: string): Promise<void> {
+  await httpClient.delete(`/furniture/${id}`);
 }
 
 // ——— Quotes ———

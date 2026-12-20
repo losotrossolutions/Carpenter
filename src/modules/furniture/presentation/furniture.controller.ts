@@ -1,0 +1,47 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { FurnitureService } from '../application/furniture.service';
+import { CreateFurnitureDto } from '../dto/create-furniture.dto';
+import { UpdateFurnitureDto } from '../dto/update-furniture.dto';
+
+@Controller('furniture')
+export class FurnitureController {
+  constructor(private readonly furnitureService: FurnitureService) {}
+
+  @Post()
+  create(@Body() dto: CreateFurnitureDto) {
+    return this.furnitureService.create(dto);
+  }
+
+  @Get()
+  findAll(@Query('projectId', ParseUUIDPipe) projectId: string) {
+    return this.furnitureService.findAllByProject(projectId);
+  }
+
+  @Get(':id')
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.furnitureService.findOne(id);
+  }
+
+  @Patch(':id')
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateFurnitureDto) {
+    return this.furnitureService.update(id, dto);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.furnitureService.remove(id);
+  }
+}
