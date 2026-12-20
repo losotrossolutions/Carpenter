@@ -98,7 +98,7 @@ export type FurnitureModuleUpdate = Partial<
     | 'depth'
     | 'thickness'
     | 'compartments'
-    | 'hasBackPanel'
+    | 'construction'
     | 'posX'
     | 'posZ'
     | 'materialConfig'

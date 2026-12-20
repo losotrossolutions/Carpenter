@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { DEFAULT_CONSTRUCTION } from '@core/types';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { FurnitureRepository } from '../domain/furniture.repository';
 import { CreateFurnitureDto } from '../dto/create-furniture.dto';
@@ -79,6 +80,7 @@ function setup(options: { project?: boolean; existing?: boolean; materials?: str
           (options.materials ?? [MATERIAL_ID, OTHER_MATERIAL_ID]).map((id) => ({
             id,
             name: `Mat ${id}`,
+            thickness: 0.018,
             price: '24000',
           })),
         ),
@@ -197,11 +199,114 @@ describe('FurnitureService', () => {
     await service.update(FURNITURE_ID, { posX: 2 });
     const data = repository.update.mock.calls[0][1];
     expect(data.posX).toBe(2);
-    expect(data.hasBackPanel).toBeUndefined();
+    // hasBackPanel y construction se guardan siempre juntos, derivados de la construcción
+    expect(data.hasBackPanel).toBe(true);
+    expect(data.construction).toEqual(DEFAULT_CONSTRUCTION);
     expect(data.frameColor).toBeUndefined();
     expect(data.type).toBeUndefined();
     expect(data.name).toBeUndefined();
     expect(data.posZ).toBeUndefined();
+  });
+
+  describe('construcción', () => {
+    const grooved = {
+      back: {
+        type: 'grooved' as const,
+        thickness: 0.006,
+        materialId: OTHER_MATERIAL_ID,
+        grooveDepth: 0.01,
+        grooveOffset: 0.02,
+      },
+      shelves: { frontSetback: 0.03, widthClearance: 0.002 },
+    };
+
+    it('create sin construction guarda la de por defecto y hasBackPanel true', async () => {
+      const { service, repository } = setup({});
+      await service.create(buildDto());
+      const saved = repository.create.mock.calls[0][0];
+      expect(saved.construction).toEqual(DEFAULT_CONSTRUCTION);
+      expect(saved.hasBackPanel).toBe(true);
+    });
+
+    it('create con hasBackPanel false guarda la trasera type none', async () => {
+      const { service, repository } = setup({});
+      await service.create({ ...buildDto(), hasBackPanel: false });
+      const saved = repository.create.mock.calls[0][0];
+      expect(saved.construction.back.type).toBe('none');
+      expect(saved.hasBackPanel).toBe(false);
+    });
+
+    it('create: la construcción gana si contradice hasBackPanel', async () => {
+      const { service, repository } = setup({});
+      await service.create({ ...buildDto(), hasBackPanel: false, construction: grooved });
+      const saved = repository.create.mock.calls[0][0];
+      expect(saved.construction.back.type).toBe('grooved');
+      expect(saved.hasBackPanel).toBe(true);
+    });
+
+    it('create guarda un objeto plano', async () => {
+      const { service, repository } = setup({});
+      await service.create({ ...buildDto(), construction: grooved });
+      const saved = repository.create.mock.calls[0][0];
+      expect(Object.getPrototypeOf(saved.construction)).toBe(Object.prototype);
+      expect(saved.construction).toEqual(grooved);
+    });
+
+    it('responde 400 si el material de la trasera no existe (create y update)', async () => {
+      const { service } = setup({ materials: [MATERIAL_ID] });
+      await expect(service.create({ ...buildDto(), construction: grooved })).rejects.toThrow(
+        new BadRequestException(`Material with id ${OTHER_MATERIAL_ID} not found`),
+      );
+      const other = setup({ existing: true, materials: [MATERIAL_ID] });
+      await expect(
+        other.service.update(FURNITURE_ID, { construction: grooved }),
+      ).rejects.toThrow(new BadRequestException(`Material with id ${OTHER_MATERIAL_ID} not found`));
+    });
+
+    it('update solo de hasBackPanel false pasa la trasera a none', async () => {
+      const { service, repository } = setup({ existing: true });
+      await service.update(FURNITURE_ID, { hasBackPanel: false });
+      const data = repository.update.mock.calls[0][1];
+      expect(data.construction.back.type).toBe('none');
+      expect(data.hasBackPanel).toBe(false);
+    });
+
+    it('update solo de hasBackPanel true restaura la trasera clavada', async () => {
+      const { service, repository } = setup({ existing: true });
+      repository.findById.mockResolvedValue(
+        existingRow({
+          hasBackPanel: false,
+          construction: { ...DEFAULT_CONSTRUCTION, back: { ...DEFAULT_CONSTRUCTION.back, type: 'none' } },
+        }),
+      );
+      await service.update(FURNITURE_ID, { hasBackPanel: true });
+      const data = repository.update.mock.calls[0][1];
+      expect(data.construction.back.type).toBe('nailed');
+      expect(data.hasBackPanel).toBe(true);
+    });
+
+    it('update de posX conserva la construcción guardada, con su materialId', async () => {
+      const { service, repository } = setup({ existing: true });
+      repository.findById.mockResolvedValue(existingRow({ construction: grooved }));
+      await service.update(FURNITURE_ID, { posX: 2 });
+      const data = repository.update.mock.calls[0][1];
+      expect(data.construction).toEqual(grooved);
+      expect(data.hasBackPanel).toBe(true);
+      expect(Object.getPrototypeOf(data.construction)).toBe(Object.prototype);
+    });
+
+    it('update con construction la reemplaza', async () => {
+      const { service, repository } = setup({ existing: true });
+      await service.update(FURNITURE_ID, { construction: grooved });
+      expect(repository.update.mock.calls[0][1].construction).toEqual(grooved);
+    });
+
+    it('getCutList de un mueble con trasera en ranura incluye notas', async () => {
+      const { service, repository } = setup({ existing: true });
+      repository.findById.mockResolvedValue(existingRow({ construction: grooved }));
+      const pieces = await service.getCutList(FURNITURE_ID);
+      expect(pieces.some((p) => !!p.notes)).toBe(true);
+    });
   });
 
   it('getCutList devuelve las piezas del mueble', async () => {

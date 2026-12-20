@@ -8,29 +8,19 @@ import {
   MIN_COMPARTMENT_WIDTH_M,
   MIN_SECTION_HEIGHT_M,
 } from '@core/structure';
-import { defaultMaterialConfig } from '@core/materials';
+import { defaultMaterialConfig, isBodyBoard } from '@core/materials';
 import { selectBoardCatalog } from '@/lib/boardCatalog';
 import { formatArs } from '@/lib/formatMoney';
+import { formatMetersForDisplay, parseDimensionInput } from '@/lib/dimensionInput';
 import { useAppStore, type DimensionDisplayUnit, type FurniturePick } from '@/store/useAppStore';
 import { Button } from '@/components/Button';
 import { TextField } from '@/components/TextField';
+import { FurnitureConstructionSection } from '@/components/FurnitureConstructionSection';
 
 type Props = {
   module: FurnitureModule;
   showPositionFields?: boolean;
 };
-
-function parseDimensionInput(s: string, unit: DimensionDisplayUnit): number {
-  const t = s.replace(',', '.').trim();
-  const n = Number(t);
-  if (!Number.isFinite(n)) return NaN;
-  return unit === 'mm' ? n / 1000 : n;
-}
-
-function formatMetersForDisplay(m: number, unit: DimensionDisplayUnit): string {
-  if (unit === 'mm') return String(Math.round(m * 1000));
-  return String(m);
-}
 
 type DimFields = { w: string; h: string; d: string; t: string; posX: string; posZ: string };
 
@@ -56,11 +46,14 @@ type MaterialSelectProps = {
   allowInherit?: boolean;
 };
 
-function MaterialOptions() {
+/** Acabados del cuerpo: solo tableros de cuerpo (no la trasera fina) más el actual, si no lo es. */
+function MaterialOptions({ selectedId }: { selectedId?: string }) {
   const materials = useAppStore((s) => s.materials);
+  const body = materials.filter((m) => isBodyBoard(m) || m.id === selectedId);
+  const list = body.length > 0 ? body : materials;
   return (
     <>
-      {materials.map((m) => (
+      {list.map((m) => (
         <option key={m.id} value={m.id}>
           {m.name} — {formatArs(Number(m.price))}/m²
         </option>
@@ -93,7 +86,7 @@ function MaterialSelect({ label, value, onChange, allowInherit = true }: Materia
         }}
       >
         {allowInherit ? <option value="">Predeterminado del mueble</option> : null}
-        <MaterialOptions />
+        <MaterialOptions selectedId={value} />
       </select>
       <MaterialSwatch materialId={value} />
     </label>
@@ -202,7 +195,6 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
   const [sectionHeight, setSectionHeight] = useState('');
   const [posX, setPosX] = useState(String(module.posX));
   const [posZ, setPosZ] = useState(String(module.posZ));
-  const [back, setBack] = useState(module.hasBackPanel);
 
   const skipDebounce = useRef(true);
 
@@ -214,7 +206,6 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
     setT(formatMetersForDisplay(module.thickness, dimensionDisplayUnit));
     setPosX(formatMetersForDisplay(module.posX, dimensionDisplayUnit));
     setPosZ(formatMetersForDisplay(module.posZ, dimensionDisplayUnit));
-    setBack(module.hasBackPanel);
   }, [
     module.id,
     module.width,
@@ -223,7 +214,6 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
     module.thickness,
     module.posX,
     module.posZ,
-    module.hasBackPanel,
   ]);
 
   useEffect(() => {
@@ -273,7 +263,6 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
       height,
       depth,
       thickness,
-      hasBackPanel: back,
       ...(showPositionFields ? { posX: px, posZ: pz } : {}),
     });
   }, [
@@ -283,7 +272,6 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
     t,
     posX,
     posZ,
-    back,
     module.id,
     updateFurnitureModule,
     showPositionFields,
@@ -297,7 +285,7 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
     }
     const id = window.setTimeout(() => applyDims(), 400);
     return () => window.clearTimeout(id);
-  }, [w, h, d, t, posX, posZ, back, module.id, applyDims]);
+  }, [w, h, d, t, posX, posZ, module.id, applyDims]);
 
   const onToggleUnit = () => {
     const next: DimensionDisplayUnit = dimensionDisplayUnit === 'm' ? 'mm' : 'm';
@@ -388,11 +376,13 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
             value={mc.defaultMaterialId}
             onChange={(e) => setDefaultMaterial(e.target.value)}
           >
-            <MaterialOptions />
+            <MaterialOptions selectedId={mc.defaultMaterialId} />
           </select>
           <MaterialSwatch materialId={mc.defaultMaterialId} />
         </label>
       </div>
+
+      <FurnitureConstructionSection module={module} />
 
       <div className="mb-2 rounded-lg bg-surface-muted px-2 py-1.5 text-[11px] text-ink">
         <span className="font-medium">Selección: </span>
@@ -619,13 +609,6 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
               value={mc.overrides.panels['panel-bottom']}
               onChange={(id) => setPanelOverride('panel-bottom', id)}
             />
-            {module.hasBackPanel ? (
-              <MaterialSelect
-                label="Fondo"
-                value={mc.overrides.panels['panel-back']}
-                onChange={(id) => setPanelOverride('panel-back', id)}
-              />
-            ) : null}
           </div>
         </div>
       ) : null}
@@ -668,16 +651,6 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
           <TextField label={`Pos. Z (${dimSuffix})`} value={posZ} onChange={(e) => setPosZ(e.target.value)} />
         </div>
       ) : null}
-
-      <label className="mt-4 flex cursor-pointer items-center gap-2 border-t border-surface-border pt-3 text-sm text-ink">
-        <input
-          type="checkbox"
-          className="rounded border-surface-border"
-          checked={back}
-          onChange={(e) => setBack(e.target.checked)}
-        />
-        Fondo trasero
-      </label>
 
       <div className="mt-4 flex flex-col gap-2">
         <Button type="button" variant="ghost" className="w-full text-xs" onClick={applyDims}>

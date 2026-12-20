@@ -3,6 +3,7 @@ import type {
   BoardMaterialRef,
   FurnitureBuilderType,
   FurnitureCompartment,
+  FurnitureConstruction,
   FurnitureMaterialConfig,
   FurnitureModule,
 } from '@core/types';
@@ -10,7 +11,12 @@ import { normalizeFurnitureModule } from '@core/structure';
 
 /** Converts catalog rows into the engine's material references (price per m², one face). */
 export function materialsToCatalog(materials: readonly Material[]): BoardMaterialRef[] {
-  return materials.map((m) => ({ id: m.id, name: m.name, pricePerM2: Number(m.price) }));
+  return materials.map((m) => ({
+    id: m.id,
+    name: m.name,
+    thickness: m.thickness,
+    pricePerM2: Number(m.price),
+  }));
 }
 
 /**
@@ -35,6 +41,7 @@ export function furnitureToCoreModule(
       frameColor: row.frameColor,
       compartments: row.compartments as unknown as FurnitureCompartment[],
       materialConfig: row.materialConfig as unknown as FurnitureMaterialConfig,
+      construction: row.construction as unknown as FurnitureConstruction,
     },
     catalog,
   );

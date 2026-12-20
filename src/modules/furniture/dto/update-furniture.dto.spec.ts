@@ -23,6 +23,11 @@ describe('UpdateFurnitureDto', () => {
     await expect(run({ compartments: null })).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('rechaza construction null y acepta omitirla', async () => {
+    await expect(run({ construction: null })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(run({ posX: 1 })).resolves.toBeDefined();
+  });
+
   it('sigue aceptando name null', async () => {
     await expect(run({ name: null })).resolves.toBeDefined();
   });

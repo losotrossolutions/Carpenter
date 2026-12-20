@@ -17,11 +17,15 @@ import {
   MaxLength,
   Min,
   ValidateBy,
+  ValidateIf,
   ValidateNested,
   ValidationOptions,
 } from 'class-validator';
+import { CONSTRUCTION_LIMITS } from '@core/types';
 
 export const FURNITURE_TYPES = ['base_cabinet', 'wall_cabinet', 'tall_cabinet', 'drawer_unit'];
+
+const BACK_TYPES = ['none', 'nailed', 'grooved'];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -99,6 +103,54 @@ export class FurnitureMaterialConfigDto {
   overrides: FurnitureMaterialOverridesDto;
 }
 
+export class FurnitureBackDto {
+  @IsIn(BACK_TYPES)
+  type: 'none' | 'nailed' | 'grooved';
+
+  @IsNumber()
+  @Min(CONSTRUCTION_LIMITS.backThickness.min)
+  @Max(CONSTRUCTION_LIMITS.backThickness.max)
+  thickness: number;
+
+  @IsOptional()
+  @IsUUID()
+  materialId?: string;
+
+  @IsNumber()
+  @Min(CONSTRUCTION_LIMITS.grooveDepth.min)
+  @Max(CONSTRUCTION_LIMITS.grooveDepth.max)
+  grooveDepth: number;
+
+  @IsNumber()
+  @Min(CONSTRUCTION_LIMITS.grooveOffset.min)
+  @Max(CONSTRUCTION_LIMITS.grooveOffset.max)
+  grooveOffset: number;
+}
+
+export class FurnitureShelvesConstructionDto {
+  @IsNumber()
+  @Min(CONSTRUCTION_LIMITS.shelfFrontSetback.min)
+  @Max(CONSTRUCTION_LIMITS.shelfFrontSetback.max)
+  frontSetback: number;
+
+  @IsNumber()
+  @Min(CONSTRUCTION_LIMITS.shelfWidthClearance.min)
+  @Max(CONSTRUCTION_LIMITS.shelfWidthClearance.max)
+  widthClearance: number;
+}
+
+export class FurnitureConstructionDto {
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FurnitureBackDto)
+  back: FurnitureBackDto;
+
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FurnitureShelvesConstructionDto)
+  shelves: FurnitureShelvesConstructionDto;
+}
+
 export class CreateFurnitureDto {
   @IsUUID()
   id: string;
@@ -161,4 +213,11 @@ export class CreateFurnitureDto {
   @ValidateNested()
   @Type(() => FurnitureMaterialConfigDto)
   materialConfig: FurnitureMaterialConfigDto;
+
+  /** Optional only when undefined: null is rejected (400), also in PATCH. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FurnitureConstructionDto)
+  construction?: FurnitureConstructionDto;
 }

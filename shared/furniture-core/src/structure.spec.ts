@@ -1,9 +1,10 @@
 import { normalizeFurnitureModule, sectionsTotalM } from './structure';
+import { DEFAULT_CONSTRUCTION } from './types';
 import type { BoardMaterialRef, FurnitureModule } from './types';
 
 const CATALOG: BoardMaterialRef[] = [
-  { id: 'mat-a', name: 'Melamina blanca', pricePerM2: 10_000 },
-  { id: 'mat-b', name: 'Roble', pricePerM2: 20_000 },
+  { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 10_000 },
+  { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 20_000 },
 ];
 
 const sum = (xs: number[]): number => xs.reduce((a, x) => a + x, 0);
@@ -237,6 +238,16 @@ describe('normalizeFurnitureModule', () => {
         depth: between(0.2, 0.9),
         thickness: between(0.006, 0.04),
         compartments,
+        construction: {
+          back: {
+            type: (['none', 'nailed', 'grooved'] as const)[Math.floor(rand() * 3)],
+            thickness: between(0, 0.03),
+            materialId: ids[Math.floor(rand() * ids.length)],
+            grooveDepth: between(0, 0.03),
+            grooveOffset: between(-0.01, 0.08),
+          },
+          shelves: { frontSetback: between(-0.01, 0.2), widthClearance: between(-0.001, 0.01) },
+        },
         materialConfig: {
           defaultMaterialId: ids[Math.floor(rand() * ids.length)],
           overrides: {
@@ -250,5 +261,53 @@ describe('normalizeFurnitureModule', () => {
       const twice = normalizeFurnitureModule(once, CATALOG);
       expect({ i, twice }).toEqual({ i, twice: once });
     }
+  });
+
+  it('rellena construction en datos viejos y respeta que no tengan trasera', () => {
+    const conFondo = normalizeFurnitureModule(baseModule(), CATALOG);
+    expect(conFondo.construction).toEqual(DEFAULT_CONSTRUCTION);
+    expect(conFondo.hasBackPanel).toBe(true);
+    const sinFondo = normalizeFurnitureModule(baseModule({ hasBackPanel: false }), CATALOG);
+    expect(sinFondo.construction?.back.type).toBe('none');
+    expect(sinFondo.hasBackPanel).toBe(false);
+  });
+
+  it('deriva hasBackPanel de construction aunque se contradigan', () => {
+    const base = baseModule();
+    const a = normalizeFurnitureModule(
+      baseModule({
+        hasBackPanel: true,
+        construction: { ...DEFAULT_CONSTRUCTION, back: { ...DEFAULT_CONSTRUCTION.back, type: 'none' } },
+      }),
+      CATALOG,
+    );
+    expect(a.hasBackPanel).toBe(false);
+    const b = normalizeFurnitureModule(
+      {
+        ...base,
+        hasBackPanel: false,
+        construction: {
+          ...DEFAULT_CONSTRUCTION,
+          back: { ...DEFAULT_CONSTRUCTION.back, type: 'grooved' },
+        },
+      },
+      CATALOG,
+    );
+    expect(b.hasBackPanel).toBe(true);
+  });
+
+  it('quita el back.materialId que no está en el catálogo y conserva el válido', () => {
+    const conId = (materialId: string): FurnitureModule =>
+      baseModule({
+        construction: {
+          ...DEFAULT_CONSTRUCTION,
+          back: { ...DEFAULT_CONSTRUCTION.back, materialId },
+        },
+      });
+    const fuera = normalizeFurnitureModule(conId('fantasma'), CATALOG);
+    expect('materialId' in (fuera.construction?.back ?? {})).toBe(false);
+    expect(normalizeFurnitureModule(conId('mat-b'), CATALOG).construction?.back.materialId).toBe(
+      'mat-b',
+    );
   });
 });

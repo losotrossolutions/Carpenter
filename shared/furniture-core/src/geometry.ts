@@ -1,4 +1,5 @@
-import type { FurnitureModule } from './types';
+import { resolveConstruction } from './construction';
+import type { FurnitureConstruction, FurnitureModule } from './types';
 import { shelfPanelFullId } from './types';
 import { boundaryFloorY, innerVerticalShelfBounds } from './structure';
 
@@ -58,74 +59,118 @@ export function compartmentBoundaryLocalX(mod: FurnitureModule, boundaryIndex: n
   return acc;
 }
 
-/** Centro X local y mitad del ancho interior útil del vano (para guías de balda). */
+/** Lado mínimo de cualquier panel (m): evita prismas degenerados con medidas absurdas. */
+const MIN_PANEL_SIZE_M = 0.001;
+
+const floorSize = (v: number): number => Math.max(MIN_PANEL_SIZE_M, v);
+
+/** Reparto en profundidad (Z local): cuerpo (laterales, tapas) e interior (tabiques, baldas). */
+function depthLayout(mod: FurnitureModule): {
+  front: number;
+  bodyBack: number;
+  innerBack: number;
+  back: FurnitureConstruction['back'];
+} {
+  const { back } = resolveConstruction(mod);
+  const D = mod.depth;
+  const front = D / 2;
+  const bodyBack = -D / 2 + (back.type === 'nailed' ? back.thickness : 0);
+  const innerBack =
+    back.type === 'grooved' ? -D / 2 + back.grooveOffset + back.thickness : bodyBack;
+  return { front, bodyBack, innerBack, back };
+}
+
+/** Tramo libre en X (entre las caras de los paneles verticales vecinos) del vano `index`. */
+function clearSpan(mod: FurnitureModule, index: number): { left: number; right: number } {
+  const W = mod.width;
+  const t = mod.thickness;
+  const n = Math.max(1, mod.compartments.length);
+  const i = Math.min(n - 1, Math.max(0, index));
+  return {
+    left: i === 0 ? -W / 2 + t : compartmentBoundaryLocalX(mod, i - 1) + t / 2,
+    right: i === n - 1 ? W / 2 - t : compartmentBoundaryLocalX(mod, i) - t / 2,
+  };
+}
+
+/** Ancho libre real (m) del vano `index`, entre las caras de los paneles verticales vecinos. */
+export function compartmentClearWidth(mod: FurnitureModule, index: number): number {
+  const { left, right } = clearSpan(mod, index);
+  return Math.max(0, right - left);
+}
+
+/** Centro X local y mitad del ancho libre del vano (para guías de balda). */
 export function compartmentInnerHalfWidth(
   mod: FurnitureModule,
   compartmentId: string,
 ): { centerX: number; halfInnerW: number } {
-  const W = mod.width;
-  const t = Math.min(mod.thickness, W / 4, mod.height / 4, mod.depth / 4);
-  const tSafe = Math.max(0.008, t);
-  const comps = mod.compartments.length > 0 ? mod.compartments : [{ id: 'fallback', width: W }];
-  let acc = -W / 2;
-  for (const c of comps) {
-    const innerCw = Math.max(0.02, c.width - 2 * tSafe);
-    if (c.id === compartmentId) {
-      return { centerX: acc + c.width / 2, halfInnerW: innerCw / 2 };
-    }
-    acc += c.width;
-  }
-  return { centerX: 0, halfInnerW: Math.max(0.02, W - 2 * tSafe) / 2 };
+  const idx = mod.compartments.findIndex((c) => c.id === compartmentId);
+  if (idx < 0) return { centerX: 0, halfInnerW: compartmentClearWidth(mod, 0) / 2 };
+  const { left, right } = clearSpan(mod, idx);
+  return { centerX: (left + right) / 2, halfInnerW: compartmentClearWidth(mod, idx) / 2 };
 }
 
 /**
  * Genera paneles con ids estables para materiales y coste:
  * … separator-N, shelf-b{n}-{compartmentId}, comp-hit-s{idx}-{compartmentId}
+ *
+ * Las medidas son las reales de corte, sin holguras visuales: cualquier separación para
+ * distinguir piezas al dibujar corresponde a `FurnitureMesh`, nunca a este motor.
  */
 export function buildFurniturePanels(mod: FurnitureModule): PanelSpec[] {
   const W = mod.width;
   const H = mod.height;
-  const D = mod.depth;
-  const t = Math.min(mod.thickness, W / 4, H / 4, D / 4);
-  const tSafe = Math.max(0.008, t);
-
-  const innerW = Math.max(0.02, W - 2 * tSafe);
-  const innerH = Math.max(0.02, H - 2 * tSafe);
-  const innerD = Math.max(0.02, D - (mod.hasBackPanel ? tSafe : 0));
+  const t = mod.thickness;
+  const { front, bodyBack, innerBack, back } = depthLayout(mod);
+  const { shelves } = resolveConstruction(mod);
+  const bodyDepth = front - bodyBack;
+  const innerDepth = front - innerBack;
+  const bodyZ = (bodyBack + front) / 2;
+  const innerZ = (innerBack + front) / 2;
 
   const panels: PanelSpec[] = [];
 
   panels.push({
     id: 'panel-left',
     role: 'sideLeft',
-    position: [-W / 2 + tSafe / 2, H / 2, 0],
-    size: [tSafe, H, D],
+    position: [-W / 2 + t / 2, H / 2, bodyZ],
+    size: [floorSize(t), floorSize(H), floorSize(bodyDepth)],
   });
   panels.push({
     id: 'panel-right',
     role: 'sideRight',
-    position: [W / 2 - tSafe / 2, H / 2, 0],
-    size: [tSafe, H, D],
+    position: [W / 2 - t / 2, H / 2, bodyZ],
+    size: [floorSize(t), floorSize(H), floorSize(bodyDepth)],
   });
   panels.push({
     id: 'panel-bottom',
     role: 'bottom',
-    position: [0, tSafe / 2, 0],
-    size: [innerW, tSafe, D],
+    position: [0, t / 2, bodyZ],
+    size: [floorSize(W - 2 * t), floorSize(t), floorSize(bodyDepth)],
   });
   panels.push({
     id: 'panel-top',
     role: 'top',
-    position: [0, H - tSafe / 2, 0],
-    size: [innerW, tSafe, D],
+    position: [0, H - t / 2, bodyZ],
+    size: [floorSize(W - 2 * t), floorSize(t), floorSize(bodyDepth)],
   });
 
-  if (mod.hasBackPanel) {
+  if (back.type === 'nailed') {
     panels.push({
       id: 'panel-back',
       role: 'back',
-      position: [0, H / 2, -D / 2 + tSafe / 2],
-      size: [innerW, innerH, tSafe],
+      position: [0, H / 2, -mod.depth / 2 + back.thickness / 2],
+      size: [floorSize(W), floorSize(H), floorSize(back.thickness)],
+    });
+  } else if (back.type === 'grooved') {
+    panels.push({
+      id: 'panel-back',
+      role: 'back',
+      position: [0, H / 2, -mod.depth / 2 + back.grooveOffset + back.thickness / 2],
+      size: [
+        floorSize(W - 2 * t + 2 * back.grooveDepth),
+        floorSize(H - 2 * t + 2 * back.grooveDepth),
+        floorSize(back.thickness),
+      ],
     });
   }
 
@@ -140,16 +185,15 @@ export function buildFurniturePanels(mod: FurnitureModule): PanelSpec[] {
     panels.push({
       id: `separator-${k + 1}`,
       role: 'divider',
-      position: [accX, H / 2, mod.hasBackPanel ? -tSafe / 4 : 0],
-      size: [tSafe, innerH, innerD],
+      position: [accX, H / 2, innerZ],
+      size: [floorSize(t), floorSize(H - 2 * t), floorSize(innerDepth)],
     });
   }
 
-  accX = -W / 2;
   for (let i = 0; i < n; i++) {
-    const wi = comps[i].width;
-    const centerX = accX + wi / 2;
-    const innerCw = Math.max(0.02, wi - 2 * tSafe);
+    const { left, right } = clearSpan(mod, i);
+    const centerX = (left + right) / 2;
+    const clearW = compartmentClearWidth(mod, i);
 
     const secs = comps[i].sections?.length ? comps[i].sections : [{ id: 's', height: sectionSpan }];
     let cumY = yMin;
@@ -161,8 +205,12 @@ export function buildFurniturePanels(mod: FurnitureModule): PanelSpec[] {
       panels.push({
         id: `comp-hit-s${si}-${comps[i].id}`,
         role: 'compartmentHit',
-        position: [centerX, centerY, 0],
-        size: [innerCw * 0.995, Math.max(0.02, sec.height) * 0.92, innerD * 0.88],
+        position: [centerX, centerY, innerZ],
+        size: [
+          floorSize(clearW * 0.995),
+          floorSize(Math.max(0.02, sec.height) * 0.92),
+          floorSize(innerDepth * 0.88),
+        ],
       });
       cumY = top;
     }
@@ -172,12 +220,14 @@ export function buildFurniturePanels(mod: FurnitureModule): PanelSpec[] {
       panels.push({
         id: shelfPanelFullId(comps[i].id, b),
         role: 'shelf',
-        position: [centerX, yJoint, mod.hasBackPanel ? -tSafe / 4 : 0],
-        size: [innerCw * 0.98, tSafe, innerD * 0.95],
+        position: [centerX, yJoint, (innerBack + front - shelves.frontSetback) / 2],
+        size: [
+          floorSize(clearW - shelves.widthClearance),
+          floorSize(t),
+          floorSize(innerDepth - shelves.frontSetback),
+        ],
       });
     }
-
-    accX += wi;
   }
 
   return panels;

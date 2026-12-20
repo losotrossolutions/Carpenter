@@ -13,6 +13,7 @@ export function materialsToBoardCatalog(materials: Material[]): FurnitureBoardMa
   return materials.map((m) => ({
     id: m.id,
     name: m.name,
+    thickness: m.thickness,
     pricePerM2: Number(m.price),
     color: m.color,
   }));

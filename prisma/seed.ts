@@ -7,6 +7,7 @@ const MATERIALS = [
   { code: 'melamine-black', name: 'Melamina negra', color: '#1c1917', price: 27000 },
   { code: 'wood-oak', name: 'Roble', color: '#c4a574', price: 52000 },
   { code: 'wood-walnut', name: 'Nogal', color: '#5c4033', price: 64000 },
+  { code: 'hdf-white-3', name: 'Fibrofácil blanco 3 mm', color: '#fafaf9', price: 9000, thickness: 0.003 },
 ];
 
 async function main(): Promise<void> {

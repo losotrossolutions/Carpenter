@@ -1,4 +1,5 @@
 import type { Furniture, Material } from '@prisma/client';
+import { DEFAULT_CONSTRUCTION } from '@core/types';
 import { furnitureToCoreModule, materialsToCatalog } from './furniture-core.mapper';
 
 const MAT_A = '33333333-3333-4333-8333-333333333333';
@@ -34,13 +35,32 @@ function row(): Furniture {
 describe('furniture-core.mapper', () => {
   it('convierte materiales a catálogo con precio numérico', () => {
     const catalog = materialsToCatalog([
-      { id: MAT_A, name: 'Melamina', price: '24000.50' } as unknown as Material,
+      { id: MAT_A, name: 'Melamina', thickness: 0.018, price: '24000.50' } as unknown as Material,
     ]);
-    expect(catalog).toEqual([{ id: MAT_A, name: 'Melamina', pricePerM2: 24000.5 }]);
+    expect(catalog).toEqual([
+      { id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 24000.5 },
+    ]);
+  });
+
+  it('una fila vieja sin construction recibe la de por defecto', () => {
+    const catalog = [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }];
+    const mod = furnitureToCoreModule(row(), catalog);
+    expect(mod.construction).toEqual(DEFAULT_CONSTRUCTION);
+    expect(mod.hasBackPanel).toBe(true);
+  });
+
+  it('una fila con trasera en ranura conserva su construction', () => {
+    const catalog = [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }];
+    const construction = {
+      back: { type: 'grooved', thickness: 0.006, grooveDepth: 0.01, grooveOffset: 0.02 },
+      shelves: { frontSetback: 0.03, widthClearance: 0.002 },
+    };
+    const mod = furnitureToCoreModule({ ...row(), construction } as unknown as Furniture, catalog);
+    expect(mod.construction).toEqual(construction);
   });
 
   it('lee una fila sin normalizar como módulo coherente', () => {
-    const catalog = [{ id: MAT_A, name: 'Melamina', pricePerM2: 1 }];
+    const catalog = [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }];
     const mod = furnitureToCoreModule(row(), catalog);
     const sum = mod.compartments.reduce((s, c) => s + c.width, 0);
     expect(sum).toBeCloseTo(0.6, 6);

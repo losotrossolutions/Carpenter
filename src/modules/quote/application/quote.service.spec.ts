@@ -51,7 +51,9 @@ function setup(projectExists = true) {
     material: {
       findMany: jest
         .fn()
-        .mockResolvedValue([{ id: MAT, name: 'Melamina', price: new Prisma.Decimal('24000') }]),
+        .mockResolvedValue([
+          { id: MAT, name: 'Melamina', thickness: 0.018, price: new Prisma.Decimal('24000') },
+        ]),
     },
   };
   const service = new QuoteService(
@@ -73,7 +75,7 @@ describe('QuoteService.calculateQuote', () => {
     const result = await service.calculateQuote(PROJECT_ID);
     const [projectId, total] = quoteRepository.upsertByProjectId.mock.calls[0];
     expect(projectId).toBe(PROJECT_ID);
-    expect((total as Prisma.Decimal).toFixed(2)).toBe('51915.46');
+    expect((total as Prisma.Decimal).toFixed(2)).toBe('53172.58');
     expect(result.id).toBe('q1');
     expect(result.lines.length).toBeGreaterThan(0);
     expect(result.lines[0]).toEqual(

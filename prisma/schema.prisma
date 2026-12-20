@@ -29,6 +29,7 @@ model Furniture {
   height         Float
   depth          Float
   thickness      Float
+  /// Derivado de construction.back.type (distinto de "none"); se mantiene por compatibilidad.
   hasBackPanel   Boolean  @default(true)
   /// Centro en planta del taller virtual (m).
   posX           Float    @default(0)
@@ -38,7 +39,9 @@ model Furniture {
   compartments   Json
   /// FurnitureMaterialConfig: defaultMaterialId + overrides (ids de Material).
   materialConfig Json
-  schemaVersion  Int      @default(1)
+  /// FurnitureConstruction: trasera y parámetros de las baldas (m).
+  construction   Json     @default("{\"back\":{\"type\":\"nailed\",\"thickness\":0.003,\"grooveDepth\":0.008,\"grooveOffset\":0.015},\"shelves\":{\"frontSetback\":0.02,\"widthClearance\":0.001}}")
+  schemaVersion  Int      @default(2)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

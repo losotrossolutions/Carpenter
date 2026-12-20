@@ -34,7 +34,7 @@ npm install
 npm run prisma:generate   # regenerar @prisma/client tras cambiar schema.prisma
 npm run prisma:migrate    # prisma migrate dev (crea/aplica migraciones)
 npm run prisma:studio
-npm run prisma:seed       # prisma/seed.ts: upsert por code de los 4 materiales de tablero (idempotente)
+npm run prisma:seed       # prisma/seed.ts: upsert por code de los 5 materiales de tablero (idempotente; pisa los precios)
 npm run start:dev         # Nest en watch, puerto PORT ?? 3000
 npm run build             # nest build → dist/src/main.js (y dist/shared/)
 npm run start:prod        # node -r tsconfig-paths/register dist/src/main
@@ -75,14 +75,28 @@ Geometría, estructura, despiece y costo del mueble. Lo importan la API y el fro
 
 | Archivo | Contenido |
 |---|---|
-| `types.ts`, `templates.ts` | `FurnitureModule` y afines, `BoardMaterialRef`, plantillas de la paleta |
+| `types.ts`, `templates.ts` | `FurnitureModule` y afines, `FurnitureConstruction` con `DEFAULT_CONSTRUCTION` y `CONSTRUCTION_LIMITS`, `BoardMaterialRef`, plantillas de la paleta |
+| `construction.ts` | `resolveConstruction` (completa y acota lo que falte), `withBackPanel` |
 | `structure.ts` | mutaciones de vanos y secciones, `normalizeFurnitureModule(mod, catalog)` (idempotente: el backend guarda lo mismo que ve el frontend) |
-| `geometry.ts` | `buildFurniturePanels`, límites del taller |
+| `geometry.ts` | `buildFurniturePanels` (medidas reales), `compartmentClearWidth`, límites del taller |
 | `materials.ts` | resolución de materiales; el catálogo (`BoardMaterialRef[]`) siempre es un parámetro |
-| `cutList.ts` | `buildCutList` → `CutPiece[]`, `labelForPanel` |
+| `cutList.ts` | `buildCutList` → `CutPiece[]` (medidas a 0,1 mm, `notes` con las ranuras), `labelForPanel` |
 | `cost.ts` | `calculateFurnitureCost`, `roundMoney` |
 
 - **Costo = área de UNA cara (largo × ancho) × `Material.price` (ARS por m²)**, por pieza y sin los `compartmentHit`. Se suma sin redondear y se redondea al centavo una sola vez, al final, tanto en la API (`Decimal`) como en pantalla (`roundMoney`): si se redondea antes, los totales dejan de coincidir.
+- **Construcción** (`FurnitureModule.construction`): tipo de trasera (`none | nailed | grooved`), su espesor y material, ranura, y retranqueo y holgura de las baldas. `hasBackPanel` se deriva de `construction.back.type !== 'none'`: no escribirlo por separado. Los límites están solo en `CONSTRUCTION_LIMITS` y los usan la normalización, el DTO y la UI.
+- **Medidas reales** (`W`, `H`, `D` del mueble, `t` espesor del cuerpo, `tb` de la trasera). El motor no lleva factores visuales; si el 3D necesita separar piezas, lo hace `FurnitureMesh` al dibujar. Solo los `compartmentHit` tienen factores.
+
+  | Pieza | Medida |
+  |---|---|
+  | Laterales | `H × Dc`, con `Dc = D − tb` si la trasera es clavada y `D` si no |
+  | Base y tapa | `(W − 2t) × Dc` |
+  | Trasera clavada / en ranura | `W × H` / `(W − 2t + 2·grooveDepth) × (H − 2t + 2·grooveDepth)` |
+  | Tabique | `(H − 2t) × fondo interior` (`Dc`, o `D − grooveOffset − tb` en ranura) |
+  | Balda | `(ancho libre − widthClearance) × (fondo interior − frontSetback)` |
+
+  El ancho libre (`compartmentClearWidth`) va entre caras reales: el tabique está centrado en la frontera entre vanos y le quita `t/2` a cada uno; el lateral quita `t`.
+- **Materiales**: la trasera usa `construction.back.materialId` o, si falta, el primero del catálogo con su espesor (`panel-back` no es un override válido). El material por defecto del cuerpo es el primero del catálogo con 10 mm o más (`isBodyBoard`): el catálogo se ordena por nombre y el fibrofácil de 3 mm queda primero.
 - Alias: `@core/<archivo>`, sin índice. Está en `tsconfig.json` (raíz), `frontend/tsconfig.json`, `frontend/vite.config.ts` y `moduleNameMapper` de `jest.config.js`. `nest build` ya reescribe `@core/...` a rutas relativas en `dist/`; `start:dev` y `start:prod` registran además `tsconfig-paths`.
 - Vite solo sirve archivos de fuera de `frontend/` si están en `server.fs.allow`.
 
@@ -119,9 +133,9 @@ Rutas (`@Controller`): `projects`, `rooms`, `modules` (módulo `module-item`, mo
 
 `Project` 1—N `Room` 1—N `Module` N—1 `Material`; `Project` 1—1 `Quote` (`projectId @unique`). Borrado en cascada desde Project/Room; `Material` es `Restrict`. Dimensiones en `Float` (metros); `Module.posX/posZ` = posición en el suelo de la habitación. Tras cambiar el schema: `npm run prisma:migrate` y commitear la carpeta de migración.
 
-`Furniture` (módulo `src/modules/furniture`): mueble paramétrico persistido por `Project` (cascada). El `id` lo genera el cliente (UUID). `compartments` y `materialConfig` son `Json`. API: `POST /furniture` (201; 404 proyecto inexistente, 400 material inexistente en `materialConfig`, 409 id repetido), `GET /furniture?projectId=` (ordenado por `createdAt`), `GET|PATCH /furniture/:id` (404 si no existe; un `null` en una medida del PATCH, 400), `GET /furniture/:id/cut-list` (`CutPiece[]`), `DELETE /furniture/:id` (204). `create` y `update` guardan siempre el mueble normalizado; las filas se pasan al motor con `furniture/domain/furniture-core.mapper.ts`. La validación cruzada vive en `FurnitureService` vía `PrismaService`; la persistencia, en `FurnitureRepository`.
+`Furniture` (módulo `src/modules/furniture`): mueble paramétrico persistido por `Project` (cascada). El `id` lo genera el cliente (UUID). `compartments`, `materialConfig` y `construction` son `Json` (`schemaVersion` 2 = con `construction`). API: `POST /furniture` (201; 404 proyecto inexistente, 400 material inexistente en `materialConfig` o en `construction.back`, 409 id repetido), `GET /furniture?projectId=` (ordenado por `createdAt`), `GET|PATCH /furniture/:id` (404 si no existe; un `null` en una medida del PATCH, 400), `GET /furniture/:id/cut-list` (`CutPiece[]`), `DELETE /furniture/:id` (204). `create` y `update` guardan siempre el mueble normalizado, con `construction` y `hasBackPanel` juntos (un cliente que solo manda `hasBackPanel` sigue funcionando); las filas se pasan al motor con `furniture/domain/furniture-core.mapper.ts`. La validación cruzada vive en `FurnitureService` vía `PrismaService`; la persistencia, en `FurnitureRepository`.
 
-`materialConfig` referencia `Material` sin FK: los ids salen de `collectMaterialIds` (`furniture/domain`) y `DELETE /materials/:id` responde 409 si `FurnitureRepository.countReferencingMaterial` encuentra muebles que lo usan (por eso `MaterialModule` importa `FurnitureModule`).
+`materialConfig` referencia `Material` sin FK: los ids salen de `collectMaterialIds` (`furniture/domain`) y `DELETE /materials/:id` responde 409 si `FurnitureRepository.countReferencingMaterial` encuentra muebles que lo usan (también como `construction.back.materialId`) (por eso `MaterialModule` importa `FurnitureModule`).
 
 ## Frontend: arquitectura
 
@@ -153,7 +167,7 @@ Convenciones:
 - **Dinero**: en pantalla siempre ARS con `formatArs` (`lib/formatMoney.ts`).
 - **Unidades**: el modelo siempre en **metros** (espesor típico 0.018). `dimensionDisplayUnit` (`'m' | 'mm'`) solo afecta a la visualización.
 - **Coordenadas 3D**: Y hacia arriba; posiciones de mueble = centro en planta (`posX`, `posZ`), limitadas con `clampFurnitureOnFloor` (taller de ±`WORKSPACE_HALF` = 8 m) y `snapToGrid` (paso 1 m). `PanelSpec.position` es el centro del panel en espacio local del mueble (origen en el centro del suelo del mueble).
-- Ids de panel con formato fijo (`panel-left`, `separator-{n}`, `shelf-b{n}-{compartmentId}`, `comp-hit-{cid}-s{idx}`): se usan como claves de overrides de material, no cambiarlos a la ligera. Los paneles `compartmentHit` son solo volúmenes de picking y se excluyen de costes y despiece.
+- Ids de panel con formato fijo (`panel-left`, `separator-{n}`, `shelf-b{n}-{compartmentId}`, `comp-hit-s{idx}-{cid}`): se usan como claves de overrides de material, no cambiarlos a la ligera. Los paneles `compartmentHit` son solo volúmenes de picking y se excluyen de costes y despiece.
 - Optimización de tablero en `lib/boardOptimization/` con motor intercambiable (`BoardLayoutEngine`, MVP `shelfGuillotineLayout`); exportar todo por su `index.ts`. Las piezas salen de `buildCutList`, igual que `GET /furniture/:id/cut-list`.
 - **Estilos**: Tailwind con tokens propios (`surface`, `surface-card`, `surface-border`, `ink`, `ink-muted`, `accent`, `accent-hover`; fuente DM Sans). Preferirlos a colores arbitrarios. Componentes base: `Button` (`variant: primary | ghost | danger`), `Card`, `TextField`.
 

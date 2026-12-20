@@ -16,7 +16,12 @@ export type QuoteLine = {
   cost: string;
 };
 
-export type MaterialPriceInput = { id: string; name: string; price: Prisma.Decimal };
+export type MaterialPriceInput = {
+  id: string;
+  name: string;
+  thickness: number;
+  price: Prisma.Decimal;
+};
 
 /** Quote with its priced lines; the lines are computed on demand and not persisted. */
 export type QuoteWithLines = Quote & { lines: QuoteLine[] };
@@ -34,7 +39,12 @@ export function computeFurniturePricing(
   materials: readonly MaterialPriceInput[],
 ): FurniturePricing {
   const byId = new Map(materials.map((m) => [m.id, m]));
-  const catalog = materials.map((m) => ({ id: m.id, name: m.name, pricePerM2: Number(m.price) }));
+  const catalog = materials.map((m) => ({
+    id: m.id,
+    name: m.name,
+    thickness: m.thickness,
+    pricePerM2: Number(m.price),
+  }));
   const lines: QuoteLine[] = [];
   let total = new Prisma.Decimal(0);
   for (const mod of modules) {

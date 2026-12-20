@@ -1,3 +1,5 @@
+import type { FurnitureConstruction } from '@core/types';
+
 export type Project = {
   id: string;
   name: string;
@@ -36,6 +38,8 @@ export type Furniture = {
   depth: number;
   thickness: number;
   hasBackPanel: boolean;
+  /** Construcción (trasera, baldas); ausente en datos viejos. */
+  construction?: FurnitureConstruction;
   posX: number;
   posZ: number;
   frameColor: string;
