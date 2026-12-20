@@ -3,16 +3,13 @@ import * as api from '@/services/api';
 import type { Material, ModuleItem } from '@/services/types';
 import { Button } from './Button';
 import { Card } from './Card';
+import { formatArs } from '@/lib/formatMoney';
 import { useAppStore } from '@/store/useAppStore';
 
 type Props = {
   /** Proyecto actual (misma fuente que el workspace). */
   projectId: string;
 };
-
-function formatMoney(n: number): string {
-  return n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
 
 /** Misma regla que el backend: volumen × precio unitario del material. */
 function lineTotal(m: ModuleItem, materials: Material[]): number | null {
@@ -108,7 +105,7 @@ export function QuotePanel({ projectId }: Props) {
                       {matName}
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-ink">
-                      {lt != null ? `${formatMoney(lt)} €` : '—'}
+                      {lt != null ? formatArs(lt) : '—'}
                     </td>
                   </tr>
                 );
@@ -123,7 +120,7 @@ export function QuotePanel({ projectId }: Props) {
           Total (servidor)
         </span>
         <span className="text-xl font-semibold tabular-nums text-ink">
-          {quoteLoading ? '…' : quote ? `${quote.totalPrice} €` : '—'}
+          {quoteLoading ? '…' : quote ? formatArs(Number(quote.totalPrice)) : '—'}
         </span>
       </div>
     </Card>

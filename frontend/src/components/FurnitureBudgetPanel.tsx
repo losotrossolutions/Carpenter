@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import type { FurnitureModule } from '@core/types';
-import { calculateFurnitureCost, type FurnitureCost } from '@core/cost';
+import { calculateFurnitureCost, roundMoney, type FurnitureCost } from '@core/cost';
 import { selectBoardCatalog } from '@/lib/boardCatalog';
+import { formatArs } from '@/lib/formatMoney';
+import { Button } from '@/components/Button';
 import { useAppStore } from '@/store/useAppStore';
 
 type Props = {
@@ -15,16 +17,11 @@ function splitCost(c: FurnitureCost): { panels: number; shelves: number } {
   return { panels: c.total - shelves, shelves };
 }
 
-function eur(n: number): string {
-  return new Intl.NumberFormat('es-ES', {
-    style: 'currency',
-    currency: 'EUR',
-    maximumFractionDigits: 2,
-  }).format(n);
-}
-
 export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
   const catalog = useAppStore(selectBoardCatalog);
+  const quote = useAppStore((s) => s.quote);
+  const quoteStatus = useAppStore((s) => s.quoteStatus);
+  const refreshQuote = useAppStore((s) => s.refreshQuote);
   const totals = useMemo(() => {
     const selected = selectedModuleId
       ? modules.find((m) => m.id === selectedModuleId) ?? null
@@ -34,7 +31,8 @@ export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
     const all = modules.map((m) => calculateFurnitureCost(m, catalog));
     const projectPanels = all.reduce((s, c) => s + splitCost(c).panels, 0);
     const projectShelves = all.reduce((s, c) => s + splitCost(c).shelves, 0);
-    const projectTotal = all.reduce((s, c) => s + c.total, 0);
+    // Se redondea una sola vez sobre la suma sin redondear: así coincide con el backend.
+    const projectTotal = roundMoney(all.reduce((s, c) => s + c.total, 0));
 
     const selectedSplit = selectedCost ? splitCost(selectedCost) : null;
     return { selected, selectedCost, selectedSplit, projectPanels, projectShelves, projectTotal };
@@ -46,9 +44,20 @@ export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
         <h3 className="text-xs font-semibold uppercase tracking-wide text-amber-900/85">
           Presupuesto
         </h3>
-        <span className="text-[11px] text-amber-900/85">
-          {modules.length} {modules.length === 1 ? 'mueble' : 'muebles'}
-        </span>
+        <div className="flex items-center gap-2 text-[11px] text-amber-900/85">
+          {quoteStatus === 'pending' ? <span role="status">Actualizando…</span> : null}
+          {quoteStatus === 'error' ? (
+            <>
+              <span role="status">No se pudo actualizar</span>
+              <Button type="button" variant="ghost" onClick={() => void refreshQuote()}>
+                Reintentar
+              </Button>
+            </>
+          ) : null}
+          <span>
+            {modules.length} {modules.length === 1 ? 'mueble' : 'muebles'}
+          </span>
+        </div>
       </div>
 
       <div className="mt-2 grid gap-2 text-sm md:grid-cols-2">
@@ -58,15 +67,21 @@ export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
           </p>
           <p className="mt-1 flex justify-between text-[12px]">
             <span>Paneles</span>
-            <span>{eur(totals.projectPanels)}</span>
+            <span>{formatArs(totals.projectPanels)}</span>
           </p>
           <p className="flex justify-between text-[12px]">
             <span>Baldas</span>
-            <span>{eur(totals.projectShelves)}</span>
+            <span>{formatArs(totals.projectShelves)}</span>
           </p>
           <p className="mt-1 flex justify-between border-t border-amber-200/80 pt-1 font-semibold">
             <span>Total</span>
-            <span>{eur(totals.projectTotal)}</span>
+            <span data-budget-preview-total>{formatArs(totals.projectTotal)}</span>
+          </p>
+          <p className="flex justify-between text-[12px]">
+            <span>Presupuesto guardado</span>
+            <span data-budget-saved-total>
+              {quote ? formatArs(Number(quote.totalPrice)) : '—'}
+            </span>
           </p>
         </div>
 
@@ -78,15 +93,15 @@ export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
             <>
               <p className="mt-1 flex justify-between text-[12px]">
                 <span>Paneles</span>
-                <span>{eur(totals.selectedSplit.panels)}</span>
+                <span>{formatArs(totals.selectedSplit.panels)}</span>
               </p>
               <p className="flex justify-between text-[12px]">
                 <span>Baldas</span>
-                <span>{eur(totals.selectedSplit.shelves)}</span>
+                <span>{formatArs(totals.selectedSplit.shelves)}</span>
               </p>
               <p className="mt-1 flex justify-between border-t border-amber-200/80 pt-1 font-semibold">
                 <span>Total</span>
-                <span>{eur(totals.selectedCost.total)}</span>
+                <span>{formatArs(roundMoney(totals.selectedCost.total))}</span>
               </p>
             </>
           ) : (

@@ -72,3 +72,18 @@ export type Quote = {
   projectId: string;
   totalPrice: string;
 };
+
+/** Línea del presupuesto: una pieza de un mueble (área de una cara × precio/m²). */
+export type QuoteLine = {
+  furnitureId: string;
+  panelId: string;
+  label: string;
+  materialId: string;
+  materialName: string;
+  areaM2: number;
+  unitPrice: string;
+  cost: string;
+};
+
+/** Presupuesto con el detalle por pieza (las líneas no se guardan en la base). */
+export type QuoteWithLines = Quote & { lines: QuoteLine[] };

@@ -7,9 +7,10 @@ import {
   innerVerticalShelfBounds,
   MIN_COMPARTMENT_WIDTH_M,
   MIN_SECTION_HEIGHT_M,
-} from '@/lib/furnitureStructure';
+} from '@core/structure';
 import { defaultMaterialConfig } from '@core/materials';
 import { selectBoardCatalog } from '@/lib/boardCatalog';
+import { formatArs } from '@/lib/formatMoney';
 import { useAppStore, type DimensionDisplayUnit, type FurniturePick } from '@/store/useAppStore';
 import { Button } from '@/components/Button';
 import { TextField } from '@/components/TextField';
@@ -55,15 +56,13 @@ type MaterialSelectProps = {
   allowInherit?: boolean;
 };
 
-const arsFormat = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
-
 function MaterialOptions() {
   const materials = useAppStore((s) => s.materials);
   return (
     <>
       {materials.map((m) => (
         <option key={m.id} value={m.id}>
-          {m.name} — {arsFormat.format(Number(m.price))}/m²
+          {m.name} — {formatArs(Number(m.price))}/m²
         </option>
       ))}
     </>

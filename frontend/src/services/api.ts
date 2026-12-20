@@ -1,5 +1,6 @@
 import { httpClient } from './client';
-import type { Furniture, Material, ModuleItem, Project, Quote, Room } from './types';
+import type { CutPiece } from '@core/cutList';
+import type { Furniture, Material, ModuleItem, Project, QuoteWithLines, Room } from './types';
 
 /**
  * Capa de acceso al API REST (NestJS). Todas las llamadas pasan por {@link httpClient}.
@@ -128,10 +129,19 @@ export async function deleteFurniture(id: string): Promise<void> {
 // ——— Quotes ———
 
 /**
- * Calcula y persiste el presupuesto del proyecto (suma de módulos en backend).
+ * Calcula y persiste el presupuesto del proyecto: suma de los muebles por pieza
+ * (área de una cara × precio/m²), con las líneas del detalle.
  */
-export async function getQuote(projectId: string): Promise<Quote> {
-  const { data } = await httpClient.post<Quote>(`/quotes/project/${projectId}/calculate`);
+export async function getQuote(projectId: string): Promise<QuoteWithLines> {
+  const { data } = await httpClient.post<QuoteWithLines>(
+    `/quotes/project/${projectId}/calculate`,
+  );
+  return data;
+}
+
+/** Despiece del mueble guardado (las mismas piezas que usa el optimizador de tablero). */
+export async function getFurnitureCutList(id: string): Promise<CutPiece[]> {
+  const { data } = await httpClient.get<CutPiece[]>(`/furniture/${id}/cut-list`);
   return data;
 }
 
