@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Furniture, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
+import { collectMaterialIds } from '../domain/collect-material-ids';
 import { FurnitureRepository, UpdateFurnitureData } from '../domain/furniture.repository';
 import { CreateFurnitureDto, FurnitureMaterialConfigDto } from '../dto/create-furniture.dto';
 import { UpdateFurnitureDto } from '../dto/update-furniture.dto';
@@ -112,12 +113,7 @@ export class FurnitureService {
   }
 
   private async ensureMaterialsExist(config: FurnitureMaterialConfigDto): Promise<void> {
-    const wanted = new Set<string>([
-      config.defaultMaterialId,
-      ...Object.values(config.overrides.panels),
-      ...Object.values(config.overrides.shelves),
-      ...Object.values(config.overrides.compartments),
-    ]);
+    const wanted = collectMaterialIds(config);
     const found = await this.prisma.material.findMany({
       where: { id: { in: [...wanted] } },
       select: { id: true },

@@ -102,6 +102,8 @@ Rutas (`@Controller`): `projects`, `rooms`, `modules` (módulo `module-item`, mo
 
 `Furniture` (módulo `src/modules/furniture`): mueble paramétrico persistido por `Project` (cascada). El `id` lo genera el cliente (UUID). `compartments` y `materialConfig` son `Json`. API: `POST /furniture` (201; 404 proyecto inexistente, 400 material inexistente en `materialConfig`, 409 id repetido), `GET /furniture?projectId=` (ordenado por `createdAt`), `GET|PATCH /furniture/:id` (404 si no existe), `DELETE /furniture/:id` (204). La validación cruzada vive en `FurnitureService` vía `PrismaService`; la persistencia, en `FurnitureRepository`.
 
+`materialConfig` referencia `Material` sin FK: los ids salen de `collectMaterialIds` (`furniture/domain`) y `DELETE /materials/:id` responde 409 si `FurnitureRepository.countReferencingMaterial` encuentra muebles que lo usan (por eso `MaterialModule` importa `FurnitureModule`).
+
 ## Frontend: arquitectura
 
 ```
