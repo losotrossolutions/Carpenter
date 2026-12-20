@@ -147,3 +147,12 @@ Convenciones:
 ## Git
 
 - Ramas: `main` (principal, destino de PRs) y `develop` (trabajo diario).
+- Commits en español con prefijo tipo Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
+
+## Especificaciones de features
+
+Las features nuevas se especifican antes de implementarse en `docs/features/` (índice y formato en `docs/features/README.md`). Para implementar una:
+
+- Leé la especificación completa y respetá sus decisiones de diseño; si algo no se puede hacer como dice, explicá por qué y proponé la alternativa antes de desviarte.
+- Si la especificación divide el trabajo en partes, implementá una parte por PR.
+- Al terminar, marcá los criterios de aceptación cumplidos, cambiá su estado a **Implementada** en el archivo y en el índice, y actualizá este `CLAUDE.md` si cambió la arquitectura o una convención.

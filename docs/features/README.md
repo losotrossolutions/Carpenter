@@ -1,0 +1,25 @@
+# Especificaciones de features
+
+Cada archivo de esta carpeta describe una feature de Carpenter antes de implementarla. Las
+escribimos en la sesión de investigación y se implementan con Claude en el editor.
+
+## Cómo usarlas
+
+1. Elegí una especificación con estado **Lista para implementar**.
+2. Pedile a Claude: `implementá docs/features/<archivo>.md`. Si la especificación divide el
+   trabajo en partes, implementá una parte por PR.
+3. Al terminar, marcá los criterios de aceptación cumplidos (`- [x]`), cambiá el estado a
+   **Implementada** y actualizá `CLAUDE.md` si cambió la arquitectura o una convención.
+
+## Formato
+
+Cada especificación tiene: estado, objetivo, alcance (y lo que queda fuera), decisiones de
+diseño, modelo de datos, API, cambios de frontend, criterios de aceptación y tests.
+
+Nombre de archivo: `NNN-titulo-en-kebab-case.md`, numerado en orden de creación.
+
+## Índice
+
+| # | Feature | Estado |
+|---|---|---|
+| 001 | [Guardar el mueble paramétrico y unificar despiece y precio](001-guardar-mueble-y-unificar-precio.md) | Lista para implementar |
