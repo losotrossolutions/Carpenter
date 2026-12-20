@@ -166,6 +166,18 @@ describe('normalizeFurnitureModule', () => {
     expect(out.compartments).toEqual(mod.compartments);
   });
 
+  it('limpia el ruido de coma flotante de medidas que ya encajan', () => {
+    const mod = baseModule({
+      compartments: [
+        { id: 'c1', width: 0.19999999999999998, sections: [{ id: 'a', height: 0.39999999999999997 }, { id: 'a2', height: 0.4 }] },
+        { id: 'c2', width: 0.4, sections: [{ id: 'b', height: 0.8 }] },
+      ],
+    });
+    const out = normalizeFurnitureModule(mod, CATALOG);
+    expect(out.compartments[0].width).toBe(0.2);
+    expect(out.compartments[0].sections[0].height).toBe(0.4);
+  });
+
   it('con proporciones extremas deja sumas exactas e idempotencia (1000 entradas)', () => {
     const rand = rng(777);
     const between = (lo: number, hi: number): number => lo + rand() * (hi - lo);

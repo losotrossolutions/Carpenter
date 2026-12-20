@@ -82,7 +82,7 @@ export function fixSectionsSum(sections: FurnitureSection[], innerClear: number)
     return [{ ...sections[0], height: roundWidthM(innerClear) }];
   }
   if (alreadyFits(sections.map((s) => s.height), innerClear, minH)) {
-    return sections.map((s) => ({ ...s }));
+    return sections.map((s) => ({ ...s, height: roundWidthM(s.height) }));
   }
   const clamped = sections.map((s) => roundWidthM(Math.max(minH, s.height)));
   const sum = clamped.reduce((a, h) => a + h, 0);
@@ -138,7 +138,10 @@ export function scaleCompartmentsToTotal(
     return [{ id: newId(), width: Math.max(MIN_COMPARTMENT_WIDTH_M, totalW), sections: [] }];
   }
   const widths = compartments.map((c) => c.width);
-  if (alreadyFits(widths, totalW, MIN_COMPARTMENT_WIDTH_M)) return compartments;
+  if (alreadyFits(widths, totalW, MIN_COMPARTMENT_WIDTH_M)) {
+    // Solo limpia el ruido de coma flotante: ya son múltiplos de 1 mm.
+    return compartments.map((c) => ({ ...c, width: roundWidthM(c.width) }));
+  }
   const sum = widths.reduce((s, w) => s + w, 0);
   const desired =
     sum > 0 ? widths.map((w) => w * (totalW / sum)) : widths.map(() => totalW / widths.length);
