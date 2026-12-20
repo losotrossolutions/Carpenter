@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { FurnitureModule } from '@core/types';
-import { calculateFurnitureCost } from '@/services/costCalculator';
+import { calculateFurnitureCost, type FurnitureCost } from '@core/cost';
 import { selectBoardCatalog } from '@/lib/boardCatalog';
 import { useAppStore } from '@/store/useAppStore';
 
@@ -8,6 +8,12 @@ type Props = {
   modules: FurnitureModule[];
   selectedModuleId: string | null;
 };
+
+/** Subtotales de baldas y de paneles (resto de piezas) de un costo. */
+function splitCost(c: FurnitureCost): { panels: number; shelves: number } {
+  const shelves = c.lines.filter((l) => l.role === 'shelf').reduce((s, l) => s + l.cost, 0);
+  return { panels: c.total - shelves, shelves };
+}
 
 function eur(n: number): string {
   return new Intl.NumberFormat('es-ES', {
@@ -26,11 +32,12 @@ export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
     const selectedCost = selected ? calculateFurnitureCost(selected, catalog) : null;
 
     const all = modules.map((m) => calculateFurnitureCost(m, catalog));
-    const projectPanels = all.reduce((s, c) => s + c.panelsSubtotal, 0);
-    const projectShelves = all.reduce((s, c) => s + c.shelvesSubtotal, 0);
+    const projectPanels = all.reduce((s, c) => s + splitCost(c).panels, 0);
+    const projectShelves = all.reduce((s, c) => s + splitCost(c).shelves, 0);
     const projectTotal = all.reduce((s, c) => s + c.total, 0);
 
-    return { selected, selectedCost, projectPanels, projectShelves, projectTotal };
+    const selectedSplit = selectedCost ? splitCost(selectedCost) : null;
+    return { selected, selectedCost, selectedSplit, projectPanels, projectShelves, projectTotal };
   }, [modules, catalog, selectedModuleId]);
 
   return (
@@ -67,15 +74,15 @@ export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
           <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-900/80">
             Mueble seleccionado
           </p>
-          {totals.selected && totals.selectedCost ? (
+          {totals.selected && totals.selectedCost && totals.selectedSplit ? (
             <>
               <p className="mt-1 flex justify-between text-[12px]">
                 <span>Paneles</span>
-                <span>{eur(totals.selectedCost.panelsSubtotal)}</span>
+                <span>{eur(totals.selectedSplit.panels)}</span>
               </p>
               <p className="flex justify-between text-[12px]">
                 <span>Baldas</span>
-                <span>{eur(totals.selectedCost.shelvesSubtotal)}</span>
+                <span>{eur(totals.selectedSplit.shelves)}</span>
               </p>
               <p className="mt-1 flex justify-between border-t border-amber-200/80 pt-1 font-semibold">
                 <span>Total</span>
