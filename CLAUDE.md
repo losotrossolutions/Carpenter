@@ -1,0 +1,132 @@
+# CLAUDE.md
+
+Carpenter: aplicación de diseño paramétrico de mobiliario (carpintería) con presupuesto. Monorepo con dos apps independientes:
+
+- **Raíz (`/`)** — API REST `carpenter-api` (NestJS + Prisma + PostgreSQL).
+- **`frontend/`** — SPA `carpenter-web` (React + Vite + Three.js).
+
+Cada una tiene su propio `package.json` y `node_modules`; no hay workspaces de npm. Ejecuta los comandos desde el directorio correspondiente.
+
+## Comandos
+
+### Backend (raíz)
+
+```bash
+npm install
+npm run prisma:generate   # regenerar @prisma/client tras cambiar schema.prisma
+npm run prisma:migrate    # prisma migrate dev (crea/aplica migraciones)
+npm run prisma:studio
+npm run start:dev         # Nest en watch, puerto PORT ?? 3000
+npm run build             # nest build → dist/
+npm test                  # jest (ts-jest), rootDir src, archivos *.spec.ts
+npx jest src/modules/quote/domain/pricing.engine.spec.ts   # un solo test
+```
+
+- `.env` (ignorado por git) define `DATABASE_URL` (PostgreSQL). Se carga con `import 'dotenv/config'` en `src/main.ts`.
+- `npm run lint` existe, pero **no hay `eslint.config.js` ni config de Prettier** en el repo (ESLint 9 la exige), así que hoy falla.
+
+### Frontend (`frontend/`)
+
+```bash
+npm install
+npm run dev       # Vite en :5173, proxy /api → http://localhost:3000 (quita el prefijo /api)
+npm run build     # tsc --noEmit && vite build — el type-check es la única verificación
+npm run preview
+```
+
+- `VITE_API_BASE` (opcional) fija la URL del API en producción; por defecto `/api`.
+- No hay tests ni linter en el frontend.
+
+## Stack
+
+| Capa | Tecnología |
+|---|---|
+| API | NestJS 10, Express, class-validator / class-transformer, `@nestjs/mapped-types` |
+| Datos | Prisma 6, PostgreSQL, UUIDs como id, `Decimal(12,2)` para dinero |
+| Tests | Jest 29 + ts-jest (solo backend) |
+| UI | React 18, React Router 6, Zustand 5, Tailwind CSS 3 |
+| 3D | three 0.170, @react-three/fiber 8, @react-three/drei 9 |
+| HTTP | axios (instancia única `httpClient`) |
+| TS | Backend: commonjs/ES2021, `strictNullChecks` + `noImplicitAny` (no `strict` completo). Frontend: `strict`, `noUnusedLocals`, `noUnusedParameters` |
+
+## Backend: arquitectura
+
+`src/app.module.ts` importa `PrismaModule` (global) y un módulo por recurso: `project`, `room`, `module-item`, `material`, `quote`.
+
+Cada módulo en `src/modules/<recurso>/` sigue la misma estructura por capas (Clean / hexagonal ligera):
+
+```
+<recurso>.module.ts                       # wiring: provide: <X>Repository, useClass: Prisma<X>Repository
+domain/<recurso>.repository.ts            # abstract class <X>Repository + tipos Create<X>Data / Update<X>Data
+infrastructure/prisma-<recurso>.repository.ts  # @Injectable, extends <X>Repository, usa PrismaService
+application/<recurso>.service.ts          # lógica de negocio, lanza NotFoundException
+presentation/<recurso>.controller.ts      # rutas REST
+dto/create-<recurso>.dto.ts               # class-validator
+dto/update-<recurso>.dto.ts               # extends PartialType(Create<X>Dto)
+```
+
+Al añadir un recurso, replica exactamente este patrón y regístralo en `AppModule`.
+
+Convenciones:
+
+- **Repositorio como clase abstracta** usada como token de inyección (no interfaces + símbolos). Los servicios dependen del abstracto, nunca de `Prisma<X>Repository`.
+- Servicios: `findOne` / `update` / `remove` validan existencia con un `private ensureExists(id)` y lanzan `NotFoundException(\`<Entidad> with id ${id} not found\`)`. Las FKs se validan igual (`ensureProjectExists`, etc.).
+- Controladores: CRUD estándar `POST /`, `GET /`, `GET /:id`, `PATCH /:id`, `DELETE /:id` (204 con `@HttpCode(HttpStatus.NO_CONTENT)`). Los ids se parsean con `ParseUUIDPipe`. Sin lógica en el controlador.
+- `ValidationPipe` global con `whitelist`, `forbidNonWhitelisted`, `transform` y conversión implícita: todo campo de entrada debe estar decorado en el DTO o la petición se rechaza.
+- Lógica de dominio pura (sin Nest ni BD) en `domain/`, p. ej. `quote/domain/pricing.engine.ts`, con su `*.spec.ts` al lado. Usar `Prisma.Decimal` para cálculos de dinero, nunca `number`.
+- `findAll` en repositorios ordena por `id: 'asc'`.
+
+Rutas (`@Controller`): `projects`, `rooms`, `modules` (módulo `module-item`, modelo Prisma `Module`), `materials`, `quotes` + `POST /quotes/project/:projectId/calculate` (recalcula y hace upsert del `Quote` único por proyecto: Σ ancho×alto×fondo×precio del material).
+
+### Modelo de datos (`prisma/schema.prisma`)
+
+`Project` 1—N `Room` 1—N `Module` N—1 `Material`; `Project` 1—1 `Quote` (`projectId @unique`). Borrado en cascada desde Project/Room; `Material` es `Restrict`. Dimensiones en `Float` (metros); `Module.posX/posZ` = posición en el suelo de la habitación. Tras cambiar el schema: `npm run prisma:migrate` y commitear la carpeta de migración.
+
+## Frontend: arquitectura
+
+```
+src/
+  main.tsx, App.tsx      # rutas: "/" (ProjectCreatePage), "/project/:projectId" (ProjectWorkspacePage)
+  pages/                 # páginas de ruta
+  components/            # componentes React (named exports, un componente por archivo, PascalCase)
+  components/three/      # escenas 3D de habitación
+  store/useAppStore.ts   # store Zustand único (estado + acciones async contra el API)
+  store/furnitureTypes.ts# tipos y plantillas del mueble paramétrico (FURNITURE_TEMPLATES)
+  services/              # client.ts (axios + ApiError), api.ts (funciones REST), types.ts (DTOs del API)
+                         # costCalculator.ts, furnitureMaterials.ts (catálogo local de tableros)
+  lib/                   # lógica pura: geometría, estructura del mueble, snap, optimización de tableros
+  hooks/                 # hooks (useFurnitureCost)
+```
+
+Hay dos dominios separados — no mezclarlos:
+
+1. **Persistido en API**: `Project`, `Room`, `ModuleItem`, `Material`, `Quote` (tipos en `services/types.ts`; los `Decimal` llegan como `string`).
+2. **Mueble paramétrico, solo frontend**: `FurnitureModule` (vanos `compartments` → `sections`, baldas = fronteras entre secciones, tabiques, trasera) en `store.furnitureModules`. No se persiste (se reinicia en `loadWorkspace`). Sus materiales son `FURNITURE_BOARD_MATERIALS` (precio €/m²), distintos del `Material` del API. El presupuesto del mueble se calcula en cliente (`calculateFurnitureCost`: área de doble cara × precio/m² por panel).
+
+La UI actual del workspace es `FurnitureEditor` (paleta, vista 2D, viewport 3D, panel de configuración, presupuesto, optimización de tablero). `RoomEditor`, `RoomEditor3D`, `RoomSceneView`, `QuotePanel`, `ModuleListPanel` y `ModulePositionControls` corresponden al flujo de habitaciones y no se importan desde la UI actual.
+
+Convenciones:
+
+- Imports con alias `@/` → `src/` (configurado en `vite.config.ts` y `tsconfig.json`). `import type` para tipos.
+- **Estado**: todo en `useAppStore`; leer con selectores individuales `useAppStore((s) => s.x)`. Las acciones async siguen el patrón `set loading[key]=true, error=null` → `try` llamada `api.*` → `catch` `error: errMessage(e)` → `finally` limpiar loading. Añadir nuevas claves a `LoadingKey`.
+- **API**: nunca usar axios directamente; añadir funciones a `services/api.ts` que usen `httpClient` y devuelvan `data`. Los errores llegan normalizados como `ApiError` (`status`, `isNetworkError`).
+- **Lógica pura en `lib/`**, no en componentes. Las mutaciones del mueble (añadir/quitar vano, balda, mover tabique…) viven en `lib/furnitureStructure.ts` y se invocan desde acciones del store; pasar por `normalizeFurnitureModule` al cargar datos.
+- **Unidades**: el modelo siempre en **metros** (espesor típico 0.018). `dimensionDisplayUnit` (`'m' | 'mm'`) solo afecta a la visualización.
+- **Coordenadas 3D**: Y hacia arriba; posiciones de mueble = centro en planta (`posX`, `posZ`), limitadas con `clampFurnitureOnFloor` (taller de ±`WORKSPACE_HALF` = 8 m) y `snapToGrid` (paso 1 m). `PanelSpec.position` es el centro del panel en espacio local del mueble (origen en el centro del suelo del mueble).
+- Ids de panel con formato fijo (`panel-left`, `separator-{n}`, `shelf-b{n}-{compartmentId}`, `comp-hit-{cid}-s{idx}`): se usan como claves de overrides de material, no cambiarlos a la ligera. Los paneles `compartmentHit` son solo volúmenes de picking y se excluyen de costes y despiece.
+- Optimización de tablero en `lib/boardOptimization/` con motor intercambiable (`BoardLayoutEngine`, MVP `shelfGuillotineLayout`); exportar todo por su `index.ts`.
+- **Estilos**: Tailwind con tokens propios (`surface`, `surface-card`, `surface-border`, `ink`, `ink-muted`, `accent`, `accent-hover`; fuente DM Sans). Preferirlos a colores arbitrarios. Componentes base: `Button` (`variant: primary | ghost | danger`), `Card`, `TextField`.
+
+## Estilo de código (ambas apps)
+
+- TypeScript, 2 espacios, comillas simples, punto y coma, trailing commas, ~100 columnas.
+- Archivos: backend en kebab-case con sufijo de rol (`*.service.ts`, `*.controller.ts`, `*.dto.ts`, `prisma-*.repository.ts`); frontend `PascalCase.tsx` para componentes y `camelCase.ts` para lógica.
+- Exports con nombre (sin `export default`, salvo archivos de config).
+- `type` en lugar de `interface` para tipos de datos.
+- Idioma: textos de UI, comentarios del frontend y descripciones de tests en **español**; mensajes de excepción del backend en inglés. Comentarios JSDoc `/** … */` breves sobre campos y funciones no obvias.
+- Números grandes con separador `_` (`1_000_000`, `30_000`).
+- Marcar APIs obsoletas con `/** @deprecated Usar {@link nueva} */` en vez de borrarlas de golpe.
+
+## Git
+
+- Ramas: `main` (principal, destino de PRs) y `develop` (trabajo diario).
