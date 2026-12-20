@@ -13,6 +13,36 @@ model Project {
   createdAt DateTime @default(now())
   rooms     Room[]
   quotes    Quote[]
+  furniture Furniture[]
+}
+
+/// Mueble paramétrico del editor (taller virtual del proyecto).
+model Furniture {
+  /// UUID generado en el cliente (validado en el DTO).
+  id             String   @id
+  projectId      String
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// base_cabinet | wall_cabinet | tall_cabinet | drawer_unit
+  type           String
+  name           String?
+  width          Float
+  height         Float
+  depth          Float
+  thickness      Float
+  hasBackPanel   Boolean  @default(true)
+  /// Centro en planta del taller virtual (m).
+  posX           Float    @default(0)
+  posZ           Float    @default(0)
+  frameColor     String
+  /// FurnitureCompartment[] (vanos → sections).
+  compartments   Json
+  /// FurnitureMaterialConfig: defaultMaterialId + overrides (ids de Material).
+  materialConfig Json
+  schemaVersion  Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([projectId])
 }
 
 model Room {
@@ -25,6 +55,7 @@ model Room {
   modules   Module[]
 }
 
+/// @deprecated Flujo de habitaciones. Los muebles del editor usan `Furniture`.
 model Module {
   id         String   @id @default(uuid())
   roomId     String
@@ -42,10 +73,20 @@ model Module {
 }
 
 model Material {
-  id      String   @id @default(uuid())
-  name    String
-  price   Decimal  @db.Decimal(12, 2)
-  modules Module[]
+  id          String   @id @default(uuid())
+  /// Código estable para seeds y referencias legibles, p. ej. "melamine-white".
+  code        String?  @unique
+  name        String
+  /// Precio por m² de una cara de tablero (ARS).
+  price       Decimal  @db.Decimal(12, 2)
+  /// Color de visualización (hex).
+  color       String   @default("#d6d3d1")
+  /// Espesor del tablero (m), p. ej. 0.018.
+  thickness   Float    @default(0.018)
+  /// Medidas de la placa comercial (m), para el optimizador.
+  boardWidth  Float    @default(2.75)
+  boardHeight Float    @default(1.83)
+  modules     Module[]
 }
 
 model Quote {

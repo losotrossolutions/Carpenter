@@ -33,6 +33,7 @@ npm install
 npm run prisma:generate   # regenerar @prisma/client tras cambiar schema.prisma
 npm run prisma:migrate    # prisma migrate dev (crea/aplica migraciones)
 npm run prisma:studio
+npm run prisma:seed       # prisma/seed.ts: upsert por code de los 4 materiales de tablero (idempotente)
 npm run start:dev         # Nest en watch, puerto PORT ?? 3000
 npm run build             # nest build → dist/
 npm test                  # jest (ts-jest), rootDir src, archivos *.spec.ts
@@ -68,7 +69,7 @@ npm run preview
 
 ## Backend: arquitectura
 
-`src/app.module.ts` importa `PrismaModule` (global) y un módulo por recurso: `project`, `room`, `module-item`, `material`, `quote`.
+`src/app.module.ts` importa `PrismaModule` (global) y un módulo por recurso: `project`, `room`, `module-item`, `material`, `quote`, `furniture`.
 
 Cada módulo en `src/modules/<recurso>/` sigue la misma estructura por capas (Clean / hexagonal ligera):
 
@@ -93,11 +94,13 @@ Convenciones:
 - Lógica de dominio pura (sin Nest ni BD) en `domain/`, p. ej. `quote/domain/pricing.engine.ts`, con su `*.spec.ts` al lado. Usar `Prisma.Decimal` para cálculos de dinero, nunca `number`.
 - `findAll` en repositorios ordena por `id: 'asc'`.
 
-Rutas (`@Controller`): `projects`, `rooms`, `modules` (módulo `module-item`, modelo Prisma `Module`), `materials`, `quotes` + `POST /quotes/project/:projectId/calculate` (recalcula y hace upsert del `Quote` único por proyecto: Σ ancho×alto×fondo×precio del material).
+Rutas (`@Controller`): `projects`, `rooms`, `modules` (módulo `module-item`, modelo Prisma `Module`), `materials`, `furniture`, `quotes` + `POST /quotes/project/:projectId/calculate` (recalcula y hace upsert del `Quote` único por proyecto: Σ ancho×alto×fondo×precio del material).
 
 ### Modelo de datos (`prisma/schema.prisma`)
 
 `Project` 1—N `Room` 1—N `Module` N—1 `Material`; `Project` 1—1 `Quote` (`projectId @unique`). Borrado en cascada desde Project/Room; `Material` es `Restrict`. Dimensiones en `Float` (metros); `Module.posX/posZ` = posición en el suelo de la habitación. Tras cambiar el schema: `npm run prisma:migrate` y commitear la carpeta de migración.
+
+`Furniture` (módulo `src/modules/furniture`): mueble paramétrico persistido por `Project` (cascada). El `id` lo genera el cliente (UUID). `compartments` y `materialConfig` son `Json`. API: `POST /furniture` (201; 404 proyecto inexistente, 400 material inexistente en `materialConfig`, 409 id repetido), `GET /furniture?projectId=` (ordenado por `createdAt`), `GET|PATCH /furniture/:id` (404 si no existe), `DELETE /furniture/:id` (204). La validación cruzada vive en `FurnitureService` vía `PrismaService`; la persistencia, en `FurnitureRepository`.
 
 ## Frontend: arquitectura
 
@@ -118,7 +121,7 @@ src/
 Hay dos dominios separados — no mezclarlos:
 
 1. **Persistido en API**: `Project`, `Room`, `ModuleItem`, `Material`, `Quote` (tipos en `services/types.ts`; los `Decimal` llegan como `string`).
-2. **Mueble paramétrico, solo frontend**: `FurnitureModule` (vanos `compartments` → `sections`, baldas = fronteras entre secciones, tabiques, trasera) en `store.furnitureModules`. No se persiste (se reinicia en `loadWorkspace`). Sus materiales son `FURNITURE_BOARD_MATERIALS` (precio €/m²), distintos del `Material` del API. El presupuesto del mueble se calcula en cliente (`calculateFurnitureCost`: área de doble cara × precio/m² por panel).
+2. **Mueble paramétrico persistido**: `FurnitureModule` (vanos `compartments` → `sections`, baldas = fronteras entre secciones, tabiques, trasera) en `store.furnitureModules`. Se carga en `loadWorkspace` (`listFurniture`), el alta y la baja son optimistas y la edición se guarda con debounce de 600 ms por mueble (`lib/furnitureSaveQueue.ts`). Sus materiales vienen del catálogo `Material` de la API (`setFurnitureBoardCatalog`; `FURNITURE_BOARD_MATERIALS` está @deprecated). El presupuesto del mueble se calcula en cliente (`calculateFurnitureCost`: área de doble cara × precio/m² por panel).
 
 La UI actual del workspace es `FurnitureEditor` (paleta, vista 2D, viewport 3D, panel de configuración, presupuesto, optimización de tablero). `RoomEditor`, `RoomEditor3D`, `RoomSceneView`, `QuotePanel`, `ModuleListPanel` y `ModulePositionControls` corresponden al flujo de habitaciones y no se importan desde la UI actual.
 

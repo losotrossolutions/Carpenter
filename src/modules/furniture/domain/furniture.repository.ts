@@ -1,0 +1,28 @@
+import { Furniture, Prisma } from '@prisma/client';
+
+export type CreateFurnitureData = {
+  id: string;
+  projectId: string;
+  type: string;
+  name?: string;
+  width: number;
+  height: number;
+  depth: number;
+  thickness: number;
+  hasBackPanel: boolean;
+  posX: number;
+  posZ: number;
+  frameColor: string;
+  compartments: Prisma.InputJsonValue;
+  materialConfig: Prisma.InputJsonValue;
+};
+
+export type UpdateFurnitureData = Partial<Omit<CreateFurnitureData, 'id' | 'projectId'>>;
+
+export abstract class FurnitureRepository {
+  abstract create(data: CreateFurnitureData): Promise<Furniture>;
+  abstract findAllByProject(projectId: string): Promise<Furniture[]>;
+  abstract findById(id: string): Promise<Furniture | null>;
+  abstract update(id: string, data: UpdateFurnitureData): Promise<Furniture>;
+  abstract delete(id: string): Promise<void>;
+}

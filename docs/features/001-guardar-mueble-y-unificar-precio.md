@@ -1,6 +1,6 @@
 # 001 · Guardar el mueble paramétrico y unificar despiece y precio
 
-- **Estado:** Lista para implementar
+- **Estado:** Parte A implementada
 - **Prioridad:** 1 (bloquea despiece exportable, optimizador multiplaca y presupuesto completo)
 - **Implementación sugerida:** dos PRs, primero la parte A y después la parte B.
 
@@ -297,24 +297,29 @@ Lógica pura en `quote/domain/furniture-pricing.ts`, con su `furniture-pricing.s
 
 ## Criterios de aceptación
 
+> Parte A: los criterios sin marcar que dicen *(parte A, verificar en navegador)* están
+> implementados pero falta probarlos a mano en el navegador.
+
 - [ ] Crear un proyecto, agregar 3 muebles, cambiar vanos, baldas, tabiques, materiales y
-      posiciones, recargar la página: todo aparece igual.
-- [ ] Borrar un mueble y recargar: no vuelve.
+      posiciones, recargar la página: todo aparece igual. *(parte A, verificar en navegador)*
+- [ ] Borrar un mueble y recargar: no vuelve. *(parte A, verificar en navegador)*
 - [ ] Un arrastre de tabique genera como máximo un `PATCH` (verificable en la pestaña Red).
+      *(parte A, verificar en navegador)*
 - [ ] Con la API caída, editar un mueble muestra "No se pudo guardar · Reintentar"; al volver la
-      API y reintentar, se guarda.
+      API y reintentar, se guarda. *(parte A, verificar en navegador)*
 - [ ] Mueble bajo de 0,60 × 0,80 × 0,50 m, 18 mm, 2 vanos, con fondo, todo en un material de
       precio P: el costo es la suma de áreas de una cara × P (ver test de referencia), no el doble.
 - [ ] El total de `FurnitureBudgetPanel` y el `totalPrice` de `POST /quotes/.../calculate`
       coinciden al centavo para el mismo proyecto guardado.
 - [ ] `GET /furniture/:id/cut-list` devuelve las mismas piezas (ids, medidas, material) que usa
       el optimizador de tablero del frontend.
-- [ ] `POST /furniture` con un `materialId` inexistente responde 400; con un `projectId`
+- [x] `POST /furniture` con un `materialId` inexistente responde 400; con un `projectId`
       inexistente, 404; con un campo no declarado, 400.
-- [ ] Los materiales se ven y eligen desde la base; `npx prisma db seed` carga los 4 iniciales y
-      se puede correr dos veces sin duplicar.
+- [x] `npx prisma db seed` carga los 4 materiales iniciales y se puede correr dos veces sin
+      duplicar.
+- [ ] Los materiales se ven y eligen desde la base. *(parte A, verificar en navegador)*
 - [ ] La UI muestra precios en pesos argentinos.
-- [ ] `npm test` (raíz) y `npm run build` (raíz y `frontend/`) pasan.
+- [x] `npm test` (raíz) y `npm run build` (raíz y `frontend/`) pasan (parte A).
 - [ ] `CLAUDE.md` actualizado: el mueble ya no es "solo frontend", existe `shared/furniture-core`,
       el recurso `furniture` y el seed.
 
@@ -343,6 +348,10 @@ la lógica queda cubierta sin agregar dependencias al frontend.
 4. Selector de materiales desde la API (mantener el costo actual hasta la parte B).
 
 **Parte B · Motor compartido y precio (PR 2)**
+
+Pendientes movidos desde la parte A: `normalizeFurnitureModule` en backend al guardar,
+`GET /furniture/:id/cut-list` y `refreshQuote()` tras cada guardado exitoso (hasta entonces el
+`Quote` del backend ignora `Furniture`). La UI en ARS y la fórmula de una cara también son de B.
 
 1. Crear `shared/furniture-core`, mover tipos, estructura y geometría, configurar alias.
 2. `buildCutList` + `calculateFurnitureCost` (una cara) + tests.

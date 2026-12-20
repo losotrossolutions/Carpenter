@@ -16,6 +16,40 @@ export type Material = {
   id: string;
   name: string;
   price: string;
+  code: string | null;
+  color: string;
+  /** Espesor del tablero (m). */
+  thickness: number;
+  /** Medidas de la placa comercial (m). */
+  boardWidth: number;
+  boardHeight: number;
+};
+
+/** Mueble persistido en la API (medidas en metros). */
+export type Furniture = {
+  id: string;
+  projectId: string;
+  type: string;
+  name: string | null;
+  width: number;
+  height: number;
+  depth: number;
+  thickness: number;
+  hasBackPanel: boolean;
+  posX: number;
+  posZ: number;
+  frameColor: string;
+  compartments: { id: string; width: number; sections: { id: string; height: number }[] }[];
+  materialConfig: {
+    defaultMaterialId: string;
+    overrides: {
+      panels: Record<string, string>;
+      shelves: Record<string, string>;
+      compartments: Record<string, string>;
+    };
+  };
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type ModuleItem = {

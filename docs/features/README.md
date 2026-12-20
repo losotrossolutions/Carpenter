@@ -22,4 +22,4 @@ Nombre de archivo: `NNN-titulo-en-kebab-case.md`, numerado en orden de creación
 
 | # | Feature | Estado |
 |---|---|---|
-| 001 | [Guardar el mueble paramétrico y unificar despiece y precio](001-guardar-mueble-y-unificar-precio.md) | Lista para implementar |
+| 001 | [Guardar el mueble paramétrico y unificar despiece y precio](001-guardar-mueble-y-unificar-precio.md) | Parte A implementada |

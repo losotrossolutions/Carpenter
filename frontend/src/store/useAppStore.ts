@@ -4,6 +4,7 @@ import { clampFurnitureOnFloor } from '@/lib/furnitureGeometry';
 import { clampModuleOnFloor } from '@/lib/roomGeometry';
 import type { Material, ModuleItem, Project, Quote, Room } from '@/services/types';
 import * as api from '@/services/api';
+import { setFurnitureBoardCatalog } from '@/services/furnitureMaterials';
 import { ApiError } from '@/services/errors';
 import type { FurnitureBuilderType, FurnitureModule } from '@/store/furnitureTypes';
 import { getFurnitureTemplate } from '@/store/furnitureTypes';
@@ -26,6 +27,12 @@ import {
 } from '@/lib/furnitureStructure';
 import { defaultMaterialConfig } from '@/lib/furnitureMaterialResolve';
 import type { BoardProjectMode, BoardSpec } from '@/lib/boardOptimization';
+import {
+  furnitureToModule,
+  moduleToCreatePayload,
+  moduleToPatchPayload,
+} from '@/lib/furniturePersistence';
+import { createFurnitureSaveQueue, type FurnitureSaveState } from '@/lib/furnitureSaveQueue';
 
 export type { FurnitureModule, FurnitureBuilderType } from '@/store/furnitureTypes';
 
@@ -44,6 +51,8 @@ export type LoadingKey =
   | 'creatingRoom'
   | 'addingModule'
   | 'removingModule'
+  | 'creatingFurniture'
+  | 'removingFurniture'
   | 'updatingModule'
   | 'quote'
   | 'selectingRoom';
@@ -56,10 +65,21 @@ const initialLoading = (): LoadingState => ({
   creatingRoom: false,
   addingModule: false,
   removingModule: false,
+  creatingFurniture: false,
+  removingFurniture: false,
   updatingModule: false,
   quote: false,
   selectingRoom: false,
 });
+
+/** Operaciones en curso por clave: el flag es true mientras haya alguna. */
+const pendingOps: Partial<Record<LoadingKey, number>> = {};
+
+function trackLoading(key: LoadingKey, delta: 1 | -1): void {
+  pendingOps[key] = Math.max(0, (pendingOps[key] ?? 0) + delta);
+  const active = (pendingOps[key] ?? 0) > 0;
+  useAppStore.setState((s) => ({ loading: { ...s.loading, [key]: active } }));
+}
 
 function errMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message;
@@ -206,6 +226,10 @@ type AppState = {
   addFurnitureModule: (type: FurnitureBuilderType) => void;
   updateFurnitureModule: (moduleId: string, partial: FurnitureModuleUpdate) => void;
   removeFurnitureModule: (moduleId: string) => void;
+  /** Estado del guardado automático del mueble. */
+  furnitureSave: FurnitureSaveState;
+  flushFurnitureSaves: () => Promise<void>;
+  retryFurnitureSave: () => Promise<void>;
   createProject: (name: string) => Promise<Project>;
   selectRoom: (id: string | null) => Promise<void>;
   loadWorkspace: (projectId: string) => Promise<void>;
@@ -242,6 +266,12 @@ function getEffectiveRoom(get: () => AppState): Room | null {
   return room;
 }
 
+const furnitureSaveQueue = createFurnitureSaveQueue({
+  patch: (id, payload) => api.patchFurniture(id, payload),
+  onState: (state) => useAppStore.setState({ furnitureSave: state }),
+  errorMessage: errMessage,
+});
+
 export const useAppStore = create<AppState>((set, get) => ({
   project: null,
   rooms: [],
@@ -256,6 +286,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   error: null,
 
   furnitureModules: [],
+  furnitureSave: { status: 'idle' },
   sceneSelectedModuleId: null,
   workspaceMode: 'furniture',
   setWorkspaceMode: (mode) => set({ workspaceMode: mode }),
@@ -484,12 +515,34 @@ export const useAppStore = create<AppState>((set, get) => ({
       frameColor: tpl.frameColor,
       materialConfig: defaultMaterialConfig(),
     });
-    set({
-      furnitureModules: [...get().furnitureModules, mod],
+    const projectId = get().project?.id;
+    if (!projectId) {
+      set({ error: 'Abre un proyecto antes de añadir un mueble.' });
+      return;
+    }
+    set((s) => ({
+      furnitureModules: [...s.furnitureModules, mod],
       sceneSelectedModuleId: id,
       furniturePick: { moduleId: id, pick: { type: 'module' } },
       error: null,
-    });
+    }));
+    trackLoading('creatingFurniture', 1);
+    const create = api.createFurniture(moduleToCreatePayload(mod, projectId));
+    furnitureSaveQueue.trackCreate(id, create);
+    create.then(
+      () => trackLoading('creatingFurniture', -1),
+      (e) => {
+        trackLoading('creatingFurniture', -1);
+        furnitureSaveQueue.cancel(id);
+        set((s) => ({
+          furnitureModules: s.furnitureModules.filter((m) => m.id !== id),
+          sceneSelectedModuleId: s.sceneSelectedModuleId === id ? null : s.sceneSelectedModuleId,
+          furniturePick:
+            s.furniturePick.moduleId === id ? { moduleId: null, pick: null } : s.furniturePick,
+          error: errMessage(e),
+        }));
+      },
+    );
   },
 
   updateFurnitureModule: (moduleId, partial) => {
@@ -506,17 +559,56 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((s) => ({
       furnitureModules: s.furnitureModules.map((m) => (m.id === moduleId ? next : m)),
     }));
+    furnitureSaveQueue.schedule(moduleId, moduleToPatchPayload(next));
   },
 
   removeFurnitureModule: (moduleId) => {
+    const prevState = get();
+    const index = prevState.furnitureModules.findIndex((m) => m.id === moduleId);
+    if (index < 0) return;
+    const removed = prevState.furnitureModules[index];
+    const prevSelected = prevState.sceneSelectedModuleId;
+    const prevPick = prevState.furniturePick;
+    furnitureSaveQueue.cancel(moduleId);
     set((s) => ({
       furnitureModules: s.furnitureModules.filter((m) => m.id !== moduleId),
       sceneSelectedModuleId:
         s.sceneSelectedModuleId === moduleId ? null : s.sceneSelectedModuleId,
       furniturePick:
         s.furniturePick?.moduleId === moduleId ? { moduleId: null, pick: null } : s.furniturePick,
+      error: null,
     }));
+    trackLoading('removingFurniture', 1);
+    void (async () => {
+      try {
+        await furnitureSaveQueue.settled(moduleId);
+        // Si el alta falló, el mueble nunca existió en el servidor: no hay nada que borrar.
+        if (!furnitureSaveQueue.createFailed(moduleId)) {
+          await api.deleteFurniture(moduleId);
+        }
+        trackLoading('removingFurniture', -1);
+      } catch (e) {
+        trackLoading('removingFurniture', -1);
+        // Ya no existe en el servidor (alta fallida o 404): no restaurar un fantasma.
+        if (furnitureSaveQueue.createFailed(moduleId) || (e instanceof ApiError && e.status === 404)) {
+          return;
+        }
+        set((s) => {
+          const list = s.furnitureModules.filter((m) => m.id !== moduleId);
+          list.splice(Math.min(index, list.length), 0, removed);
+          return {
+            furnitureModules: list,
+            sceneSelectedModuleId: prevSelected === moduleId ? moduleId : s.sceneSelectedModuleId,
+            furniturePick: prevPick.moduleId === moduleId ? prevPick : s.furniturePick,
+            error: errMessage(e),
+          };
+        });
+      }
+    })();
   },
+
+  flushFurnitureSaves: () => furnitureSaveQueue.flush(),
+  retryFurnitureSave: () => furnitureSaveQueue.retry(),
 
   createProject: async (name) => {
     set((s) => ({
@@ -583,12 +675,20 @@ export const useAppStore = create<AppState>((set, get) => ({
       loading: { ...s.loading, workspace: true },
     }));
     try {
-      const [project, roomsAll, modulesAll, materials] = await Promise.all([
+      await furnitureSaveQueue.flush();
+      if (furnitureSaveQueue.hasFailed()) {
+        throw new Error('Hay cambios de muebles sin guardar. Reintenta el guardado antes de cambiar de proyecto.');
+      }
+      furnitureSaveQueue.reset();
+      const [project, roomsAll, modulesAll, materials, furnitureAll] = await Promise.all([
         api.getProject(projectId),
         api.listRooms(),
         api.listModules(),
         api.listMaterials(),
+        api.listFurniture(projectId),
       ]);
+      setFurnitureBoardCatalog(materials);
+      const furnitureModules = furnitureAll.map(furnitureToModule);
       const rooms = roomsAll.filter((r) => r.projectId === projectId);
       let activeRoomId = get().activeRoomId;
       if (activeRoomId && !rooms.some((r) => r.id === activeRoomId)) {
@@ -615,7 +715,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         quote,
         pendingPlacement: null,
         roomDimensionPreview: null,
-        furnitureModules: [],
+        furnitureModules,
         sceneSelectedModuleId: null,
         furniturePick: { moduleId: null, pick: null },
         boardProjectMode: 'free',

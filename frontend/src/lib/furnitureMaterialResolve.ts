@@ -1,13 +1,14 @@
 import type { FurnitureModule, FurnitureMaterialConfig } from '@/store/furnitureTypes';
 import type { PanelRole, PanelSpec } from '@/lib/furnitureGeometry';
 import {
-  DEFAULT_FURNITURE_BOARD_MATERIAL_ID,
+  getDefaultFurnitureBoardMaterialId,
+  getFurnitureBoardCatalog,
   getFurnitureBoardMaterial,
 } from '@/services/furnitureMaterials';
 
 export function defaultMaterialConfig(): FurnitureMaterialConfig {
   return {
-    defaultMaterialId: DEFAULT_FURNITURE_BOARD_MATERIAL_ID,
+    defaultMaterialId: getDefaultFurnitureBoardMaterialId(),
     overrides: {
       panels: {},
       shelves: {},
@@ -22,9 +23,11 @@ export function normalizeMaterialConfig(
   cfg: FurnitureMaterialConfig | undefined,
 ): FurnitureMaterialConfig {
   const base = cfg ?? defaultMaterialConfig();
+  // Sin catálogo cargado no se puede validar: se conserva la config tal cual.
+  if (getFurnitureBoardCatalog().length === 0) return base;
   const defId = getFurnitureBoardMaterial(base.defaultMaterialId)
     ? base.defaultMaterialId
-    : DEFAULT_FURNITURE_BOARD_MATERIAL_ID;
+    : getDefaultFurnitureBoardMaterialId();
 
   const n = mod.compartments.length;
   const maxSep = Math.max(0, n - 1);
@@ -82,7 +85,7 @@ export function normalizeMaterialConfig(
 /** Resuelve qué material de catálogo usa un panel renderizado. */
 export function resolveBoardMaterialId(mod: FurnitureModule, panel: PanelSpec): string {
   const cfg = mod.materialConfig ?? defaultMaterialConfig();
-  const def = cfg.defaultMaterialId || DEFAULT_FURNITURE_BOARD_MATERIAL_ID;
+  const def = cfg.defaultMaterialId || getDefaultFurnitureBoardMaterialId();
 
   if (panel.role === 'shelf') {
     if (cfg.overrides.shelves[panel.id]) return cfg.overrides.shelves[panel.id];

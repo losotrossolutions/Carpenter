@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { Material } from '@prisma/client';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Material, Prisma } from '@prisma/client';
 import { CreateMaterialDto } from '../dto/create-material.dto';
 import { UpdateMaterialDto } from '../dto/update-material.dto';
 import { MaterialRepository } from '../domain/material.repository';
@@ -8,11 +8,23 @@ import { MaterialRepository } from '../domain/material.repository';
 export class MaterialService {
   constructor(private readonly materialRepository: MaterialRepository) {}
 
-  create(dto: CreateMaterialDto): Promise<Material> {
-    return this.materialRepository.create({
-      name: dto.name,
-      price: dto.price,
-    });
+  async create(dto: CreateMaterialDto): Promise<Material> {
+    try {
+      return await this.materialRepository.create({
+        name: dto.name,
+        price: dto.price,
+        code: dto.code,
+        color: dto.color,
+        thickness: dto.thickness,
+        boardWidth: dto.boardWidth,
+        boardHeight: dto.boardHeight,
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new ConflictException(`Material with code ${dto.code} already exists`);
+      }
+      throw e;
+    }
   }
 
   findAll(): Promise<Material[]> {
