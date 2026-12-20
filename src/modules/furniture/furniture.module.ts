@@ -13,6 +13,6 @@ import { FurnitureController } from './presentation/furniture.controller';
       useClass: PrismaFurnitureRepository,
     },
   ],
-  exports: [FurnitureService],
+  exports: [FurnitureService, FurnitureRepository],
 })
 export class FurnitureModule {}

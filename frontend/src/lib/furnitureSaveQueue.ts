@@ -27,6 +27,8 @@ type Entry = {
   cancelled: boolean;
   /** El POST de creación falló. */
   createFailed: boolean;
+  /** PATCHs en curso o encolados de este mueble. */
+  active: number;
 };
 
 /** Cola de guardado por mueble: debounce, PATCHs encadenados y espera del POST pendiente. */
@@ -47,6 +49,7 @@ export function createFurnitureSaveQueue(opts: QueueOptions) {
         chain: Promise.resolve(),
         cancelled: false,
         createFailed: false,
+        active: 0,
       };
       entries.set(id, e);
     }
@@ -62,6 +65,7 @@ export function createFurnitureSaveQueue(opts: QueueOptions) {
   const run = (id: string, snapshot: FurniturePatchPayload) => {
     const e = entry(id);
     inflight += 1;
+    e.active += 1;
     emit();
     e.chain = e.chain
       .then(async () => {
@@ -84,6 +88,7 @@ export function createFurnitureSaveQueue(opts: QueueOptions) {
       })
       .finally(() => {
         inflight -= 1;
+        e.active -= 1;
         if (inflight === 0 && !hasFailed()) lastError = null;
         emit();
       });
@@ -163,9 +168,9 @@ export function createFurnitureSaveQueue(opts: QueueOptions) {
       // Reintenta una vez los guardados fallidos antes de que el llamador descarte la cola.
       await this.retry();
     },
-    /** Hay guardados fallidos sin reintentar. */
-    hasFailed() {
-      return hasFailed();
+    /** Hay algo sin guardar: fallido, pendiente de envío o en curso (un envío en curso cuenta). */
+    hasUnsaved() {
+      return [...entries.values()].some((e) => e.failed || e.snapshot || e.active > 0);
     },
     /** Reintenta los guardados que fallaron. */
     async retry() {
@@ -179,10 +184,15 @@ export function createFurnitureSaveQueue(opts: QueueOptions) {
         }
       }
       await Promise.all(jobs);
+      // Espera también los reintentos lanzados por otra llamada concurrente.
+      await Promise.all([...entries.values()].map((e) => e.chain));
     },
-    /** Vacía la cola sin enviar nada (cambio de proyecto). */
+    /** Vacía la cola sin enviar nada (cambio de proyecto o descarte de cambios). */
     reset() {
-      for (const e of entries.values()) if (e.timer) clearTimeout(e.timer);
+      for (const e of entries.values()) {
+        if (e.timer) clearTimeout(e.timer);
+        e.cancelled = true;
+      }
       entries.clear();
       lastError = null;
       emit();

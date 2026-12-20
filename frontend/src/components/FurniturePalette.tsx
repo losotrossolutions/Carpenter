@@ -7,6 +7,7 @@ import {
   type FurniturePaletteCategory,
   type FurnitureTemplate,
 } from '@/store/furnitureTypes';
+import { NO_MATERIALS_MESSAGE } from '@/services/furnitureMaterials';
 import { useAppStore } from '@/store/useAppStore';
 
 function CabinetGlyph({ className }: { className?: string }) {
@@ -49,7 +50,7 @@ function TemplateGlyph({ type }: { type: FurnitureBuilderType }) {
   return type === 'drawer_unit' ? <DrawerGlyph className={cn} /> : <CabinetGlyph className={cn} />;
 }
 
-function PaletteItem({ template }: { template: FurnitureTemplate }) {
+function PaletteItem({ template, disabled }: { template: FurnitureTemplate; disabled: boolean }) {
   const addFurnitureModule = useAppStore((s) => s.addFurnitureModule);
   const wMm = Math.round(template.defaultWidth * 1000);
   const hMm = Math.round(template.defaultHeight * 1000);
@@ -58,8 +59,9 @@ function PaletteItem({ template }: { template: FurnitureTemplate }) {
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={() => addFurnitureModule(template.type)}
-      className="flex w-full items-start gap-3 rounded-xl border border-surface-border bg-white p-3 text-left shadow-sm transition hover:border-accent/40 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-accent/30"
+      className="flex w-full items-start gap-3 rounded-xl border border-surface-border bg-white p-3 text-left shadow-sm transition enabled:hover:border-accent/40 enabled:hover:shadow-md focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-50"
     >
       <span
         className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-stone-50"
@@ -87,6 +89,7 @@ function PaletteItem({ template }: { template: FurnitureTemplate }) {
 type Props = { className?: string };
 
 export function FurniturePalette({ className = '' }: Props) {
+  const hasMaterials = useAppStore((s) => s.materials.length > 0);
   const byCategory = useMemo(() => {
     const m = new Map<FurniturePaletteCategory, FurnitureTemplate[]>();
     for (const t of FURNITURE_TEMPLATES) {
@@ -105,6 +108,14 @@ export function FurniturePalette({ className = '' }: Props) {
       <p className="mt-1 text-[11px] leading-snug text-ink-muted">
         Clic para añadir un cuerpo al taller. Cada pieza es un conjunto de tableros paramétricos.
       </p>
+      {!hasMaterials && (
+        <p
+          role="alert"
+          className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] leading-snug text-amber-950"
+        >
+          {NO_MATERIALS_MESSAGE}
+        </p>
+      )}
       <div className="mt-3 flex max-h-[min(72vh,560px)] flex-col gap-5 overflow-y-auto pr-0.5">
         {PALETTE_CATEGORY_ORDER.map((cat) => {
           const items = byCategory.get(cat);
@@ -119,7 +130,7 @@ export function FurniturePalette({ className = '' }: Props) {
               <ul className="flex flex-col gap-2">
                 {items.map((t) => (
                   <li key={t.type}>
-                    <PaletteItem template={t} />
+                    <PaletteItem template={t} disabled={!hasMaterials} />
                   </li>
                 ))}
               </ul>

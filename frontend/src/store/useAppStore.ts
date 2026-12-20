@@ -4,7 +4,7 @@ import { clampFurnitureOnFloor } from '@/lib/furnitureGeometry';
 import { clampModuleOnFloor } from '@/lib/roomGeometry';
 import type { Material, ModuleItem, Project, Quote, Room } from '@/services/types';
 import * as api from '@/services/api';
-import { setFurnitureBoardCatalog } from '@/services/furnitureMaterials';
+import { NO_MATERIALS_MESSAGE, setFurnitureBoardCatalog } from '@/services/furnitureMaterials';
 import { ApiError } from '@/services/errors';
 import type { FurnitureBuilderType, FurnitureModule } from '@/store/furnitureTypes';
 import { getFurnitureTemplate } from '@/store/furnitureTypes';
@@ -230,6 +230,13 @@ type AppState = {
   furnitureSave: FurnitureSaveState;
   flushFurnitureSaves: () => Promise<void>;
   retryFurnitureSave: () => Promise<void>;
+  /**
+   * Descarta los guardados pendientes o fallidos de muebles y suelta el proyecto en memoria,
+   * que tiene los cambios descartados; después hay que llamar a loadWorkspace.
+   */
+  discardFurnitureSaves: () => void;
+  /** Proyecto que no se pudo abrir por haber guardados pendientes o fallidos del anterior. */
+  blockedProjectId: string | null;
   createProject: (name: string) => Promise<Project>;
   selectRoom: (id: string | null) => Promise<void>;
   loadWorkspace: (projectId: string) => Promise<void>;
@@ -272,7 +279,11 @@ const furnitureSaveQueue = createFurnitureSaveQueue({
   errorMessage: errMessage,
 });
 
+/** Solo la última carga del workspace puede escribir en el store. */
+let workspaceLoadSeq = 0;
+
 export const useAppStore = create<AppState>((set, get) => ({
+  blockedProjectId: null,
   project: null,
   rooms: [],
   activeRoomId: null,
@@ -494,6 +505,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     ),
 
   addFurnitureModule: (type) => {
+    if (get().materials.length === 0) {
+      set({ error: NO_MATERIALS_MESSAGE });
+      return;
+    }
     const tpl = getFurnitureTemplate(type);
     const id = crypto.randomUUID();
     const index = get().furnitureModules.length;
@@ -609,6 +624,16 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   flushFurnitureSaves: () => furnitureSaveQueue.flush(),
   retryFurnitureSave: () => furnitureSaveQueue.retry(),
+  discardFurnitureSaves: () => {
+    furnitureSaveQueue.reset();
+    set({
+      project: null,
+      furnitureModules: [],
+      quote: null,
+      sceneSelectedModuleId: null,
+      furniturePick: { moduleId: null, pick: null },
+    });
+  },
 
   createProject: async (name) => {
     set((s) => ({
@@ -669,15 +694,25 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   loadWorkspace: async (projectId) => {
+    const seq = ++workspaceLoadSeq;
     set((s) => ({
       loadState: 'loading',
       error: null,
+      blockedProjectId: null,
       loading: { ...s.loading, workspace: true },
     }));
     try {
       await furnitureSaveQueue.flush();
-      if (furnitureSaveQueue.hasFailed()) {
-        throw new Error('Hay cambios de muebles sin guardar. Reintenta el guardado antes de cambiar de proyecto.');
+      if (seq !== workspaceLoadSeq) return;
+      if (furnitureSaveQueue.hasUnsaved()) {
+        set((s) => ({
+          loadState: 'error',
+          blockedProjectId: projectId,
+          error:
+            'Hay cambios de muebles sin guardar. Reintenta el guardado antes de cambiar de proyecto.',
+          loading: { ...s.loading, workspace: false },
+        }));
+        return;
       }
       furnitureSaveQueue.reset();
       const [project, roomsAll, modulesAll, materials, furnitureAll] = await Promise.all([
@@ -687,6 +722,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         api.listMaterials(),
         api.listFurniture(projectId),
       ]);
+      if (seq !== workspaceLoadSeq) return;
       setFurnitureBoardCatalog(materials);
       const furnitureModules = furnitureAll.map(furnitureToModule);
       const rooms = roomsAll.filter((r) => r.projectId === projectId);
@@ -706,6 +742,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       } catch {
         quote = null;
       }
+      if (seq !== workspaceLoadSeq) return;
       set((s) => ({
         project,
         rooms,
@@ -724,6 +761,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         loading: { ...s.loading, workspace: false },
       }));
     } catch (e) {
+      if (seq !== workspaceLoadSeq) return;
       set((s) => ({
         loadState: 'error',
         error: errMessage(e),

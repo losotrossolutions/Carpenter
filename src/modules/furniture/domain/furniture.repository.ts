@@ -25,4 +25,6 @@ export abstract class FurnitureRepository {
   abstract findById(id: string): Promise<Furniture | null>;
   abstract update(id: string, data: UpdateFurnitureData): Promise<Furniture>;
   abstract delete(id: string): Promise<void>;
+  /** Number of furniture items whose materialConfig references the material. */
+  abstract countReferencingMaterial(materialId: string): Promise<number>;
 }

@@ -347,6 +347,9 @@ la lógica queda cubierta sin agregar dependencias al frontend.
 3. `api.ts`, mapeo, store con guardado con debounce, indicador de guardado.
 4. Selector de materiales desde la API (mantener el costo actual hasta la parte B).
 
+Bugs corregidos después de la parte A (PR #3): alta de muebles con la base sin materiales, cambio de
+proyecto con un guardado fallido y borrado de un material en uso.
+
 **Parte B · Motor compartido y precio (PR 2)**
 
 Pendientes movidos desde la parte A: `normalizeFurnitureModule` en backend al guardar,

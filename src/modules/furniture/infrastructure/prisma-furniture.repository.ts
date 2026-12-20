@@ -32,4 +32,16 @@ export class PrismaFurnitureRepository extends FurnitureRepository {
   async delete(id: string): Promise<void> {
     await this.prisma.furniture.delete({ where: { id } });
   }
+
+  async countReferencingMaterial(materialId: string): Promise<number> {
+    const rows = await this.prisma.$queryRaw<{ count: number }[]>`
+      SELECT COUNT(*)::int AS count FROM "Furniture"
+      WHERE "materialConfig"->>'defaultMaterialId' = ${materialId}
+         OR jsonb_path_exists(
+              "materialConfig",
+              '$.overrides.*.* ? (@ == $id)',
+              jsonb_build_object('id', ${materialId}::text)
+            )`;
+    return rows[0]?.count ?? 0;
+  }
 }

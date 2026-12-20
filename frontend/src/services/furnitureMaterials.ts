@@ -16,6 +16,10 @@ export type FurnitureBoardMaterial = {
   textureUrl?: string;
 };
 
+/** Aviso cuando la base no tiene materiales: sin ellos no se puede crear un mueble. */
+export const NO_MATERIALS_MESSAGE =
+  'No hay materiales cargados. Ejecutá npm run prisma:seed en el backend.';
+
 let catalog: FurnitureBoardMaterial[] = [];
 
 /** Convierte materiales de la API al formato de tablero. */

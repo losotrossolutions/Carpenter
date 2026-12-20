@@ -1,12 +1,16 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Material, Prisma } from '@prisma/client';
+import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
 import { CreateMaterialDto } from '../dto/create-material.dto';
 import { UpdateMaterialDto } from '../dto/update-material.dto';
 import { MaterialRepository } from '../domain/material.repository';
 
 @Injectable()
 export class MaterialService {
-  constructor(private readonly materialRepository: MaterialRepository) {}
+  constructor(
+    private readonly materialRepository: MaterialRepository,
+    private readonly furnitureRepository: FurnitureRepository,
+  ) {}
 
   async create(dto: CreateMaterialDto): Promise<Material> {
     try {
@@ -46,6 +50,10 @@ export class MaterialService {
 
   async remove(id: string): Promise<void> {
     await this.ensureExists(id);
+    const n = await this.furnitureRepository.countReferencingMaterial(id);
+    if (n > 0) {
+      throw new ConflictException(`Material with id ${id} is used by ${n} furniture item(s)`);
+    }
     await this.materialRepository.delete(id);
   }
 

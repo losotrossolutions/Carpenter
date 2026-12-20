@@ -24,6 +24,25 @@ export function ProjectWorkspacePage() {
   const furnitureSave = useAppStore((s) => s.furnitureSave);
   const flushFurnitureSaves = useAppStore((s) => s.flushFurnitureSaves);
   const retryFurnitureSave = useAppStore((s) => s.retryFurnitureSave);
+  const discardFurnitureSaves = useAppStore((s) => s.discardFurnitureSaves);
+  const blockedProjectId = useAppStore((s) => s.blockedProjectId);
+
+  /** El store puede conservar el proyecto anterior: no se muestra su editor con otra URL. */
+  const isCurrent = project?.id === projectId;
+
+  const handleRetryBlocked = async () => {
+    if (!projectId) return;
+    await retryFurnitureSave();
+    if (useAppStore.getState().furnitureSave.status === 'idle') {
+      await loadWorkspace(projectId);
+    }
+  };
+
+  const handleDiscardBlocked = async () => {
+    if (!projectId) return;
+    discardFurnitureSaves();
+    await loadWorkspace(projectId);
+  };
 
   // Al salir del proyecto se envía lo pendiente.
   useEffect(() => {
@@ -65,21 +84,43 @@ export function ProjectWorkspacePage() {
     );
   }
 
-  if ((loadState === 'loading' && !project) || loading.workspace) {
+  if (project && !isCurrent && blockedProjectId === projectId) {
+    const saving = furnitureSave.status === 'saving';
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-ink-muted">
-        Cargando proyecto…
+      <div className="mx-auto max-w-md p-8 text-center">
+        <p role="alert" className="text-sm text-ink">
+          {`Hay cambios sin guardar en «${project.name}»`}
+        </p>
+        {furnitureSave.error ? (
+          <p className="mt-2 text-xs text-red-600">{furnitureSave.error}</p>
+        ) : null}
+        <div className="mt-4 flex flex-col gap-2">
+          <Button variant="primary" disabled={saving} onClick={() => void handleRetryBlocked()}>
+            Reintentar guardado
+          </Button>
+          <Button variant="ghost" disabled={saving} onClick={() => void handleDiscardBlocked()}>
+            Descartar cambios y continuar
+          </Button>
+        </div>
       </div>
     );
   }
 
-  if (loadState === 'error' && !project) {
+  if (loadState === 'error' && !isCurrent) {
     return (
       <div className="mx-auto max-w-md p-8 text-center">
         <p className="text-sm text-red-600">{error}</p>
         <Link to="/" className="mt-4 inline-block text-sm text-accent underline">
           Volver al inicio
         </Link>
+      </div>
+    );
+  }
+
+  if (!isCurrent || loading.workspace) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-ink-muted">
+        Cargando proyecto…
       </div>
     );
   }
