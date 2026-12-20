@@ -11,6 +11,8 @@ type QueueOptions = {
   /** Notifica cambios de estado global del guardado. */
   onState: (state: FurnitureSaveState) => void;
   errorMessage: (e: unknown) => string;
+  /** Se llama tras cada PATCH exitoso de un mueble no cancelado. */
+  onSaved?: (id: string) => void;
 };
 
 type Entry = {
@@ -79,6 +81,7 @@ export function createFurnitureSaveQueue(opts: QueueOptions) {
         try {
           await opts.patch(id, snapshot);
           e.failed = null;
+          if (!e.cancelled) opts.onSaved?.(id);
         } catch (err) {
           if (!e.cancelled) {
             e.failed = snapshot;

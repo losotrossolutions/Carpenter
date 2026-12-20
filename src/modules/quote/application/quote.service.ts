@@ -1,36 +1,40 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Quote } from '@prisma/client';
+import {
+  furnitureToCoreModule,
+  materialsToCatalog,
+} from '../../furniture/domain/furniture-core.mapper';
+import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { CreateQuoteDto } from '../dto/create-quote.dto';
 import { UpdateQuoteDto } from '../dto/update-quote.dto';
-import { computeProjectTotalFromModules, ModulePricingInput } from '../domain/pricing.engine';
+import { computeFurniturePricing, QuoteWithLines } from '../domain/furniture-pricing';
 import { QuoteRepository } from '../domain/quote.repository';
 
 @Injectable()
 export class QuoteService {
   constructor(
     private readonly quoteRepository: QuoteRepository,
+    private readonly furnitureRepository: FurnitureRepository,
     private readonly prisma: PrismaService,
   ) {}
 
   /**
-   * Sums (width×height×depth)×materialPrice for all modules in the project’s rooms,
-   * then upserts the canonical {@link Quote} row for that project.
+   * Prices every furniture of the project (one-face area × material price per m², per cut-list
+   * piece), upserts the canonical {@link Quote} row and returns it with the priced lines
+   * (the lines are not stored).
    */
-  async calculateQuote(projectId: string): Promise<Quote> {
+  async calculateQuote(projectId: string): Promise<QuoteWithLines> {
     await this.ensureProjectExists(projectId);
-    const modules = await this.prisma.module.findMany({
-      where: { room: { projectId } },
-      include: { material: true },
-    });
-    const inputs: ModulePricingInput[] = modules.map((m) => ({
-      width: m.width,
-      height: m.height,
-      depth: m.depth,
-      materialUnitPrice: m.material.price,
-    }));
-    const total = computeProjectTotalFromModules(inputs);
-    return this.quoteRepository.upsertByProjectId(projectId, total);
+    const [rows, materials] = await Promise.all([
+      this.furnitureRepository.findAllByProject(projectId),
+      this.prisma.material.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+    ]);
+    const catalog = materialsToCatalog(materials);
+    const modules = rows.map((row) => furnitureToCoreModule(row, catalog));
+    const { lines, total } = computeFurniturePricing(modules, materials);
+    const quote = await this.quoteRepository.upsertByProjectId(projectId, total);
+    return { ...quote, lines };
   }
 
   async create(dto: CreateQuoteDto): Promise<Quote> {

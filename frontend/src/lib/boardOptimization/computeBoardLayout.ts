@@ -1,7 +1,7 @@
 import type { BoardLayoutEngine, BoardLayoutResult, BoardSpec, FlatPiece } from '@/lib/boardOptimization/types';
 import { collectFlatPieces } from '@/lib/boardOptimization/extractPieces';
 import { shelfGuillotineLayout } from '@/lib/boardOptimization/shelfGuillotineEngine';
-import type { FurnitureModule } from '@/store/furnitureTypes';
+import type { BoardMaterialRef, FurnitureModule } from '@core/types';
 
 export type ComputeBoardLayoutOptions = {
   engine?: BoardLayoutEngine;
@@ -12,16 +12,17 @@ export type ComputeBoardLayoutOptions = {
 const defaultEngine: BoardLayoutEngine = shelfGuillotineLayout;
 
 /**
- * Piezas + layout en un paso. Memoizable desde React con deps [modules, board, mode, engine].
+ * Piezas + layout en un paso. Memoizable desde React con deps [modules, catalog, board, mode, engine].
  */
 export function computeBoardLayout(
   modules: FurnitureModule[],
+  catalog: readonly BoardMaterialRef[],
   board: BoardSpec,
   options?: ComputeBoardLayoutOptions,
 ): { pieces: FlatPiece[]; layout: BoardLayoutResult } {
   const engine = options?.engine ?? defaultEngine;
   const filter = options?.filterByBoardThickness ?? false;
-  const pieces = collectFlatPieces(modules, {
+  const pieces = collectFlatPieces(modules, catalog, {
     boardThickness: filter ? board.thickness : undefined,
     thicknessToleranceM: 0.003,
   });

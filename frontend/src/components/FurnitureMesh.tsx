@@ -7,10 +7,12 @@ import {
   compartmentBoundaryLocalX,
   compartmentInnerHalfWidth,
   type PanelSpec,
-} from '@/lib/furnitureGeometry';
-import { boundaryFloorY, innerVerticalShelfBounds } from '@/lib/furnitureStructure';
-import type { FurnitureModule } from '@/store/furnitureTypes';
-import { resolveBoardColorHex } from '@/lib/furnitureMaterialResolve';
+} from '@core/geometry';
+import { boundaryFloorY, innerVerticalShelfBounds } from '@core/structure';
+import type { FurnitureModule } from '@core/types';
+import { resolveBoardColorHex } from '@core/materials';
+import { selectBoardCatalog } from '@/lib/boardCatalog';
+import { useAppStore } from '@/store/useAppStore';
 import type { FurniturePick } from '@/store/useAppStore';
 
 /** Snap opcional al arrastrar (10 mm). */
@@ -198,6 +200,7 @@ export const FurnitureMesh = memo(function FurnitureMesh({
 
   const { camera, gl, controls } = useThree();
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
+  const catalog = useAppStore(selectBoardCatalog);
 
   const dragRef = useRef<DragRef | null>(null);
   const [dragGuide, setDragGuide] = useState<DragGuideKind | null>(null);
@@ -378,7 +381,7 @@ export const FurnitureMesh = memo(function FurnitureMesh({
         {panels.map((p: PanelSpec) => {
           const ph = hoveredPanelId === p.id;
           const pickHl = pickHighlightForPanel(p, selectedPick);
-          const baseColor = resolveBoardColorHex(mod, p);
+          const baseColor = resolveBoardColorHex(mod, p, catalog);
           const em = emissiveProps(selected, ph, pickHl, hoveredModule, ph);
           const pick = panelToPick(p);
           const isHit = p.role === 'compartmentHit';

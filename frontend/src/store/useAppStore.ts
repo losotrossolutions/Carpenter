@@ -1,13 +1,13 @@
 import { create } from 'zustand';
 import { snapToGrid } from '@/lib/gridSnap';
-import { clampFurnitureOnFloor } from '@/lib/furnitureGeometry';
+import { clampFurnitureOnFloor } from '@core/geometry';
 import { clampModuleOnFloor } from '@/lib/roomGeometry';
-import type { Material, ModuleItem, Project, Quote, Room } from '@/services/types';
+import type { Material, ModuleItem, Project, QuoteWithLines, Room } from '@/services/types';
 import * as api from '@/services/api';
-import { NO_MATERIALS_MESSAGE, setFurnitureBoardCatalog } from '@/services/furnitureMaterials';
+import { NO_MATERIALS_MESSAGE, selectBoardCatalog } from '@/lib/boardCatalog';
 import { ApiError } from '@/services/errors';
-import type { FurnitureBuilderType, FurnitureModule } from '@/store/furnitureTypes';
-import { getFurnitureTemplate } from '@/store/furnitureTypes';
+import type { FurnitureBuilderType, FurnitureModule } from '@core/types';
+import { getFurnitureTemplate } from '@core/templates';
 import {
   addCompartment as addCompartmentStruct,
   addShelfAtFloorY,
@@ -24,8 +24,8 @@ import {
   setSectionHeight,
   innerVerticalShelfBounds,
   compartmentInnerClearM,
-} from '@/lib/furnitureStructure';
-import { defaultMaterialConfig } from '@/lib/furnitureMaterialResolve';
+} from '@core/structure';
+import { defaultMaterialConfig } from '@core/materials';
 import type { BoardProjectMode, BoardSpec } from '@/lib/boardOptimization';
 import {
   furnitureToModule,
@@ -34,7 +34,7 @@ import {
 } from '@/lib/furniturePersistence';
 import { createFurnitureSaveQueue, type FurnitureSaveState } from '@/lib/furnitureSaveQueue';
 
-export type { FurnitureModule, FurnitureBuilderType } from '@/store/furnitureTypes';
+export type { FurnitureModule, FurnitureBuilderType } from '@core/types';
 
 /** Selección de sub-elemento en el mueble (vano, sección, junta de balda, tabique). */
 export type FurniturePick =
@@ -89,7 +89,7 @@ function errMessage(e: unknown): string {
 
 export type PlacementDraft = { posX: number; posZ: number };
 
-/** Actualización parcial de un mueble paramétrico (solo frontend). */
+/** Actualización parcial de un mueble paramétrico. */
 export type FurnitureModuleUpdate = Partial<
   Pick<
     FurnitureModule,
@@ -133,7 +133,12 @@ type AppState = {
   activeRoomId: string | null;
   modules: ModuleItem[];
   materials: Material[];
-  quote: Quote | null;
+  quote: QuoteWithLines | null;
+  /**
+   * Si el presupuesto guardado refleja los muebles en pantalla: 'pending' mientras haya cambios
+   * sin guardar o sin recalcular, 'error' si falló el recálculo.
+   */
+  quoteStatus: 'fresh' | 'pending' | 'error';
   /** Posición sugerida para el siguiente alta (clic en suelo 3D). */
   pendingPlacement: PlacementDraft | null;
   /** Dimensiones en edición (RoomEditor) para sincronizar la caja 3D en tiempo real. */
@@ -142,7 +147,7 @@ type AppState = {
   loading: LoadingState;
   error: string | null;
 
-  /** Muebles paramétricos en el taller virtual (sin API). */
+  /** Muebles paramétricos del proyecto abierto (persistidos vía API). */
   furnitureModules: FurnitureModule[];
   /** Selección en la escena del taller (muebles). */
   sceneSelectedModuleId: string | null;
@@ -273,14 +278,90 @@ function getEffectiveRoom(get: () => AppState): Room | null {
   return room;
 }
 
+/**
+ * Proyecto de cada mueble editado. El store puede haber cambiado de proyecto cuando la cola
+ * termina un PATCH, así que el proyecto se captura al programar el cambio.
+ */
+const furnitureProjectIds = new Map<string, string>();
+
 const furnitureSaveQueue = createFurnitureSaveQueue({
   patch: (id, payload) => api.patchFurniture(id, payload),
   onState: (state) => useAppStore.setState({ furnitureSave: state }),
   errorMessage: errMessage,
+  onSaved: (id) => {
+    const projectId = furnitureProjectIds.get(id);
+    if (projectId) scheduleQuoteRefresh(projectId);
+  },
 });
 
 /** Solo la última carga del workspace puede escribir en el store. */
 let workspaceLoadSeq = 0;
+
+/** Debounce del recálculo del presupuesto (ms). */
+const QUOTE_REFRESH_DEBOUNCE_MS = 300;
+
+/** Un timer por proyecto: no se cancela al cambiar de proyecto, el Quote de la base igual se recalcula. */
+const quoteTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/**
+ * Secuencia por proyecto: solo la respuesta más reciente del presupuesto de un proyecto puede
+ * escribir en el store (por proyecto, para que el refresco de otro proyecto no descarte la actual).
+ */
+const quoteSeqs = new Map<string, number>();
+
+function bumpQuoteSeq(projectId: string): number {
+  const n = (quoteSeqs.get(projectId) ?? 0) + 1;
+  quoteSeqs.set(projectId, n);
+  return n;
+}
+
+/** Programa (con debounce) el recálculo del presupuesto del proyecto. */
+function scheduleQuoteRefresh(projectId: string): void {
+  const prev = quoteTimers.get(projectId);
+  if (prev) clearTimeout(prev);
+  quoteTimers.set(
+    projectId,
+    setTimeout(() => {
+      quoteTimers.delete(projectId);
+      void runQuoteRefresh(projectId);
+    }, QUOTE_REFRESH_DEBOUNCE_MS),
+  );
+}
+
+/** Hay cambios del mueble sin reflejar en el presupuesto guardado de ese proyecto. */
+function hasUnsyncedFurniture(projectId: string): boolean {
+  return (
+    furnitureSaveQueue.hasUnsaved() ||
+    (pendingOps.creatingFurniture ?? 0) > 0 ||
+    (pendingOps.removingFurniture ?? 0) > 0 ||
+    quoteTimers.has(projectId)
+  );
+}
+
+/**
+ * Recalcula el presupuesto en el servidor. Solo escribe en el store si el proyecto sigue siendo
+ * el actual y la respuesta es la más reciente. Devuelve el error si falló.
+ */
+async function runQuoteRefresh(projectId: string): Promise<{ error: unknown } | null> {
+  const seq = bumpQuoteSeq(projectId);
+  const isLatest = () =>
+    seq === quoteSeqs.get(projectId) && useAppStore.getState().project?.id === projectId;
+  try {
+    const quote = await api.getQuote(projectId);
+    if (isLatest()) {
+      useAppStore.setState({
+        quote,
+        quoteStatus: hasUnsyncedFurniture(projectId) ? 'pending' : 'fresh',
+      });
+    }
+    return null;
+  } catch (e) {
+    if (isLatest()) {
+      useAppStore.setState({ quoteStatus: 'error' });
+    }
+    return { error: e };
+  }
+}
 
 export const useAppStore = create<AppState>((set, get) => ({
   blockedProjectId: null,
@@ -290,6 +371,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   modules: [],
   materials: [],
   quote: null,
+  quoteStatus: 'fresh',
   pendingPlacement: null,
   roomDimensionPreview: null,
   loadState: 'idle',
@@ -516,20 +598,24 @@ export const useAppStore = create<AppState>((set, get) => ({
     const rawZ = snapToGrid(Math.floor(index / 6) * 0.65);
     const clamped = clampFurnitureOnFloor(rawX, rawZ, tpl.defaultWidth, tpl.defaultDepth);
     const compartments = makeEqualCompartments(tpl.defaultWidth, tpl.defaultCompartmentCount);
-    const mod = normalizeFurnitureModule({
-      id,
-      type,
-      width: tpl.defaultWidth,
-      height: tpl.defaultHeight,
-      depth: tpl.defaultDepth,
-      thickness: tpl.defaultThickness,
-      compartments,
-      hasBackPanel: tpl.defaultHasBackPanel,
-      posX: snapToGrid(clamped.posX),
-      posZ: snapToGrid(clamped.posZ),
-      frameColor: tpl.frameColor,
-      materialConfig: defaultMaterialConfig(),
-    });
+    const catalog = selectBoardCatalog(get());
+    const mod = normalizeFurnitureModule(
+      {
+        id,
+        type,
+        width: tpl.defaultWidth,
+        height: tpl.defaultHeight,
+        depth: tpl.defaultDepth,
+        thickness: tpl.defaultThickness,
+        compartments,
+        hasBackPanel: tpl.defaultHasBackPanel,
+        posX: snapToGrid(clamped.posX),
+        posZ: snapToGrid(clamped.posZ),
+        frameColor: tpl.frameColor,
+        materialConfig: defaultMaterialConfig(catalog),
+      },
+      catalog,
+    );
     const projectId = get().project?.id;
     if (!projectId) {
       set({ error: 'Abre un proyecto antes de añadir un mueble.' });
@@ -539,16 +625,22 @@ export const useAppStore = create<AppState>((set, get) => ({
       furnitureModules: [...s.furnitureModules, mod],
       sceneSelectedModuleId: id,
       furniturePick: { moduleId: id, pick: { type: 'module' } },
+      quoteStatus: 'pending',
       error: null,
     }));
+    furnitureProjectIds.set(id, projectId);
     trackLoading('creatingFurniture', 1);
     const create = api.createFurniture(moduleToCreatePayload(mod, projectId));
     furnitureSaveQueue.trackCreate(id, create);
     create.then(
-      () => trackLoading('creatingFurniture', -1),
+      () => {
+        trackLoading('creatingFurniture', -1);
+        scheduleQuoteRefresh(projectId);
+      },
       (e) => {
         trackLoading('creatingFurniture', -1);
         furnitureSaveQueue.cancel(id);
+        scheduleQuoteRefresh(projectId);
         set((s) => ({
           furnitureModules: s.furnitureModules.filter((m) => m.id !== id),
           sceneSelectedModuleId: s.sceneSelectedModuleId === id ? null : s.sceneSelectedModuleId,
@@ -565,14 +657,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (idx < 0) return;
     const prev = get().furnitureModules[idx];
     let next: FurnitureModule = { ...prev, ...partial };
-    next = normalizeFurnitureModule(next);
+    next = normalizeFurnitureModule(next, selectBoardCatalog(get()));
 
     const c = clampFurnitureOnFloor(next.posX, next.posZ, next.width, next.depth);
     next.posX = snapToGrid(c.posX);
     next.posZ = snapToGrid(c.posZ);
 
+    const projectId = get().project?.id;
+    if (projectId) furnitureProjectIds.set(moduleId, projectId);
     set((s) => ({
       furnitureModules: s.furnitureModules.map((m) => (m.id === moduleId ? next : m)),
+      quoteStatus: 'pending',
     }));
     furnitureSaveQueue.schedule(moduleId, moduleToPatchPayload(next));
   },
@@ -585,7 +680,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     const prevSelected = prevState.sceneSelectedModuleId;
     const prevPick = prevState.furniturePick;
     furnitureSaveQueue.cancel(moduleId);
+    const projectId = furnitureProjectIds.get(moduleId) ?? prevState.project?.id;
+    furnitureProjectIds.delete(moduleId);
     set((s) => ({
+      quoteStatus: 'pending',
       furnitureModules: s.furnitureModules.filter((m) => m.id !== moduleId),
       sceneSelectedModuleId:
         s.sceneSelectedModuleId === moduleId ? null : s.sceneSelectedModuleId,
@@ -602,8 +700,10 @@ export const useAppStore = create<AppState>((set, get) => ({
           await api.deleteFurniture(moduleId);
         }
         trackLoading('removingFurniture', -1);
+        if (projectId) scheduleQuoteRefresh(projectId);
       } catch (e) {
         trackLoading('removingFurniture', -1);
+        if (projectId) scheduleQuoteRefresh(projectId);
         // Ya no existe en el servidor (alta fallida o 404): no restaurar un fantasma.
         if (furnitureSaveQueue.createFailed(moduleId) || (e instanceof ApiError && e.status === 404)) {
           return;
@@ -630,6 +730,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       project: null,
       furnitureModules: [],
       quote: null,
+      quoteStatus: 'fresh',
       sceneSelectedModuleId: null,
       furniturePick: { moduleId: null, pick: null },
     });
@@ -723,8 +824,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         api.listFurniture(projectId),
       ]);
       if (seq !== workspaceLoadSeq) return;
-      setFurnitureBoardCatalog(materials);
-      const furnitureModules = furnitureAll.map(furnitureToModule);
+      const catalog = selectBoardCatalog({ materials });
+      const furnitureModules = furnitureAll.map((f) => furnitureToModule(f, catalog));
       const rooms = roomsAll.filter((r) => r.projectId === projectId);
       let activeRoomId = get().activeRoomId;
       if (activeRoomId && !rooms.some((r) => r.id === activeRoomId)) {
@@ -736,14 +837,19 @@ export const useAppStore = create<AppState>((set, get) => ({
       const modules = activeRoomId
         ? modulesAll.filter((m) => m.roomId === activeRoomId)
         : [];
-      let quote: Quote | null = null;
+      let quote: QuoteWithLines | null = null;
+      let quoteStatus: 'fresh' | 'error' = 'fresh';
       try {
         quote = await api.getQuote(projectId);
       } catch {
         quote = null;
+        quoteStatus = 'error';
       }
       if (seq !== workspaceLoadSeq) return;
+      // Invalida los recálculos en vuelo de este proyecto: esta respuesta es más nueva.
+      bumpQuoteSeq(projectId);
       set((s) => ({
+        quoteStatus,
         project,
         rooms,
         activeRoomId,
@@ -945,22 +1051,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   refreshQuote: async () => {
     const project = get().project;
     if (!project) return;
-    set((s) => ({
-      loading: { ...s.loading, quote: true },
-      error: null,
-    }));
-    try {
-      const quote = await api.getQuote(project.id);
-      set((s) => ({
-        quote,
-        loading: { ...s.loading, quote: false },
-      }));
-    } catch (e) {
-      set((s) => ({
-        quote: null,
-        loading: { ...s.loading, quote: false },
-        error: errMessage(e),
-      }));
+    // Operación de fondo: no borra `error` al empezar (taparía otro aviso).
+    trackLoading('quote', 1);
+    const failure = await runQuoteRefresh(project.id);
+    trackLoading('quote', -1);
+    if (failure && get().project?.id === project.id) {
+      set({ error: errMessage(failure.error) });
     }
   },
 

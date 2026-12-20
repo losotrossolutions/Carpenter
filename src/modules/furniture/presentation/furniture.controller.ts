@@ -34,6 +34,11 @@ export class FurnitureController {
     return this.furnitureService.findOne(id);
   }
 
+  @Get(':id/cut-list')
+  getCutList(@Param('id', ParseUUIDPipe) id: string) {
+    return this.furnitureService.getCutList(id);
+  }
+
   @Patch(':id')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateFurnitureDto) {
     return this.furnitureService.update(id, dto);

@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import type { computeFurniturePricing } from './furniture-pricing';
 
 export type ModulePricingInput = {
   width: number;
@@ -15,6 +16,7 @@ export function computeVolume(width: number, height: number, depth: number): Pri
 }
 
 /**
+ * @deprecated Use {@link computeFurniturePricing} (cut-list based, one board face per piece).
  * Line total = volume × material unit price.
  */
 export function computeModuleLineTotal(input: ModulePricingInput): Prisma.Decimal {
@@ -27,6 +29,7 @@ export function sumDecimals(values: readonly Prisma.Decimal[]): Prisma.Decimal {
 }
 
 /**
+ * @deprecated Use {@link computeFurniturePricing} (cut-list based, one board face per piece).
  * Sum of (volume × material price) for every module row.
  */
 export function computeProjectTotalFromModules(

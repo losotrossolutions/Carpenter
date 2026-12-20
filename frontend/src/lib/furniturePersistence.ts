@@ -1,28 +1,34 @@
-import type { FurnitureModule } from '@/store/furnitureTypes';
-import { normalizeFurnitureModule } from '@/lib/furnitureStructure';
+import type { BoardMaterialRef, FurnitureModule } from '@core/types';
+import { normalizeFurnitureModule } from '@core/structure';
 import type { FurnitureCreatePayload, FurniturePatchPayload } from '@/services/api';
 import type { Furniture } from '@/services/types';
 
 /** Mapea un mueble de la API al módulo del editor (metros), normalizado. */
-export function furnitureToModule(f: Furniture): FurnitureModule {
-  return normalizeFurnitureModule({
-    id: f.id,
-    type: f.type as FurnitureModule['type'],
-    width: f.width,
-    height: f.height,
-    depth: f.depth,
-    thickness: f.thickness,
-    compartments: f.compartments.map((c) => ({
-      id: c.id,
-      width: c.width,
-      sections: c.sections.map((s) => ({ id: s.id, height: s.height })),
-    })),
-    hasBackPanel: f.hasBackPanel,
-    posX: f.posX,
-    posZ: f.posZ,
-    frameColor: f.frameColor,
-    materialConfig: f.materialConfig,
-  });
+export function furnitureToModule(
+  f: Furniture,
+  catalog: readonly BoardMaterialRef[],
+): FurnitureModule {
+  return normalizeFurnitureModule(
+    {
+      id: f.id,
+      type: f.type as FurnitureModule['type'],
+      width: f.width,
+      height: f.height,
+      depth: f.depth,
+      thickness: f.thickness,
+      compartments: f.compartments.map((c) => ({
+        id: c.id,
+        width: c.width,
+        sections: c.sections.map((s) => ({ id: s.id, height: s.height })),
+      })),
+      hasBackPanel: f.hasBackPanel,
+      posX: f.posX,
+      posZ: f.posZ,
+      frameColor: f.frameColor,
+      materialConfig: f.materialConfig,
+    },
+    catalog,
+  );
 }
 
 /** Campos persistibles de un módulo (sin `shelves` legacy). */

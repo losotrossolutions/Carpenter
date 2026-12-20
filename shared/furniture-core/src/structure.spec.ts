@@ -1,0 +1,254 @@
+import { normalizeFurnitureModule, sectionsTotalM } from './structure';
+import type { BoardMaterialRef, FurnitureModule } from './types';
+
+const CATALOG: BoardMaterialRef[] = [
+  { id: 'mat-a', name: 'Melamina blanca', pricePerM2: 10_000 },
+  { id: 'mat-b', name: 'Roble', pricePerM2: 20_000 },
+];
+
+const sum = (xs: number[]): number => xs.reduce((a, x) => a + x, 0);
+
+function baseModule(over: Partial<FurnitureModule> = {}): FurnitureModule {
+  return {
+    id: 'm1',
+    type: 'base_cabinet',
+    width: 0.6,
+    height: 0.8,
+    depth: 0.5,
+    thickness: 0.018,
+    compartments: [
+      { id: 'c1', width: 0.3, sections: [{ id: 's1', height: 0.8 }] },
+      { id: 'c2', width: 0.3, sections: [{ id: 's2', height: 0.8 }] },
+    ],
+    hasBackPanel: true,
+    posX: 0,
+    posZ: 0,
+    frameColor: '#8b7355',
+    materialConfig: {
+      defaultMaterialId: 'mat-a',
+      overrides: { panels: {}, shelves: {}, compartments: {} },
+    },
+    ...over,
+  };
+}
+
+/** Generador pseudoaleatorio con semilla fija (mulberry32). */
+function rng(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe('normalizeFurnitureModule', () => {
+  it('ajusta los vanos para que sumen el ancho del mueble', () => {
+    const mod = baseModule({
+      compartments: [
+        { id: 'c1', width: 0.5, sections: [{ id: 's1', height: 0.8 }] },
+        { id: 'c2', width: 0.5, sections: [{ id: 's2', height: 0.8 }] },
+      ],
+    });
+    const out = normalizeFurnitureModule(mod, CATALOG);
+    expect(sum(out.compartments.map((c) => c.width))).toBeCloseTo(0.6, 6);
+  });
+
+  it('ajusta las secciones de cada vano para que sumen el alto', () => {
+    const mod = baseModule({
+      compartments: [
+        {
+          id: 'c1',
+          width: 0.3,
+          sections: [
+            { id: 'a', height: 0.2 },
+            { id: 'b', height: 0.2 },
+          ],
+        },
+        { id: 'c2', width: 0.3, sections: [{ id: 's2', height: 0.1 }] },
+      ],
+    });
+    const out = normalizeFurnitureModule(mod, CATALOG);
+    for (const c of out.compartments) {
+      expect(sectionsTotalM(c.sections)).toBeCloseTo(0.8, 6);
+    }
+  });
+
+  it('reemplaza materiales inexistentes por el primero del catálogo', () => {
+    const mod = baseModule({
+      materialConfig: {
+        defaultMaterialId: 'no-existe',
+        overrides: {
+          panels: { 'panel-left': 'no-existe', 'panel-top': 'mat-b' },
+          shelves: {},
+          compartments: {},
+        },
+      },
+    });
+    const out = normalizeFurnitureModule(mod, CATALOG);
+    expect(out.materialConfig?.defaultMaterialId).toBe('mat-a');
+    expect(out.materialConfig?.overrides.panels).toEqual({ 'panel-top': 'mat-b' });
+  });
+
+  it('con catálogo vacío conserva la configuración de materiales', () => {
+    const mod = baseModule({
+      materialConfig: {
+        defaultMaterialId: 'x',
+        overrides: { panels: { 'panel-left': 'y' }, shelves: {}, compartments: {} },
+      },
+    });
+    const out = normalizeFurnitureModule(mod, []);
+    expect(out.materialConfig?.defaultMaterialId).toBe('x');
+    expect(out.materialConfig?.overrides.panels).toEqual({ 'panel-left': 'y' });
+  });
+
+  it('las secciones suman el alto y es idempotente aunque alguna quede al mínimo de 24 mm', () => {
+    const mod = baseModule({
+      height: 0.444,
+      compartments: [
+        {
+          id: 'c1',
+          width: 0.3,
+          sections: [
+            { id: 'a', height: 0.736 },
+            { id: 'b', height: 0.886 },
+            { id: 'c', height: 0.081 },
+          ],
+        },
+        { id: 'c2', width: 0.3, sections: [{ id: 's2', height: 0.1 }] },
+      ],
+    });
+    const once = normalizeFurnitureModule(mod, CATALOG);
+    expect(sum(once.compartments[0].sections.map((s) => s.height))).toBeCloseTo(0.444, 9);
+    expect(once.compartments[0].sections.every((s) => s.height >= 0.024 - 1e-9)).toBe(true);
+    expect(normalizeFurnitureModule(once, CATALOG)).toEqual(once);
+  });
+
+  it('los vanos suman el ancho y es idempotente aunque alguno quede en el mínimo de 50 mm', () => {
+    const mod = baseModule({
+      width: 0.9,
+      compartments: [
+        { id: 'c1', width: 2, sections: [] },
+        { id: 'c2', width: 0.01, sections: [] },
+        { id: 'c3', width: 0.5, sections: [] },
+      ],
+    });
+    const once = normalizeFurnitureModule(mod, CATALOG);
+    const widths = once.compartments.map((c) => c.width);
+    expect(sum(widths)).toBeCloseTo(0.9, 9);
+    expect(widths.every((w) => w >= 0.05 - 1e-9)).toBe(true);
+    expect(widths[1]).toBeCloseTo(0.05, 9);
+    expect(normalizeFurnitureModule(once, CATALOG)).toEqual(once);
+  });
+
+  it('con un ancho que no es múltiplo de 1 mm los vanos difieren del ancho en menos de 1 mm', () => {
+    const mod = baseModule({
+      width: 0.6004,
+      compartments: [
+        { id: 'c1', width: 0.2, sections: [] },
+        { id: 'c2', width: 0.45, sections: [] },
+      ],
+    });
+    const once = normalizeFurnitureModule(mod, CATALOG);
+    expect(Math.abs(sum(once.compartments.map((c) => c.width)) - 0.6004)).toBeLessThan(0.001);
+    expect(normalizeFurnitureModule(once, CATALOG)).toEqual(once);
+  });
+
+  it('no reescala medidas que ya están en mm, respetan mínimos y suman el total', () => {
+    const mod = baseModule({
+      compartments: [
+        { id: 'c1', width: 0.35, sections: [{ id: 'a', height: 0.3 }, { id: 'b', height: 0.5 }] },
+        { id: 'c2', width: 0.25, sections: [{ id: 'c', height: 0.8 }] },
+      ],
+    });
+    const out = normalizeFurnitureModule(mod, CATALOG);
+    expect(out.compartments).toEqual(mod.compartments);
+  });
+
+  it('limpia el ruido de coma flotante de medidas que ya encajan', () => {
+    const mod = baseModule({
+      compartments: [
+        { id: 'c1', width: 0.19999999999999998, sections: [{ id: 'a', height: 0.39999999999999997 }, { id: 'a2', height: 0.4 }] },
+        { id: 'c2', width: 0.4, sections: [{ id: 'b', height: 0.8 }] },
+      ],
+    });
+    const out = normalizeFurnitureModule(mod, CATALOG);
+    expect(out.compartments[0].width).toBe(0.2);
+    expect(out.compartments[0].sections[0].height).toBe(0.4);
+  });
+
+  it('con proporciones extremas deja sumas exactas e idempotencia (1000 entradas)', () => {
+    const rand = rng(777);
+    const between = (lo: number, hi: number): number => lo + rand() * (hi - lo);
+    const extreme = (): number => (rand() < 0.4 ? between(0.001, 0.03) : between(0.05, 3));
+
+    for (let i = 0; i < 1000; i++) {
+      const height = between(0.2, 2.4);
+      const width = between(0.3, 2.4);
+      // Dentro de lo factible: n × mínimo <= total.
+      const nComp = 1 + Math.floor(rand() * Math.min(8, Math.floor(width / 0.05)));
+      const maxSec = Math.max(1, Math.floor(height / 0.024));
+      const compartments = Array.from({ length: nComp }, (_, k) => {
+        const nSec = 1 + Math.floor(rand() * Math.min(6, maxSec));
+        return {
+          id: `c${k}`,
+          width: extreme(),
+          sections: Array.from({ length: nSec }, (_, j) => ({ id: `c${k}s${j}`, height: extreme() })),
+        };
+      });
+      const mod = baseModule({ width, height, compartments });
+      const once = normalizeFurnitureModule(mod, CATALOG);
+      expect(Math.abs(sum(once.compartments.map((c) => c.width)) - once.width)).toBeLessThan(0.001);
+      for (const c of once.compartments) {
+        expect(c.width).toBeGreaterThanOrEqual(0.05 - 1e-9);
+        if (c.sections.length > 1) {
+          expect(Math.abs(sectionsTotalM(c.sections) - once.height)).toBeLessThan(0.0005 + 1e-9);
+          expect(c.sections.every((s) => s.height >= 0.024 - 1e-9)).toBe(true);
+        }
+      }
+      expect({ i, twice: normalizeFurnitureModule(once, CATALOG) }).toEqual({ i, twice: once });
+    }
+  });
+
+  it('es idempotente con entradas pseudoaleatorias (medidas no múltiplos de 1 mm)', () => {
+    const rand = rng(20_240_601);
+    const between = (lo: number, hi: number): number => lo + rand() * (hi - lo);
+    const ids = ['mat-a', 'mat-b', 'fantasma'];
+
+    for (let i = 0; i < 300; i++) {
+      const height = between(0.4, 2.4);
+      const nComp = 1 + Math.floor(rand() * 4);
+      const compartments = Array.from({ length: nComp }, (_, k) => {
+        // Secciones de tamaño parecido para que ninguna llegue al mínimo al reescalar.
+        const nSec = Math.floor(rand() * 4);
+        return {
+          id: `c${k}`,
+          width: between(0.1, 0.7),
+          sections: Array.from({ length: nSec }, (_, j) => ({
+            id: `c${k}s${j}`,
+            height: (height / nSec) * between(0.5, 1.5),
+          })),
+        };
+      });
+      const mod = baseModule({
+        width: between(0.4, 2.4),
+        height,
+        depth: between(0.2, 0.9),
+        thickness: between(0.006, 0.04),
+        compartments,
+        materialConfig: {
+          defaultMaterialId: ids[Math.floor(rand() * ids.length)],
+          overrides: {
+            panels: { 'panel-left': ids[Math.floor(rand() * ids.length)] },
+            shelves: {},
+            compartments: {},
+          },
+        },
+      });
+      const once = normalizeFurnitureModule(mod, CATALOG);
+      const twice = normalizeFurnitureModule(once, CATALOG);
+      expect({ i, twice }).toEqual({ i, twice: once });
+    }
+  });
+});

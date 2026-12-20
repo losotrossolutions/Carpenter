@@ -1,12 +1,15 @@
 /** @type {import('jest').Config} */
 module.exports = {
   moduleFileExtensions: ['js', 'json', 'ts'],
-  rootDir: 'src',
+  roots: ['<rootDir>/src', '<rootDir>/shared'],
   testRegex: '.*\\.spec\\.ts$',
   transform: {
     '^.+\\.(t|j)s$': 'ts-jest',
   },
-  collectCoverageFrom: ['**/*.(t|j)s'],
-  coverageDirectory: '../coverage',
+  moduleNameMapper: {
+    '^@core/(.*)$': '<rootDir>/shared/furniture-core/src/$1',
+  },
+  collectCoverageFrom: ['src/**/*.(t|j)s', 'shared/**/*.(t|j)s'],
+  coverageDirectory: 'coverage',
   testEnvironment: 'node',
 };

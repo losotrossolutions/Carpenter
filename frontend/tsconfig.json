@@ -17,8 +17,10 @@
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "@core/*": ["../shared/furniture-core/src/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "../shared/furniture-core/src"],
+  "exclude": ["../shared/**/*.spec.ts"]
 }

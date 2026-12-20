@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FurnitureModule } from '@/store/furnitureTypes';
-import { getFurnitureTemplate, shelfPanelFullId } from '@/store/furnitureTypes';
+import type { FurnitureModule } from '@core/types';
+import { shelfPanelFullId } from '@core/types';
+import { getFurnitureTemplate } from '@core/templates';
 import {
   boundaryFloorY,
   innerVerticalShelfBounds,
   MIN_COMPARTMENT_WIDTH_M,
   MIN_SECTION_HEIGHT_M,
-} from '@/lib/furnitureStructure';
-import { defaultMaterialConfig } from '@/lib/furnitureMaterialResolve';
+} from '@core/structure';
+import { defaultMaterialConfig } from '@core/materials';
+import { selectBoardCatalog } from '@/lib/boardCatalog';
+import { formatArs } from '@/lib/formatMoney';
 import { useAppStore, type DimensionDisplayUnit, type FurniturePick } from '@/store/useAppStore';
 import { Button } from '@/components/Button';
 import { TextField } from '@/components/TextField';
@@ -53,15 +56,13 @@ type MaterialSelectProps = {
   allowInherit?: boolean;
 };
 
-const arsFormat = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
-
 function MaterialOptions() {
   const materials = useAppStore((s) => s.materials);
   return (
     <>
       {materials.map((m) => (
         <option key={m.id} value={m.id}>
-          {m.name} — {arsFormat.format(Number(m.price))}/m²
+          {m.name} — {formatArs(Number(m.price))}/m²
         </option>
       ))}
     </>
@@ -117,7 +118,8 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
   const updateShelfHeightInModule = useAppStore((s) => s.updateShelfHeightInModule);
   const setSectionHeightInModule = useAppStore((s) => s.setSectionHeightInModule);
 
-  const mc = module.materialConfig ?? defaultMaterialConfig();
+  const catalog = useAppStore(selectBoardCatalog);
+  const mc = module.materialConfig ?? defaultMaterialConfig(catalog);
 
   const setDefaultMaterial = (id: string) => {
     updateFurnitureModule(module.id, {

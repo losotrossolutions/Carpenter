@@ -5,8 +5,17 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Furniture, Prisma } from '@prisma/client';
+import { buildCutList, CutPiece } from '@core/cutList';
+import { normalizeFurnitureModule } from '@core/structure';
+import type {
+  BoardMaterialRef,
+  FurnitureCompartment,
+  FurnitureMaterialConfig,
+  FurnitureModule,
+} from '@core/types';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { collectMaterialIds } from '../domain/collect-material-ids';
+import { furnitureToCoreModule, materialsToCatalog } from '../domain/furniture-core.mapper';
 import { FurnitureRepository, UpdateFurnitureData } from '../domain/furniture.repository';
 import { CreateFurnitureDto, FurnitureMaterialConfigDto } from '../dto/create-furniture.dto';
 import { UpdateFurnitureDto } from '../dto/update-furniture.dto';
@@ -23,13 +32,11 @@ export class FurnitureService {
     if (await this.furnitureRepository.findById(dto.id)) {
       throw new ConflictException(`Furniture with id ${dto.id} already exists`);
     }
-    await this.ensureMaterialsExist(dto.materialConfig);
-    try {
-      return await this.furnitureRepository.create({
+    const catalog = await this.loadCatalog(dto.materialConfig);
+    const mod = normalizeFurnitureModule(
+      {
         id: dto.id,
-        projectId: dto.projectId,
-        type: dto.type,
-        name: dto.name,
+        type: dto.type as FurnitureModule['type'],
         width: dto.width,
         height: dto.height,
         depth: dto.depth,
@@ -38,8 +45,27 @@ export class FurnitureService {
         posX: dto.posX,
         posZ: dto.posZ,
         frameColor: dto.frameColor,
-        compartments: toPlain(dto.compartments),
-        materialConfig: toPlain(dto.materialConfig),
+        compartments: dto.compartments as FurnitureCompartment[],
+        materialConfig: dto.materialConfig as FurnitureMaterialConfig,
+      },
+      catalog,
+    );
+    try {
+      return await this.furnitureRepository.create({
+        id: dto.id,
+        projectId: dto.projectId,
+        type: dto.type,
+        name: dto.name,
+        width: mod.width,
+        height: mod.height,
+        depth: mod.depth,
+        thickness: mod.thickness,
+        hasBackPanel: dto.hasBackPanel,
+        posX: dto.posX,
+        posZ: dto.posZ,
+        frameColor: dto.frameColor,
+        compartments: toPlain(mod.compartments),
+        materialConfig: toPlain(mod.materialConfig),
       });
     } catch (e) {
       if (prismaCode(e) === 'P2002') {
@@ -64,24 +90,49 @@ export class FurnitureService {
     return furniture;
   }
 
+  /** Cut list of the stored furniture, built from its normalized module. */
+  async getCutList(id: string): Promise<CutPiece[]> {
+    const furniture = await this.findOne(id);
+    const catalog = await this.loadCatalog();
+    return buildCutList(furnitureToCoreModule(furniture, catalog), catalog);
+  }
+
   async update(id: string, dto: UpdateFurnitureDto): Promise<Furniture> {
-    await this.findOne(id);
-    if (dto.materialConfig) {
-      await this.ensureMaterialsExist(dto.materialConfig);
-    }
+    const current = await this.findOne(id);
+    const catalog = await this.loadCatalog(dto.materialConfig);
+    const mod = normalizeFurnitureModule(
+      {
+        id,
+        type: (dto.type ?? current.type) as FurnitureModule['type'],
+        width: dto.width ?? current.width,
+        height: dto.height ?? current.height,
+        depth: dto.depth ?? current.depth,
+        thickness: dto.thickness ?? current.thickness,
+        hasBackPanel: dto.hasBackPanel ?? current.hasBackPanel,
+        posX: dto.posX ?? current.posX,
+        posZ: dto.posZ ?? current.posZ,
+        frameColor: dto.frameColor ?? current.frameColor,
+        compartments: (dto.compartments ?? current.compartments) as unknown as FurnitureCompartment[],
+        materialConfig: (dto.materialConfig ??
+          current.materialConfig) as unknown as FurnitureMaterialConfig,
+      },
+      catalog,
+    );
+    // Geometry fields are always saved normalized; the rest only when sent, so a concurrent
+    // PATCH of another field is not overwritten.
     const data: UpdateFurnitureData = {
       type: dto.type,
       name: dto.name,
-      width: dto.width,
-      height: dto.height,
-      depth: dto.depth,
-      thickness: dto.thickness,
+      width: mod.width,
+      height: mod.height,
+      depth: mod.depth,
+      thickness: mod.thickness,
       hasBackPanel: dto.hasBackPanel,
       posX: dto.posX,
       posZ: dto.posZ,
       frameColor: dto.frameColor,
-      compartments: dto.compartments ? toPlain(dto.compartments) : undefined,
-      materialConfig: dto.materialConfig ? toPlain(dto.materialConfig) : undefined,
+      compartments: toPlain(mod.compartments),
+      materialConfig: toPlain(mod.materialConfig),
     };
     try {
       return await this.furnitureRepository.update(id, data);
@@ -112,18 +163,23 @@ export class FurnitureService {
     }
   }
 
-  private async ensureMaterialsExist(config: FurnitureMaterialConfigDto): Promise<void> {
-    const wanted = collectMaterialIds(config);
-    const found = await this.prisma.material.findMany({
-      where: { id: { in: [...wanted] } },
-      select: { id: true },
+  /**
+   * Loads the whole material catalog in the order GET /materials returns it (the first one is
+   * the default material) and, when a config is given, checks that its materials exist.
+   */
+  private async loadCatalog(config?: FurnitureMaterialConfigDto): Promise<BoardMaterialRef[]> {
+    const materials = await this.prisma.material.findMany({
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
-    const foundIds = new Set(found.map((m) => m.id));
-    for (const id of wanted) {
-      if (!foundIds.has(id)) {
-        throw new BadRequestException(`Material with id ${id} not found`);
+    if (config) {
+      const known = new Set(materials.map((m) => m.id));
+      for (const id of collectMaterialIds(config)) {
+        if (!known.has(id)) {
+          throw new BadRequestException(`Material with id ${id} not found`);
+        }
       }
     }
+    return materialsToCatalog(materials);
   }
 }
 
@@ -132,7 +188,7 @@ function prismaCode(e: unknown): string | undefined {
   return e instanceof Prisma.PrismaClientKnownRequestError ? e.code : undefined;
 }
 
-/** Converts class-transformer instances into plain JSON values for the Prisma Json columns. */
+/** Converts values into plain JSON for the Prisma Json columns. */
 function toPlain(value: unknown): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 }

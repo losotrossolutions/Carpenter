@@ -1,6 +1,6 @@
 # 001 · Guardar el mueble paramétrico y unificar despiece y precio
 
-- **Estado:** Parte A implementada
+- **Estado:** Implementada
 - **Prioridad:** 1 (bloquea despiece exportable, optimizador multiplaca y presupuesto completo)
 - **Implementación sugerida:** dos PRs, primero la parte A y después la parte B.
 
@@ -297,30 +297,26 @@ Lógica pura en `quote/domain/furniture-pricing.ts`, con su `furniture-pricing.s
 
 ## Criterios de aceptación
 
-> Parte A: los criterios sin marcar que dicen *(parte A, verificar en navegador)* están
-> implementados pero falta probarlos a mano en el navegador.
-
-- [ ] Crear un proyecto, agregar 3 muebles, cambiar vanos, baldas, tabiques, materiales y
-      posiciones, recargar la página: todo aparece igual. *(parte A, verificar en navegador)*
-- [ ] Borrar un mueble y recargar: no vuelve. *(parte A, verificar en navegador)*
-- [ ] Un arrastre de tabique genera como máximo un `PATCH` (verificable en la pestaña Red).
-      *(parte A, verificar en navegador)*
-- [ ] Con la API caída, editar un mueble muestra "No se pudo guardar · Reintentar"; al volver la
-      API y reintentar, se guarda. *(parte A, verificar en navegador)*
-- [ ] Mueble bajo de 0,60 × 0,80 × 0,50 m, 18 mm, 2 vanos, con fondo, todo en un material de
+- [x] Crear un proyecto, agregar 3 muebles, cambiar vanos, baldas, tabiques, materiales y
+      posiciones, recargar la página: todo aparece igual.
+- [x] Borrar un mueble y recargar: no vuelve.
+- [x] Un arrastre de tabique genera como máximo un `PATCH` (verificable en la pestaña Red).
+- [x] Con la API caída, editar un mueble muestra "No se pudo guardar · Reintentar"; al volver la
+      API y reintentar, se guarda.
+- [x] Mueble bajo de 0,60 × 0,80 × 0,50 m, 18 mm, 2 vanos, con fondo, todo en un material de
       precio P: el costo es la suma de áreas de una cara × P (ver test de referencia), no el doble.
-- [ ] El total de `FurnitureBudgetPanel` y el `totalPrice` de `POST /quotes/.../calculate`
+- [x] El total de `FurnitureBudgetPanel` y el `totalPrice` de `POST /quotes/.../calculate`
       coinciden al centavo para el mismo proyecto guardado.
-- [ ] `GET /furniture/:id/cut-list` devuelve las mismas piezas (ids, medidas, material) que usa
+- [x] `GET /furniture/:id/cut-list` devuelve las mismas piezas (ids, medidas, material) que usa
       el optimizador de tablero del frontend.
 - [x] `POST /furniture` con un `materialId` inexistente responde 400; con un `projectId`
       inexistente, 404; con un campo no declarado, 400.
 - [x] `npx prisma db seed` carga los 4 materiales iniciales y se puede correr dos veces sin
       duplicar.
-- [ ] Los materiales se ven y eligen desde la base. *(parte A, verificar en navegador)*
-- [ ] La UI muestra precios en pesos argentinos.
-- [x] `npm test` (raíz) y `npm run build` (raíz y `frontend/`) pasan (parte A).
-- [ ] `CLAUDE.md` actualizado: el mueble ya no es "solo frontend", existe `shared/furniture-core`,
+- [x] Los materiales se ven y eligen desde la base.
+- [x] La UI muestra precios en pesos argentinos.
+- [x] `npm test` (raíz) y `npm run build` (raíz y `frontend/`) pasan.
+- [x] `CLAUDE.md` actualizado: el mueble ya no es "solo frontend", existe `shared/furniture-core`,
       el recurso `furniture` y el seed.
 
 ## Tests
@@ -361,3 +357,14 @@ Pendientes movidos desde la parte A: `normalizeFurnitureModule` en backend al gu
 3. `furniture-pricing` en backend y nuevo `calculate` con líneas.
 4. `FurnitureBudgetPanel` en ARS con el motor compartido; optimizador consumiendo `buildCutList`.
 5. Actualizar `CLAUDE.md`.
+
+Notas de la implementación de la parte B:
+
+- `nest build` ya reescribe `@core/...` a rutas relativas, así que `tsconfig-paths` en
+  `start:dev` y `start:prod` queda registrado como pide esta spec pero no es lo que resuelve el
+  alias. No hizo falta la alternativa del paquete local.
+- `normalizeFurnitureModule` no era idempotente cuando un vano o una sección quedaba en la medida
+  mínima; se corrigió, porque ahora el backend vuelve a normalizar lo que manda el frontend.
+- El override de material de un vano solo cambia el color del interior en la vista 3D: no hay una
+  pieza cortable que le corresponda, así que no aparece en el despiece ni en el costo.
+- Los límites de medidas del DTO siguen siendo más amplios que los de esta spec.
