@@ -6,10 +6,12 @@ import {
 } from '@nestjs/common';
 import { Furniture, Prisma } from '@prisma/client';
 import { buildCutList, CutPiece } from '@core/cutList';
+import { resolveConstruction, withBackPanel } from '@core/construction';
 import { normalizeFurnitureModule } from '@core/structure';
 import type {
   BoardMaterialRef,
   FurnitureCompartment,
+  FurnitureConstruction,
   FurnitureMaterialConfig,
   FurnitureModule,
 } from '@core/types';
@@ -17,7 +19,11 @@ import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { collectMaterialIds } from '../domain/collect-material-ids';
 import { furnitureToCoreModule, materialsToCatalog } from '../domain/furniture-core.mapper';
 import { FurnitureRepository, UpdateFurnitureData } from '../domain/furniture.repository';
-import { CreateFurnitureDto, FurnitureMaterialConfigDto } from '../dto/create-furniture.dto';
+import {
+  CreateFurnitureDto,
+  FurnitureConstructionDto,
+  FurnitureMaterialConfigDto,
+} from '../dto/create-furniture.dto';
 import { UpdateFurnitureDto } from '../dto/update-furniture.dto';
 
 @Injectable()
@@ -32,7 +38,7 @@ export class FurnitureService {
     if (await this.furnitureRepository.findById(dto.id)) {
       throw new ConflictException(`Furniture with id ${dto.id} already exists`);
     }
-    const catalog = await this.loadCatalog(dto.materialConfig);
+    const catalog = await this.loadCatalog(dto.materialConfig, dto.construction);
     const mod = normalizeFurnitureModule(
       {
         id: dto.id,
@@ -47,6 +53,7 @@ export class FurnitureService {
         frameColor: dto.frameColor,
         compartments: dto.compartments as FurnitureCompartment[],
         materialConfig: dto.materialConfig as FurnitureMaterialConfig,
+        construction: dto.construction as FurnitureConstruction | undefined,
       },
       catalog,
     );
@@ -60,12 +67,13 @@ export class FurnitureService {
         height: mod.height,
         depth: mod.depth,
         thickness: mod.thickness,
-        hasBackPanel: dto.hasBackPanel,
+        hasBackPanel: mod.hasBackPanel,
         posX: dto.posX,
         posZ: dto.posZ,
         frameColor: dto.frameColor,
         compartments: toPlain(mod.compartments),
         materialConfig: toPlain(mod.materialConfig),
+        construction: toPlain(mod.construction),
       });
     } catch (e) {
       if (prismaCode(e) === 'P2002') {
@@ -99,7 +107,18 @@ export class FurnitureService {
 
   async update(id: string, dto: UpdateFurnitureDto): Promise<Furniture> {
     const current = await this.findOne(id);
-    const catalog = await this.loadCatalog(dto.materialConfig);
+    const catalog = await this.loadCatalog(dto.materialConfig, dto.construction);
+    const stored = resolveConstruction({
+      construction: current.construction as unknown as FurnitureConstruction,
+      hasBackPanel: current.hasBackPanel,
+    });
+    // A client that only knows hasBackPanel still works: it toggles the stored back panel.
+    // An explicit construction always wins over hasBackPanel.
+    const construction = dto.construction
+      ? (dto.construction as FurnitureConstruction)
+      : dto.hasBackPanel === undefined
+        ? stored
+        : withBackPanel(stored, dto.hasBackPanel);
     const mod = normalizeFurnitureModule(
       {
         id,
@@ -108,7 +127,8 @@ export class FurnitureService {
         height: dto.height ?? current.height,
         depth: dto.depth ?? current.depth,
         thickness: dto.thickness ?? current.thickness,
-        hasBackPanel: dto.hasBackPanel ?? current.hasBackPanel,
+        hasBackPanel: construction.back.type !== 'none',
+        construction,
         posX: dto.posX ?? current.posX,
         posZ: dto.posZ ?? current.posZ,
         frameColor: dto.frameColor ?? current.frameColor,
@@ -118,8 +138,9 @@ export class FurnitureService {
       },
       catalog,
     );
-    // Geometry fields are always saved normalized; the rest only when sent, so a concurrent
-    // PATCH of another field is not overwritten.
+    // Geometry fields, construction and hasBackPanel are always saved normalized and together
+    // (they must never contradict); the rest only when sent, so a concurrent PATCH of another
+    // field is not overwritten.
     const data: UpdateFurnitureData = {
       type: dto.type,
       name: dto.name,
@@ -127,12 +148,13 @@ export class FurnitureService {
       height: mod.height,
       depth: mod.depth,
       thickness: mod.thickness,
-      hasBackPanel: dto.hasBackPanel,
+      hasBackPanel: mod.hasBackPanel,
       posX: dto.posX,
       posZ: dto.posZ,
       frameColor: dto.frameColor,
       compartments: toPlain(mod.compartments),
       materialConfig: toPlain(mod.materialConfig),
+      construction: toPlain(mod.construction),
     };
     try {
       return await this.furnitureRepository.update(id, data);
@@ -167,16 +189,19 @@ export class FurnitureService {
    * Loads the whole material catalog in the order GET /materials returns it (the first one is
    * the default material) and, when a config is given, checks that its materials exist.
    */
-  private async loadCatalog(config?: FurnitureMaterialConfigDto): Promise<BoardMaterialRef[]> {
+  private async loadCatalog(
+    config?: FurnitureMaterialConfigDto,
+    construction?: FurnitureConstructionDto,
+  ): Promise<BoardMaterialRef[]> {
     const materials = await this.prisma.material.findMany({
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
-    if (config) {
-      const known = new Set(materials.map((m) => m.id));
-      for (const id of collectMaterialIds(config)) {
-        if (!known.has(id)) {
-          throw new BadRequestException(`Material with id ${id} not found`);
-        }
+    const ids = new Set<string>(config ? collectMaterialIds(config) : []);
+    if (construction?.back.materialId) ids.add(construction.back.materialId);
+    const known = new Set(materials.map((m) => m.id));
+    for (const id of ids) {
+      if (!known.has(id)) {
+        throw new BadRequestException(`Material with id ${id} not found`);
       }
     }
     return materialsToCatalog(materials);

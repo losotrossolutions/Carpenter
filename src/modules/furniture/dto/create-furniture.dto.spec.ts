@@ -62,6 +62,86 @@ describe('CreateFurnitureDto', () => {
     );
   });
 
+  describe('construction', () => {
+    const MAT = '33333333-3333-4333-8333-333333333333';
+
+    function construction(
+      back: Record<string, unknown> = {},
+      shelves: Record<string, unknown> = {},
+    ): Record<string, unknown> {
+      return {
+        back: {
+          type: 'grooved',
+          thickness: 0.003,
+          grooveDepth: 0.008,
+          grooveOffset: 0.015,
+          materialId: MAT,
+          ...back,
+        },
+        shelves: { frontSetback: 0.02, widthClearance: 0.001, ...shelves },
+      };
+    }
+
+    it('acepta una construcción válida y su omisión', async () => {
+      await expect(
+        run({ ...validPayload(), construction: construction() }),
+      ).resolves.toBeDefined();
+      await expect(run(validPayload())).resolves.toBeDefined();
+    });
+
+    it('acepta una trasera sin materialId', async () => {
+      const c = construction();
+      delete (c.back as Record<string, unknown>).materialId;
+      await expect(run({ ...validPayload(), construction: c })).resolves.toBeDefined();
+    });
+
+    it('acepta los valores exactos de los límites', async () => {
+      await expect(
+        run({
+          ...validPayload(),
+          construction: construction(
+            { thickness: 0.002, grooveDepth: 0.015, grooveOffset: 0 },
+            { frontSetback: 0.1, widthClearance: 0.005 },
+          ),
+        }),
+      ).resolves.toBeDefined();
+      await expect(
+        run({
+          ...validPayload(),
+          construction: construction(
+            { thickness: 0.02, grooveDepth: 0.002, grooveOffset: 0.05 },
+            { frontSetback: 0, widthClearance: 0 },
+          ),
+        }),
+      ).resolves.toBeDefined();
+    });
+
+    it('rechaza null', async () => {
+      await expect(run({ ...validPayload(), construction: null })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it.each([
+      ['tipo desconocido', construction({ type: 'glued' })],
+      ['espesor 0.001', construction({ thickness: 0.001 })],
+      ['espesor 0.03', construction({ thickness: 0.03 })],
+      ['frontSetback 0.2', construction({}, { frontSetback: 0.2 })],
+      ['widthClearance 0.01', construction({}, { widthClearance: 0.01 })],
+      ['grooveDepth 0.001', construction({ grooveDepth: 0.001 })],
+      ['grooveOffset 0.06', construction({ grooveOffset: 0.06 })],
+      ['campo extra', { ...construction(), extra: 1 }],
+      ['campo extra en back', construction({ extra: 1 })],
+      ['falta shelves', { back: construction().back }],
+      ['falta back', { shelves: construction().shelves }],
+      ['materialId no uuid', construction({ materialId: 'no-uuid' })],
+    ])('rechaza %s', async (_name, value) => {
+      await expect(run({ ...validPayload(), construction: value })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+  });
+
   it('rechaza vanos vacíos o sin secciones', async () => {
     await expect(run({ ...validPayload(), compartments: [] })).rejects.toBeInstanceOf(
       BadRequestException,

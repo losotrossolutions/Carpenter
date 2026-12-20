@@ -15,6 +15,7 @@ export type CreateFurnitureData = {
   frameColor: string;
   compartments: Prisma.InputJsonValue;
   materialConfig: Prisma.InputJsonValue;
+  construction: Prisma.InputJsonValue;
 };
 
 export type UpdateFurnitureData = Partial<Omit<CreateFurnitureData, 'id' | 'projectId'>>;
@@ -25,6 +26,6 @@ export abstract class FurnitureRepository {
   abstract findById(id: string): Promise<Furniture | null>;
   abstract update(id: string, data: UpdateFurnitureData): Promise<Furniture>;
   abstract delete(id: string): Promise<void>;
-  /** Number of furniture items whose materialConfig references the material. */
+  /** Number of furniture items whose materialConfig or back panel references the material. */
   abstract countReferencingMaterial(materialId: string): Promise<number>;
 }

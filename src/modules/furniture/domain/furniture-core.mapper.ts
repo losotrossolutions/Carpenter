@@ -3,6 +3,7 @@ import type {
   BoardMaterialRef,
   FurnitureBuilderType,
   FurnitureCompartment,
+  FurnitureConstruction,
   FurnitureMaterialConfig,
   FurnitureModule,
 } from '@core/types';
@@ -40,6 +41,7 @@ export function furnitureToCoreModule(
       frameColor: row.frameColor,
       compartments: row.compartments as unknown as FurnitureCompartment[],
       materialConfig: row.materialConfig as unknown as FurnitureMaterialConfig,
+      construction: row.construction as unknown as FurnitureConstruction,
     },
     catalog,
   );
