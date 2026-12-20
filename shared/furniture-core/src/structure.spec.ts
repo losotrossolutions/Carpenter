@@ -103,13 +103,101 @@ describe('normalizeFurnitureModule', () => {
     expect(out.materialConfig?.overrides.panels).toEqual({ 'panel-left': 'y' });
   });
 
-  /**
-   * Caso conocido que NO es idempotente (pendiente de decisión): cuando al reescalar una sección
-   * queda al mínimo (24 mm), la suma no llega al alto interior y una segunda pasada la reajusta.
-   * Ej.: height 0.444, vano con secciones [0.736, 0.886, 0.081] → 1.ª pasada [0.192, 0.231, 0.024]
-   * (suma 0.447), 2.ª pasada [0.191, 0.229, 0.024].
-   */
-  it.todo('es idempotente también cuando alguna sección queda al mínimo de 24 mm');
+  it('las secciones suman el alto y es idempotente aunque alguna quede al mínimo de 24 mm', () => {
+    const mod = baseModule({
+      height: 0.444,
+      compartments: [
+        {
+          id: 'c1',
+          width: 0.3,
+          sections: [
+            { id: 'a', height: 0.736 },
+            { id: 'b', height: 0.886 },
+            { id: 'c', height: 0.081 },
+          ],
+        },
+        { id: 'c2', width: 0.3, sections: [{ id: 's2', height: 0.1 }] },
+      ],
+    });
+    const once = normalizeFurnitureModule(mod, CATALOG);
+    expect(sum(once.compartments[0].sections.map((s) => s.height))).toBeCloseTo(0.444, 9);
+    expect(once.compartments[0].sections.every((s) => s.height >= 0.024 - 1e-9)).toBe(true);
+    expect(normalizeFurnitureModule(once, CATALOG)).toEqual(once);
+  });
+
+  it('los vanos suman el ancho y es idempotente aunque alguno quede en el mínimo de 50 mm', () => {
+    const mod = baseModule({
+      width: 0.9,
+      compartments: [
+        { id: 'c1', width: 2, sections: [] },
+        { id: 'c2', width: 0.01, sections: [] },
+        { id: 'c3', width: 0.5, sections: [] },
+      ],
+    });
+    const once = normalizeFurnitureModule(mod, CATALOG);
+    const widths = once.compartments.map((c) => c.width);
+    expect(sum(widths)).toBeCloseTo(0.9, 9);
+    expect(widths.every((w) => w >= 0.05 - 1e-9)).toBe(true);
+    expect(widths[1]).toBeCloseTo(0.05, 9);
+    expect(normalizeFurnitureModule(once, CATALOG)).toEqual(once);
+  });
+
+  it('con un ancho que no es múltiplo de 1 mm los vanos difieren del ancho en menos de 1 mm', () => {
+    const mod = baseModule({
+      width: 0.6004,
+      compartments: [
+        { id: 'c1', width: 0.2, sections: [] },
+        { id: 'c2', width: 0.45, sections: [] },
+      ],
+    });
+    const once = normalizeFurnitureModule(mod, CATALOG);
+    expect(Math.abs(sum(once.compartments.map((c) => c.width)) - 0.6004)).toBeLessThan(0.001);
+    expect(normalizeFurnitureModule(once, CATALOG)).toEqual(once);
+  });
+
+  it('no reescala medidas que ya están en mm, respetan mínimos y suman el total', () => {
+    const mod = baseModule({
+      compartments: [
+        { id: 'c1', width: 0.35, sections: [{ id: 'a', height: 0.3 }, { id: 'b', height: 0.5 }] },
+        { id: 'c2', width: 0.25, sections: [{ id: 'c', height: 0.8 }] },
+      ],
+    });
+    const out = normalizeFurnitureModule(mod, CATALOG);
+    expect(out.compartments).toEqual(mod.compartments);
+  });
+
+  it('con proporciones extremas deja sumas exactas e idempotencia (1000 entradas)', () => {
+    const rand = rng(777);
+    const between = (lo: number, hi: number): number => lo + rand() * (hi - lo);
+    const extreme = (): number => (rand() < 0.4 ? between(0.001, 0.03) : between(0.05, 3));
+
+    for (let i = 0; i < 1000; i++) {
+      const height = between(0.2, 2.4);
+      const width = between(0.3, 2.4);
+      // Dentro de lo factible: n × mínimo <= total.
+      const nComp = 1 + Math.floor(rand() * Math.min(8, Math.floor(width / 0.05)));
+      const maxSec = Math.max(1, Math.floor(height / 0.024));
+      const compartments = Array.from({ length: nComp }, (_, k) => {
+        const nSec = 1 + Math.floor(rand() * Math.min(6, maxSec));
+        return {
+          id: `c${k}`,
+          width: extreme(),
+          sections: Array.from({ length: nSec }, (_, j) => ({ id: `c${k}s${j}`, height: extreme() })),
+        };
+      });
+      const mod = baseModule({ width, height, compartments });
+      const once = normalizeFurnitureModule(mod, CATALOG);
+      expect(Math.abs(sum(once.compartments.map((c) => c.width)) - once.width)).toBeLessThan(0.001);
+      for (const c of once.compartments) {
+        expect(c.width).toBeGreaterThanOrEqual(0.05 - 1e-9);
+        if (c.sections.length > 1) {
+          expect(Math.abs(sectionsTotalM(c.sections) - once.height)).toBeLessThan(0.0005 + 1e-9);
+          expect(c.sections.every((s) => s.height >= 0.024 - 1e-9)).toBe(true);
+        }
+      }
+      expect({ i, twice: normalizeFurnitureModule(once, CATALOG) }).toEqual({ i, twice: once });
+    }
+  });
 
   it('es idempotente con entradas pseudoaleatorias (medidas no múltiplos de 1 mm)', () => {
     const rand = rng(20_240_601);

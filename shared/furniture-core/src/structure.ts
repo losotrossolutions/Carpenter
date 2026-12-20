@@ -40,36 +40,55 @@ export function compartmentInnerClearM(mod: Pick<FurnitureModule, 'width' | 'hei
   return roundWidthM(yMax - yMin);
 }
 
-/** Ajusta alturas para que sumen `innerClear` respetando mínimos. */
+/** True si `v` (m) ya es múltiplo de 1 mm. */
+function isWholeMm(v: number): boolean {
+  const mm = v * 1000;
+  return Math.abs(mm - Math.round(mm)) < 1e-6;
+}
+
+/** True si todas las medidas están en mm, respetan el mínimo y suman el total (tolerancia 0,5 mm). */
+function alreadyFits(values: number[], totalM: number, minM: number): boolean {
+  if (!values.every((v) => isWholeMm(v) && v >= minM - 1e-9)) return false;
+  const sumMm = values.reduce((a, v) => a + v, 0) * 1000;
+  return Math.abs(sumMm - totalM * 1000) <= 0.5 + 1e-6;
+}
+
+/**
+ * Redondea a mm las medidas deseadas (respetando el mínimo) y reparte la diferencia con el total
+ * (también en mm) desde el último elemento hacia el primero entre los que tengan margen.
+ * Si `n × mínimo` supera el total no es factible y quedan todos al mínimo.
+ */
+function fitToTotalMm(desired: number[], totalM: number, minM: number): number[] {
+  const minU = Math.round(minM * 1000);
+  const units = desired.map((v) => Math.max(minU, Math.round(v * 1000)));
+  let diff = Math.round(totalM * 1000) - units.reduce((a, u) => a + u, 0);
+  if (diff > 0) {
+    units[units.length - 1] += diff;
+  } else {
+    for (let i = units.length - 1; i >= 0 && diff < 0; i--) {
+      const take = Math.min(units[i] - minU, -diff);
+      units[i] -= take;
+      diff += take;
+    }
+  }
+  return units.map((u) => u / 1000);
+}
+
+/** Ajusta alturas para que sumen `innerClear` respetando mínimos (idempotente si es factible). */
 export function fixSectionsSum(sections: FurnitureSection[], innerClear: number): FurnitureSection[] {
   const minH = MIN_SECTION_HEIGHT_M;
   if (sections.length === 0) return [{ id: newId(), height: roundWidthM(innerClear) }];
   if (sections.length === 1) {
     return [{ ...sections[0], height: roundWidthM(innerClear) }];
   }
-  let next = sections.map((s) => ({ ...s, height: roundWidthM(Math.max(minH, s.height)) }));
-  let sum = sectionsTotalM(next);
-  if (sum <= 0) {
-    const each = roundWidthM(innerClear / next.length);
-    return next.map((s) => ({ ...s, height: Math.max(minH, each) }));
+  if (alreadyFits(sections.map((s) => s.height), innerClear, minH)) {
+    return sections.map((s) => ({ ...s }));
   }
-  const scale = innerClear / sum;
-  next = next.map((s) => ({
-    ...s,
-    height: roundWidthM(Math.max(minH, s.height * scale)),
-  }));
-  sum = sectionsTotalM(next);
-  let d = roundWidthM(innerClear - sum);
-  const li = next.length - 1;
-  for (let k = 0; k < 30 && Math.abs(d) > 1e-5; k++) {
-    const nw = roundWidthM(next[li].height + d);
-    const clamped = Math.max(minH, nw);
-    const used = clamped - next[li].height;
-    next[li] = { ...next[li], height: clamped };
-    d = roundWidthM(d - used);
-    if (Math.abs(used) < 1e-8) break;
-  }
-  return next;
+  const clamped = sections.map((s) => roundWidthM(Math.max(minH, s.height)));
+  const sum = clamped.reduce((a, h) => a + h, 0);
+  const desired = clamped.map((h) => (sum > 0 ? h * (innerClear / sum) : innerClear / clamped.length));
+  const heights = fitToTotalMm(desired, innerClear, minH);
+  return sections.map((s, i) => ({ ...s, height: heights[i] }));
 }
 
 function legacyShelvesToSections(
@@ -118,41 +137,13 @@ export function scaleCompartmentsToTotal(
   if (compartments.length === 0) {
     return [{ id: newId(), width: Math.max(MIN_COMPARTMENT_WIDTH_M, totalW), sections: [] }];
   }
-  const sum = compartments.reduce((s, c) => s + c.width, 0);
-  if (sum <= 0) {
-    const n = compartments.length;
-    const each = Math.max(MIN_COMPARTMENT_WIDTH_M, totalW / n);
-    return compartments.map((c) => ({ ...c, width: each }));
-  }
-  const scale = totalW / sum;
-  let scaled = compartments.map((c) => ({
-    ...c,
-    width: Math.max(MIN_COMPARTMENT_WIDTH_M, c.width * scale),
-  }));
-  let s2 = scaled.reduce((a, c) => a + c.width, 0);
-  let diff = totalW - s2;
-  let i = scaled.length - 1;
-  while (Math.abs(diff) > 1e-6 && i >= 0) {
-    const nextW = Math.max(MIN_COMPARTMENT_WIDTH_M, scaled[i].width + diff);
-    const d = nextW - scaled[i].width;
-    scaled = scaled.map((c, j) => (j === i ? { ...c, width: nextW } : c));
-    diff -= d;
-    i--;
-  }
-  scaled = scaled.map((c) => ({ ...c, width: roundWidthM(c.width) }));
-  let drift = totalW - scaled.reduce((a, c) => a + c.width, 0);
-  if (Math.abs(drift) > 1e-6 && scaled.length > 0) {
-    const j = scaled.length - 1;
-    const nw = Math.max(
-      MIN_COMPARTMENT_WIDTH_M,
-      Math.min(
-        totalW - (scaled.length - 1) * MIN_COMPARTMENT_WIDTH_M,
-        roundWidthM(scaled[j].width + drift),
-      ),
-    );
-    scaled[j] = { ...scaled[j], width: nw };
-  }
-  return scaled;
+  const widths = compartments.map((c) => c.width);
+  if (alreadyFits(widths, totalW, MIN_COMPARTMENT_WIDTH_M)) return compartments;
+  const sum = widths.reduce((s, w) => s + w, 0);
+  const desired =
+    sum > 0 ? widths.map((w) => w * (totalW / sum)) : widths.map(() => totalW / widths.length);
+  const fitted = fitToTotalMm(desired, totalW, MIN_COMPARTMENT_WIDTH_M);
+  return compartments.map((c, i) => ({ ...c, width: fitted[i] }));
 }
 
 export function nudgeDivider(
