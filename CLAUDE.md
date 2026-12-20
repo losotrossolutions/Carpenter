@@ -146,7 +146,7 @@ Convenciones:
 
 ## Git
 
-- Ramas: `main` (principal, destino de PRs) y `develop` (trabajo diario).
+- Ramas: `develop` (trabajo diario y destino de los PRs) y `main` (principal). Las ramas de feature salen de `develop` y vuelven a `develop` por PR.
 - Commits en español con prefijo tipo Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
 
 ## Especificaciones de features
