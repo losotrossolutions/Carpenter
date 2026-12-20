@@ -1,12 +1,27 @@
-import { Prisma } from '@prisma/client';
+import { EdgeBanding, Prisma } from '@prisma/client';
 import { calculateFurnitureCost, roundMoney } from '@core/cost';
 import { normalizeFurnitureModule } from '@core/structure';
 import type { FurnitureCatalog, FurnitureModule } from '@core/types';
+import { edgeBandingsToCatalog } from '../../furniture/domain/furniture-core.mapper';
 import { computeFurniturePricing } from './furniture-pricing';
 
 const MAT_A = '33333333-3333-4333-8333-333333333333';
 const MAT_B = '44444444-4444-4444-8444-444444444444';
 const MAT_HDF = '55555555-5555-4555-8555-555555555555';
+const EDGE_2 = '66666666-6666-4666-8666-666666666666';
+const EDGE_04 = '77777777-7777-4777-8777-777777777777';
+const EDGE_1 = '88888888-8888-4888-8888-888888888888';
+
+/** Tapacantos de prueba: dos con descuento de espesor y uno sin él. */
+function edgeRows(p2 = '1250.50', p04 = '399.99', p1 = '810.07'): EdgeBanding[] {
+  const row = (id: string, name: string, thickness: number, discount: boolean, price: string) =>
+    ({ id, name, thickness, discount, pricePerMeter: new Prisma.Decimal(price) }) as EdgeBanding;
+  return [
+    row(EDGE_2, 'PVC 2 mm', 0.002, true, p2),
+    row(EDGE_04, 'PVC 0,4 mm', 0.0004, false, p04),
+    row(EDGE_1, 'PVC 1 mm', 0.001, true, p1),
+  ];
+}
 
 function mod(over: Partial<FurnitureModule> = {}, id = 'f1'): FurnitureModule {
   return {
@@ -39,7 +54,10 @@ function materials(priceA: string, priceB = '1000') {
   ];
 }
 
-function catalogOf(ms: ReturnType<typeof materials>): FurnitureCatalog {
+function catalogOf(
+  ms: ReturnType<typeof materials>,
+  edges: readonly EdgeBanding[] = [],
+): FurnitureCatalog {
   return {
     boards: ms.map((m) => ({
       id: m.id,
@@ -47,7 +65,7 @@ function catalogOf(ms: ReturnType<typeof materials>): FurnitureCatalog {
       thickness: m.thickness,
       pricePerM2: Number(m.price),
     })),
-    edges: [],
+    edges: edgeBandingsToCatalog(edges),
   };
 }
 
@@ -59,7 +77,7 @@ describe('computeFurniturePricing', () => {
     // Sin material de 3 mm en el catálogo, la trasera usa el material por defecto.
     expect(total.toFixed(2)).toBe('53172.58');
     expect(lines.every((l) => l.furnitureId === 'f1')).toBe(true);
-    const area = lines.reduce((s, l) => s + l.areaM2, 0);
+    const area = lines.reduce((s, l) => s + (l.kind === 'board' ? l.areaM2 : 0), 0);
     expect(area).toBeCloseTo(2.215524, 6);
   });
 
@@ -101,8 +119,13 @@ describe('computeFurniturePricing', () => {
       { id: MAT_HDF, name: 'Fibrofácil', thickness: 0.003, price: new Prisma.Decimal('7312.49') },
     ];
     const types = ['none', 'nailed', 'grooved'] as const;
-    const catalog = catalogOf(ms);
+    const edges = edgeRows();
+    const catalog = catalogOf(ms, edges);
+    const edgeIds = [EDGE_2, EDGE_04, EDGE_1];
+    const pick = () => edgeIds[Math.floor(rnd() * edgeIds.length)];
+    const sideList = ['L1', 'L2', 'A1', 'A2'] as const;
     let shelfLines = 0;
+    let edgeLines = 0;
     let n = 0;
     for (let i = 0; i < 300; i++) {
       const set: FurnitureModule[] = [];
@@ -143,6 +166,19 @@ describe('computeFurniturePricing', () => {
                 shelves: { frontSetback: rnd() * 0.1, widthClearance: rnd() * 0.005 },
               },
               compartments,
+              edgeConfig: {
+                defaultEdgeBandingId: rnd() > 0.2 ? pick() : null,
+                overrides: Object.fromEntries(
+                  ['panel-left', 'panel-top', 'panel-bottom', 'separator-1', 'shelf-b0-c0'].map((id) => [
+                    id,
+                    Object.fromEntries(
+                      sideList
+                        .filter(() => rnd() > 0.5)
+                        .map((side) => [side, rnd() > 0.2 ? pick() : null]),
+                    ),
+                  ]),
+                ),
+              },
               materialConfig: {
                 defaultMaterialId: rnd() > 0.5 ? MAT_A : MAT_B,
                 overrides: {
@@ -161,12 +197,47 @@ describe('computeFurniturePricing', () => {
       const expected = roundMoney(
         set.reduce((s2, x) => s2 + calculateFurnitureCost(x, catalog).total, 0),
       );
-      const result = computeFurniturePricing(set, ms, []);
+      const result = computeFurniturePricing(set, ms, edges);
       shelfLines += result.lines.filter((l) => l.label === 'Balda').length;
+      edgeLines += result.lines.filter((l) => l.kind === 'edge').length;
       n++;
       expect(result.total.toFixed(2)).toBe(expected.toFixed(2));
     }
     expect(n).toBe(300);
     expect(shelfLines).toBeGreaterThan(0);
+    expect(edgeLines).toBeGreaterThan(0);
+  });
+});
+
+describe('computeFurniturePricing con tapacantos', () => {
+  it('suma los metros por precio por metro del lateral de referencia', () => {
+    const ms = materials('24000');
+    const edges = edgeRows('1250.50');
+    const normalized = normalizeFurnitureModule(
+      mod({ edgeConfig: { defaultEdgeBandingId: EDGE_2, overrides: {} } }),
+      catalogOf(ms, edges),
+    );
+    const { lines, total } = computeFurniturePricing([normalized], ms, edges);
+    const i = lines.findIndex((l) => l.panelId === 'panel-left');
+    const canto = lines[i + 1];
+    expect(lines[i]).toMatchObject({ kind: 'board', areaM2: 0.396 });
+    expect(canto).toMatchObject({
+      kind: 'edge',
+      panelId: 'panel-left',
+      materialId: EDGE_2,
+      materialName: 'PVC 2 mm',
+      meters: 0.83,
+      unitPrice: '1250.50',
+      cost: '1037.92',
+    });
+    const exacto = lines.reduce((s, l) => s + Number(l.cost), 0);
+    expect(Math.abs(Number(total) - exacto)).toBeLessThan(0.05);
+  });
+
+  it('sin tapacantos el resultado es el de antes', () => {
+    const ms = materials('24000');
+    const normalized = normalizeFurnitureModule(mod(), catalogOf(ms));
+    const { lines } = computeFurniturePricing([normalized], ms, edgeRows());
+    expect(lines.every((l) => l.kind === 'board')).toBe(true);
   });
 });

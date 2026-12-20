@@ -95,17 +95,26 @@ export type Quote = {
   totalPrice: string;
 };
 
-/** Línea del presupuesto: una pieza de un mueble (área de una cara × precio/m²). */
-export type QuoteLine = {
+type QuoteLineBase = {
   furnitureId: string;
   panelId: string;
   label: string;
+  /** Id del material de tablero; en líneas 'edge', el id del tapacanto. */
   materialId: string;
+  /** Nombre del material de tablero; en líneas 'edge', el del tapacanto. */
   materialName: string;
-  areaM2: number;
+  /** Precio por m² en 'board'; precio por metro en 'edge'. */
   unitPrice: string;
   cost: string;
 };
+
+/** Línea de tablero: una pieza de un mueble (área de corte de una cara × precio/m²). */
+export type BoardQuoteLine = QuoteLineBase & { kind: 'board'; areaM2: number };
+
+/** Línea de tapacanto: los metros de un tipo de tapacanto en una pieza (× precio/metro). */
+export type EdgeQuoteLine = QuoteLineBase & { kind: 'edge'; meters: number };
+
+export type QuoteLine = BoardQuoteLine | EdgeQuoteLine;
 
 /** Presupuesto con el detalle por pieza (las líneas no se guardan en la base). */
 export type QuoteWithLines = Quote & { lines: QuoteLine[] };

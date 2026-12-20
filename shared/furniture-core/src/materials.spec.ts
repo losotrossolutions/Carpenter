@@ -107,6 +107,7 @@ describe('material de la trasera', () => {
     mod.materialConfig = defaultMaterialConfig(CATALOG);
     const { lines, total } = calculateFurnitureCost(mod, CATALOG);
     const fondo = lines.find((l) => l.panelId === 'panel-back')!;
+    if (fondo.kind !== 'board') throw new Error('se esperaba una línea de tablero');
     expect(fondo.unitPricePerM2).toBe(6_000);
     expect(fondo.cost).toBeCloseTo(0.48 * 6_000, 6);
     expect(total).toBeCloseTo(1.735524 * 24_000 + 0.48 * 6_000, 6);

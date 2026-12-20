@@ -13,8 +13,13 @@ type Props = {
 
 /** Subtotales de baldas y de paneles (resto de piezas) de un costo. */
 function splitCost(c: FurnitureCost): { panels: number; shelves: number } {
-  const shelves = c.lines.filter((l) => l.role === 'shelf').reduce((s, l) => s + l.cost, 0);
-  return { panels: c.total - shelves, shelves };
+  // Solo líneas de tablero: los tapacantos no son ni paneles ni baldas.
+  const board = c.lines.filter((l) => l.kind === 'board');
+  const sum = (xs: typeof board): number => xs.reduce((s, l) => s + l.cost, 0);
+  return {
+    panels: sum(board.filter((l) => l.role !== 'shelf')),
+    shelves: sum(board.filter((l) => l.role === 'shelf')),
+  };
 }
 
 export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
