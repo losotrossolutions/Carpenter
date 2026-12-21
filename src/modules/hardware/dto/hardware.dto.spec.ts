@@ -1,0 +1,94 @@
+import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import { CreateHardwareDto } from './create-hardware.dto';
+import { UpdateHardwareDto } from './update-hardware.dto';
+
+const pipe = new ValidationPipe({
+  whitelist: true,
+  forbidNonWhitelisted: true,
+  transform: true,
+  transformOptions: { enableImplicitConversion: true },
+});
+
+const create = (payload: unknown) =>
+  pipe.transform(payload, { type: 'body', metatype: CreateHardwareDto });
+const update = (payload: unknown) =>
+  pipe.transform(payload, { type: 'body', metatype: UpdateHardwareDto });
+
+const valid = { name: 'Manija barral 128 mm', kind: 'handle', price: 2600 };
+
+describe('CreateHardwareDto', () => {
+  it('acepta un herraje válido con y sin opcionales', async () => {
+    await expect(create(valid)).resolves.toBeDefined();
+    await expect(
+      create({
+        name: 'Corredera',
+        kind: 'slide',
+        price: 8800,
+        code: 'slide-tel45-450',
+        unit: 'pair',
+        lengthM: 0.45,
+        family: 'telescopica-45',
+        sideClearanceM: 0.0125,
+      }),
+    ).resolves.toBeDefined();
+  });
+
+  it('rechaza un tipo o una unidad desconocidos', async () => {
+    await expect(create({ ...valid, kind: 'tornillo' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(create({ ...valid, unit: 'caja' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rechaza precios fuera de rango o con más de 2 decimales', async () => {
+    await expect(create({ ...valid, price: -1 })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(create({ ...valid, price: 1.234 })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(create({ ...valid, price: 1_000_000_000 })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('rechaza un precio de texto que no es número', async () => {
+    await expect(create({ ...valid, price: 'abc' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rechaza largo, holgura y familia fuera de rango', async () => {
+    await expect(create({ ...valid, lengthM: 0 })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(create({ ...valid, lengthM: 2.5 })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(create({ ...valid, sideClearanceM: -0.01 })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(create({ ...valid, sideClearanceM: 0.06 })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(create({ ...valid, family: '' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('rechaza campos desconocidos y un nombre vacío', async () => {
+    await expect(create({ ...valid, extra: 1 })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(create({ ...valid, name: '' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('UpdateHardwareDto', () => {
+  it('acepta un parcial válido y vacío', async () => {
+    await expect(update({ name: 'Nuevo' })).resolves.toBeDefined();
+    await expect(update({})).resolves.toBeDefined();
+  });
+
+  it('rechaza null en nombre, tipo, precio y unidad', async () => {
+    for (const field of ['name', 'kind', 'price', 'unit']) {
+      await expect(update({ [field]: null })).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+
+  it('permite limpiar con null el código, el largo, la familia y la holgura', async () => {
+    for (const field of ['code', 'lengthM', 'family', 'sideClearanceM']) {
+      await expect(update({ [field]: null })).resolves.toBeDefined();
+    }
+  });
+
+  it('rechaza un precio de texto que no es número', async () => {
+    await expect(update({ price: 'abc' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

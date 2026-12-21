@@ -29,6 +29,36 @@ const EDGE_BANDINGS = [
   },
 ];
 
+const SLIDE_LENGTHS_M = [0.3, 0.35, 0.4, 0.45, 0.5, 0.55];
+const SLIDE_PRICES = [7000, 7600, 8200, 8800, 9400, 10_000];
+
+const HARDWARE = [
+  {
+    code: 'hinge-cup-35-soft',
+    name: 'Bisagra cazoleta 35 mm cierre suave',
+    kind: 'hinge',
+    unit: 'unit',
+    price: 1800,
+  },
+  ...SLIDE_LENGTHS_M.map((lengthM, i) => ({
+    code: `slide-tel45-${Math.round(lengthM * 1000)}`,
+    name: `Corredera telescópica 45 · ${Math.round(lengthM * 1000)} mm`,
+    kind: 'slide',
+    unit: 'pair',
+    family: 'telescopica-45',
+    lengthM,
+    sideClearanceM: 0.0125,
+    price: SLIDE_PRICES[i],
+  })),
+  {
+    code: 'handle-bar-128',
+    name: 'Manija barral 128 mm',
+    kind: 'handle',
+    unit: 'unit',
+    price: 2600,
+  },
+];
+
 async function main(): Promise<void> {
   for (const material of MATERIALS) {
     const { code, ...data } = material;
@@ -41,6 +71,14 @@ async function main(): Promise<void> {
   for (const edgeBanding of EDGE_BANDINGS) {
     const { code, ...data } = edgeBanding;
     await prisma.edgeBanding.upsert({
+      where: { code },
+      update: data,
+      create: { code, ...data },
+    });
+  }
+  for (const hardware of HARDWARE) {
+    const { code, ...data } = hardware;
+    await prisma.hardware.upsert({
       where: { code },
       update: data,
       create: { code, ...data },
