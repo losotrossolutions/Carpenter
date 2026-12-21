@@ -23,4 +23,4 @@ Nombre de archivo: `NNN-titulo-en-kebab-case.md`, numerado en orden de creación
 | # | Feature | Estado |
 |---|---|---|
 | 001 | [Guardar el mueble paramétrico y unificar despiece y precio](001-guardar-mueble-y-unificar-precio.md) | Implementada |
-| 002 | [Despiece completo y exportable](002-despiece-completo-y-exportable.md) | Partes A y B implementadas |
+| 002 | [Despiece completo y exportable](002-despiece-completo-y-exportable.md) | Implementada |
