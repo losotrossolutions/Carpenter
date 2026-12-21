@@ -9,6 +9,8 @@ import {
   MIN_SECTION_HEIGHT_M,
 } from '@core/structure';
 import { defaultMaterialConfig, isBodyBoard } from '@core/materials';
+import { furnitureWarnings } from '@core/fronts';
+import { frontPanelLabel } from '@/lib/frontPanels';
 import { selectFurnitureCatalog } from '@/lib/boardCatalog';
 import { formatArs } from '@/lib/formatMoney';
 import { formatMetersForDisplay, parseDimensionInput } from '@/lib/dimensionInput';
@@ -17,6 +19,7 @@ import { Button } from '@/components/Button';
 import { TextField } from '@/components/TextField';
 import { FurnitureConstructionSection } from '@/components/FurnitureConstructionSection';
 import { PieceEdgesSection } from '@/components/PieceEdgesSection';
+import { FurnitureFrontSection } from '@/components/FurnitureFrontSection';
 
 const PANEL_PICK_LABELS = {
   'panel-left': 'Lateral izquierdo',
@@ -52,6 +55,8 @@ type MaterialSelectProps = {
   value: string | undefined;
   onChange: (materialId: string | null) => void;
   allowInherit?: boolean;
+  /** Texto de la opción que hereda (por defecto, «Predeterminado del mueble»). */
+  inheritLabel?: string;
 };
 
 /** Acabados del cuerpo: solo tableros de cuerpo (no la trasera fina) más el actual, si no lo es. */
@@ -81,7 +86,13 @@ function MaterialSwatch({ materialId }: { materialId: string | undefined }) {
   );
 }
 
-function MaterialSelect({ label, value, onChange, allowInherit = true }: MaterialSelectProps) {
+function MaterialSelect({
+  label,
+  value,
+  onChange,
+  allowInherit = true,
+  inheritLabel = 'Predeterminado del mueble',
+}: MaterialSelectProps) {
   return (
     <label className="block">
       <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-muted">{label}</span>
@@ -93,7 +104,7 @@ function MaterialSelect({ label, value, onChange, allowInherit = true }: Materia
           onChange(v === '' && allowInherit ? null : v || null);
         }}
       >
-        {allowInherit ? <option value="">Predeterminado del mueble</option> : null}
+        {allowInherit ? <option value="">{inheritLabel}</option> : null}
         <MaterialOptions selectedId={value} />
       </select>
       <MaterialSwatch materialId={value} />
@@ -154,6 +165,23 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
     });
   };
 
+  /** Acabado de todos los frentes; `null` = igual que el cuerpo. */
+  const setFrontsMaterial = (materialId: string | null) => {
+    const { frontsMaterialId: _prev, ...rest } = mc;
+    updateFurnitureModule(module.id, {
+      materialConfig: materialId ? { ...rest, frontsMaterialId: materialId } : rest,
+    });
+  };
+
+  const setFrontOverride = (panelId: string, materialId: string | null) => {
+    const fronts = { ...(mc.overrides.fronts ?? {}) };
+    if (!materialId) delete fronts[panelId];
+    else fronts[panelId] = materialId;
+    updateFurnitureModule(module.id, {
+      materialConfig: { ...mc, overrides: { ...mc.overrides, fronts } },
+    });
+  };
+
   const setCompartmentOverride = (compartmentKey: string, materialId: string | null) => {
     const compartments = { ...mc.overrides.compartments };
     if (!materialId) delete compartments[compartmentKey];
@@ -167,7 +195,14 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
     furniturePick.moduleId === module.id ? furniturePick.pick : null;
 
   const canDeletePick = useMemo(() => {
-    if (!activePick || activePick.type === 'module' || activePick.type === 'panel') return false;
+    if (
+      !activePick ||
+      activePick.type === 'module' ||
+      activePick.type === 'panel' ||
+      activePick.type === 'front'
+    ) {
+      return false;
+    }
     if (activePick.type === 'compartment') return module.compartments.length > 1;
     if (activePick.type === 'divider') {
       return (
@@ -338,11 +373,21 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
     return `separator-${activePick.boundaryIndex + 1}`;
   }, [activePick]);
 
-  /** Pieza elegida con cantos editables: lado, base, tapa, tabique o balda. */
+  const selectedFrontPanelId = activePick?.type === 'front' ? activePick.panelId : null;
+
+  /** Vano al que se le editan los frentes: el elegido o el de la sección elegida. */
+  const frontsCompartmentId =
+    activePick?.type === 'compartment' || activePick?.type === 'section'
+      ? activePick.compartmentId
+      : null;
+
+  const warnings = useMemo(() => furnitureWarnings(module, catalog), [module, catalog]);
+
+  /** Pieza elegida con cantos editables: lado, base, tapa, tabique, balda o frente. */
   const pieceEdgesPanelId =
     activePick?.type === 'panel'
       ? activePick.panelId
-      : separatorPanelKey ?? selectedShelfPanelId;
+      : (separatorPanelKey ?? selectedShelfPanelId ?? selectedFrontPanelId);
 
   const applyCompartmentWidth = () => {
     if (!selectedCompartmentId) return;
@@ -388,6 +433,18 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
         elige laterales, base y tapa para decidir su tapacanto.
       </p>
 
+      {warnings.length > 0 ? (
+        <ul
+          data-furniture-warnings
+          role="status"
+          className="mb-3 space-y-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-900"
+        >
+          {warnings.map((w, i) => (
+            <li key={`${w.code}-${w.panelId ?? w.compartmentId ?? i}`}>{w.message}</li>
+          ))}
+        </ul>
+      ) : null}
+
       <div className="mb-3 rounded-lg border border-surface-border bg-white p-3">
         <div className="mb-2 text-[10px] font-bold uppercase text-ink-muted">Material global</div>
         <label className="block">
@@ -403,6 +460,14 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
           </select>
           <MaterialSwatch materialId={mc.defaultMaterialId} />
         </label>
+        <div className="mt-2">
+          <MaterialSelect
+            label="Acabado de frentes"
+            value={mc.frontsMaterialId}
+            inheritLabel="Igual que el cuerpo"
+            onChange={setFrontsMaterial}
+          />
+        </div>
         <label className="mt-2 block">
           <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-muted">
             Tapacanto por defecto
@@ -436,14 +501,33 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
                 ? 'Junta / balda'
                 : activePick.type === 'panel'
                   ? PANEL_PICK_LABELS[activePick.panelId]
-                  : `Tabique ${activePick.boundaryIndex + 1}`}
+                  : activePick.type === 'front'
+                    ? frontPanelLabel(module, activePick.panelId)
+                    : `Tabique ${activePick.boundaryIndex + 1}`}
       </div>
 
       {pieceEdgesPanelId ? (
         <PieceEdgesSection key={pieceEdgesPanelId} module={module} panelId={pieceEdgesPanelId} />
       ) : null}
 
-      {activePick && activePick.type !== 'module' && activePick.type !== 'panel' ? (
+      {selectedFrontPanelId ? (
+        <div className="mb-3 rounded-lg border border-surface-border p-3">
+          <div className="mb-2 text-[10px] font-bold uppercase text-ink-muted">
+            {frontPanelLabel(module, selectedFrontPanelId)}
+          </div>
+          <MaterialSelect
+            label="Material de la pieza"
+            value={mc.overrides.fronts?.[selectedFrontPanelId]}
+            inheritLabel="Predeterminado de los frentes"
+            onChange={(id) => setFrontOverride(selectedFrontPanelId, id)}
+          />
+        </div>
+      ) : null}
+
+      {activePick &&
+      activePick.type !== 'module' &&
+      activePick.type !== 'panel' &&
+      activePick.type !== 'front' ? (
         <div className="mb-3 flex flex-wrap gap-2">
           <Button
             type="button"
@@ -539,6 +623,14 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
             ) : null}
           </div>
         </div>
+      ) : null}
+
+      {frontsCompartmentId ? (
+        <FurnitureFrontSection
+          key={frontsCompartmentId}
+          module={module}
+          compartmentId={frontsCompartmentId}
+        />
       ) : null}
 
       {activePick?.type === 'shelf' && selectedShelfPanelId ? (

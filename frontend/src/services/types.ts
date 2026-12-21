@@ -1,5 +1,5 @@
 import type { CutListRow, CutListSummary } from '@core/cutListGroup';
-import type { EdgeConfig, FurnitureConstruction } from '@core/types';
+import type { EdgeConfig, FurnitureConstruction, FurnitureFronts } from '@core/types';
 
 export type { CutListRow, CutListSummary };
 
@@ -61,16 +61,22 @@ export type Furniture = {
   construction?: FurnitureConstruction;
   /** Tapacantos por pieza; ausente en datos viejos. */
   edgeConfig?: EdgeConfig;
+  /** Zonas de frente (puertas y cajones) por vano; ausente en datos viejos. */
+  fronts?: FurnitureFronts;
   posX: number;
   posZ: number;
   frameColor: string;
   compartments: { id: string; width: number; sections: { id: string; height: number }[] }[];
   materialConfig: {
     defaultMaterialId: string;
+    /** Acabado de los frentes; si falta, el del cuerpo. */
+    frontsMaterialId?: string;
     overrides: {
       panels: Record<string, string>;
       shelves: Record<string, string>;
       compartments: Record<string, string>;
+      /** Por id de pieza de frente; ausente en datos viejos. */
+      fronts?: Record<string, string>;
     };
   };
   createdAt?: string;

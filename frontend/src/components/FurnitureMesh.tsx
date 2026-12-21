@@ -57,7 +57,9 @@ function emissiveProps(
 
 function pickHighlightForPanel(p: PanelSpec, selectedPick: FurniturePick | null): boolean {
   if (!selectedPick) return false;
-  if (selectedPick.type === 'panel') return p.id === selectedPick.panelId;
+  if (selectedPick.type === 'panel' || selectedPick.type === 'front') {
+    return p.id === selectedPick.panelId;
+  }
   if (p.role === 'divider' && selectedPick.type === 'divider') {
     const m = /^separator-(\d+)$/.exec(p.id);
     if (!m) return false;
@@ -100,6 +102,7 @@ function panelToPick(p: PanelSpec): FurniturePick | null {
     const m = /^comp-hit-s(\d+)-(.+)$/.exec(p.id);
     if (m) return { type: 'section', sectionIndex: Number(m[1]), compartmentId: m[2] };
   }
+  if (p.role === 'door' || p.role === 'drawerFront') return { type: 'front', panelId: p.id };
   if (
     p.role === 'sideLeft' ||
     p.role === 'sideRight' ||
@@ -207,7 +210,14 @@ export const FurnitureMesh = memo(function FurnitureMesh({
   const [dragGuide, setDragGuide] = useState<DragGuideKind | null>(null);
   const prevCursor = useRef<string>('');
 
-  const panels = useMemo(() => buildFurniturePanels(mod), [mod]);
+  const frontsDisplay = useAppStore((s) => s.frontsDisplay);
+
+  const panels = useMemo(() => {
+    const all = buildFurniturePanels(mod, catalog);
+    return frontsDisplay === 'hidden'
+      ? all.filter((p) => p.role !== 'door' && p.role !== 'drawerFront')
+      : all;
+  }, [mod, catalog, frontsDisplay]);
 
   const setOrbitEnabled = useCallback(
     (enabled: boolean) => {
@@ -388,6 +398,9 @@ export const FurnitureMesh = memo(function FurnitureMesh({
           const isHit = p.role === 'compartmentHit';
           const isDivider = p.role === 'divider';
           const isShelf = p.role === 'shelf';
+          const isFront = p.role === 'door' || p.role === 'drawerFront';
+          /** Frentes transparentes: no se pueden elegir, así se llega al interior. */
+          const ghostFront = isFront && frontsDisplay === 'transparent';
 
           const sepMatch = /^separator-(\d+)$/.exec(p.id);
           const boundaryIndex = sepMatch ? Number(sepMatch[1]) - 1 : -1;
@@ -407,9 +420,10 @@ export const FurnitureMesh = memo(function FurnitureMesh({
             <mesh
               key={p.id}
               position={p.position}
-              castShadow={!isHit}
+              castShadow={!isHit && !ghostFront}
               receiveShadow={!isHit}
               userData={{ furnitureId: mod.id, panelId: p.id }}
+              raycast={ghostFront ? () => null : undefined}
               onClick={(e: ThreeEvent<MouseEvent>) => {
                 e.stopPropagation();
                 onSelectModule();
@@ -452,9 +466,14 @@ export const FurnitureMesh = memo(function FurnitureMesh({
                   }
                   metalness={0.08}
                   roughness={0.72}
+                  transparent={ghostFront}
+                  opacity={ghostFront ? 0.25 : 1}
+                  depthWrite={!ghostFront}
                 />
               )}
-              {selected && (pickHl || draggingDivider || draggingShelf) && (isHit || isDivider || isShelf) ? (
+              {selected &&
+              (pickHl || draggingDivider || draggingShelf) &&
+              (isHit || isDivider || isShelf || isFront) ? (
                 <Edges color={draggingDivider || draggingShelf ? '#f472b6' : '#5eead4'} />
               ) : null}
             </mesh>
