@@ -426,4 +426,33 @@ describe('FurnitureService', () => {
     const { service } = setup({});
     await expect(service.getCutList(FURNITURE_ID)).rejects.toBeInstanceOf(NotFoundException);
   });
+
+  describe('getProjectCutList', () => {
+    it('responde 404 si el proyecto no existe', async () => {
+      const { service } = setup({ project: false });
+      await expect(service.getProjectCutList(PROJECT_ID)).rejects.toThrow(
+        new NotFoundException(`Project with id ${PROJECT_ID} not found`),
+      );
+    });
+
+    it('agrupa dos muebles iguales con cantidad 2 y devuelve el resumen', async () => {
+      const { service, repository } = setup({});
+      const other = '77777777-7777-4777-8777-777777777777';
+      repository.findAllByProject.mockResolvedValue([existingRow(), existingRow({ id: other })]);
+      const { rows, summary } = await service.getProjectCutList(PROJECT_ID);
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((r) => r.qty % 2 === 0)).toBe(true);
+      expect(rows.every((r) => r.moduleIds.length === 2)).toBe(true);
+      expect(summary.totalAreaM2).toBeGreaterThan(0);
+      expect(summary.materials.length).toBeGreaterThan(0);
+    });
+
+    it('un proyecto sin muebles devuelve filas vacías y totales en cero', async () => {
+      const { service } = setup({});
+      const { rows, summary } = await service.getProjectCutList(PROJECT_ID);
+      expect(rows).toEqual([]);
+      expect(summary.totalAreaM2).toBe(0);
+      expect(summary.totalEdgeMeters).toBe(0);
+    });
+  });
 });
