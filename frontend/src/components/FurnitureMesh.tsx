@@ -459,6 +459,7 @@ export const FurnitureMesh = memo(function FurnitureMesh({
                 />
               ) : (
                 <meshStandardMaterial
+                  key={ghostFront ? 'front-ghost' : 'solid'} // three no recompila al cambiar `transparent`: se recrea
                   color={baseColor}
                   emissive={em.emissive}
                   emissiveIntensity={
