@@ -1329,10 +1329,11 @@ export const Furniture2DView = memo(function Furniture2DView({ mod, className = 
                 />
                 {f.isDoor ? (
                   <>
+                    {/* Símbolo de apertura: el vértice del triángulo apunta a las bisagras. */}
                     <line
-                      x1={xHinge}
+                      x1={xFree}
                       y1={f.yTop}
-                      x2={xFree}
+                      x2={xHinge}
                       y2={midY}
                       stroke={stroke}
                       strokeWidth={sw * 0.8}
@@ -1340,9 +1341,9 @@ export const Furniture2DView = memo(function Furniture2DView({ mod, className = 
                       style={{ pointerEvents: 'none' }}
                     />
                     <line
-                      x1={xHinge}
+                      x1={xFree}
                       y1={f.yBottom}
-                      x2={xFree}
+                      x2={xHinge}
                       y2={midY}
                       stroke={stroke}
                       strokeWidth={sw * 0.8}
