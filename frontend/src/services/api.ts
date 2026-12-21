@@ -1,6 +1,15 @@
 import { httpClient } from './client';
 import type { CutPiece } from '@core/cutList';
-import type { EdgeBanding, Furniture, Material, ModuleItem, Project, QuoteWithLines, Room } from './types';
+import type {
+  EdgeBanding,
+  Furniture,
+  Material,
+  ModuleItem,
+  Project,
+  ProjectCutList,
+  QuoteWithLines,
+  Room,
+} from './types';
 
 /**
  * Capa de acceso al API REST (NestJS). Todas las llamadas pasan por {@link httpClient}.
@@ -149,6 +158,14 @@ export async function getQuote(projectId: string): Promise<QuoteWithLines> {
 /** Despiece del mueble guardado (las mismas piezas que usa el optimizador de tablero). */
 export async function getFurnitureCutList(id: string): Promise<CutPiece[]> {
   const { data } = await httpClient.get<CutPiece[]>(`/furniture/${id}/cut-list`);
+  return data;
+}
+
+/** Despiece agrupado de todos los muebles guardados del proyecto, con sus totales. */
+export async function getProjectCutList(projectId: string): Promise<ProjectCutList> {
+  const { data } = await httpClient.get<ProjectCutList>('/furniture/cut-list', {
+    params: { projectId },
+  });
   return data;
 }
 
