@@ -152,7 +152,13 @@ export function resolveBoardMaterialId(
     return def;
   }
 
-  if (panel.role === 'back') {
+  if (panel.role === 'drawerSide' || panel.role === 'drawerBox') {
+    // La caja usa su propio material si existe en el catálogo (o no hay catálogo para validar).
+    const boxId = resolveConstruction(mod).drawers.boxMaterialId;
+    return boxId && (catalog.length === 0 || hasMaterial(catalog, boxId)) ? boxId : def;
+  }
+
+  if (panel.role === 'back' || panel.role === 'drawerBottom') {
     const { back } = resolveConstruction(mod);
     if (back.materialId) return back.materialId;
     const match = catalog.find((m) => Math.abs(m.thickness - back.thickness) < 5e-4 + 1e-9);

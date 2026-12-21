@@ -5,11 +5,12 @@ const BOARDS: BoardMaterialRef[] = [
   { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000 },
   { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 },
 ];
-const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [] };
+const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [], hardware: [] };
 const PVC2 = 'pvc-2';
 const PVC04 = 'pvc-04';
 const CON_CANTOS: FurnitureCatalog = {
   boards: BOARDS,
+  hardware: [],
   edges: [
     { id: PVC2, name: 'PVC 2 mm', thickness: 0.002, discount: true, pricePerMeter: 1_250.5 },
     { id: PVC04, name: 'PVC 0,4 mm', thickness: 0.0004, discount: false, pricePerMeter: 400 },
@@ -103,6 +104,7 @@ describe('costo de la trasera', () => {
     const catalog: FurnitureCatalog = {
       boards: [{ id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000 }, ...BOARDS],
       edges: [],
+      hardware: [],
     };
     const { lines, total } = costo(referencia(), catalog);
     const fondo = lines.find((l) => l.panelId === 'panel-back')!;

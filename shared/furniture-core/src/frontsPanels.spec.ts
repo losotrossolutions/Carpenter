@@ -16,10 +16,11 @@ const BOARDS: BoardMaterialRef[] = [
   { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 20_000 },
   { id: 'mat-g', name: 'Frente grueso', thickness: 0.019, pricePerM2: 30_000 },
 ];
-const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [] };
+const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [], hardware: [] };
 const PVC2 = 'pvc-2';
 const CON_CANTOS: FurnitureCatalog = {
   boards: BOARDS,
+  hardware: [],
   edges: [{ id: PVC2, name: 'PVC 2 mm', thickness: 0.002, discount: true, pricePerMeter: 1_000 }],
 };
 

@@ -17,6 +17,7 @@ import type {
   FurnitureFronts,
   FurnitureMaterialConfig,
   FurnitureModule,
+  HardwareConfig,
 } from '@core/types';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { collectEdgeBandingIds } from '../domain/collect-edge-banding-ids';
@@ -166,6 +167,8 @@ export class FurnitureService {
           current.materialConfig) as unknown as FurnitureMaterialConfig,
         edgeConfig: (dto.edgeConfig ?? current.edgeConfig) as unknown as EdgeConfig,
         fronts: (dto.fronts ?? current.fronts) as unknown as FurnitureFronts,
+        // Kept as stored: the PATCH DTO does not carry hardwareConfig yet.
+        hardwareConfig: current.hardwareConfig as unknown as HardwareConfig,
       },
       catalog,
     );
@@ -230,12 +233,14 @@ export class FurnitureService {
     construction?: FurnitureConstructionDto,
     edgeConfig?: FurnitureEdgeConfigDto,
   ): Promise<FurnitureCatalog> {
-    const [materials, edgeBandings] = await Promise.all([
+    const [materials, edgeBandings, hardware] = await Promise.all([
       this.prisma.material.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
       this.prisma.edgeBanding.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+      this.prisma.hardware.findMany({ orderBy: [{ kind: 'asc' }, { name: 'asc' }, { id: 'asc' }] }),
     ]);
     const ids = new Set<string>(config ? collectMaterialIds(config) : []);
     if (construction?.back.materialId) ids.add(construction.back.materialId);
+    if (construction?.drawers?.boxMaterialId) ids.add(construction.drawers.boxMaterialId);
     const known = new Set(materials.map((m) => m.id));
     for (const id of ids) {
       if (!known.has(id)) {
@@ -248,7 +253,7 @@ export class FurnitureService {
         throw new BadRequestException(`EdgeBanding with id ${id} not found`);
       }
     }
-    return toFurnitureCatalog(materials, edgeBandings);
+    return toFurnitureCatalog(materials, edgeBandings, hardware);
   }
 }
 

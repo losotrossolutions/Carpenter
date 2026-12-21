@@ -37,6 +37,8 @@ describe('resolveConstruction', () => {
       back: { type: 'grooved', thickness: 0.5, grooveDepth: -1, grooveOffset: 0.123456 },
       shelves: { frontSetback: 0.0333333, widthClearance: 9 },
       fronts: { gap: 0.003 },
+
+      drawers: { heightReduction: 0.06 },
     };
     const c = resolveConstruction({ hasBackPanel: true, construction: fuera });
     expect(c.back.thickness).toBe(CONSTRUCTION_LIMITS.backThickness.max);

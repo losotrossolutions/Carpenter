@@ -14,6 +14,7 @@ const CATALOG: FurnitureCatalog = {
     { id: 'mat-a', name: 'Fibrofácil "blanco"; 18', thickness: 0.018, pricePerM2: 24_000 },
     { id: 'mat-b', name: 'Melamina', thickness: 0.018, pricePerM2: 40_000 },
   ],
+  hardware: [],
   edges: [{ id: 'pvc-2', name: 'PVC 2 mm', thickness: 0.002, discount: true, pricePerMeter: 1_000 }],
 };
 

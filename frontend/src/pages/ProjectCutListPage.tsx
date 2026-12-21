@@ -93,6 +93,7 @@ export function ProjectCutListPage() {
         ? {
             boards: materialsToBoardCatalog(data.materials),
             edges: edgeBandingsToCatalog(data.edgeBandings),
+            hardware: [],
           }
         : null,
     [data],

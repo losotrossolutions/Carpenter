@@ -1,5 +1,12 @@
-import type { BoardMaterialRef, EdgeBandingRef, FurnitureCatalog } from '@core/types';
-import type { EdgeBanding, Material } from '@/services/types';
+import type {
+  BoardMaterialRef,
+  EdgeBandingRef,
+  FurnitureCatalog,
+  HardwareKind,
+  HardwareRef,
+  HardwareUnit,
+} from '@core/types';
+import type { EdgeBanding, Hardware, Material } from '@/services/types';
 
 /** Material de tablero del catálogo de la API, con el color de acabado para la UI. */
 export type FurnitureBoardMaterial = BoardMaterialRef & { color: string };
@@ -26,7 +33,22 @@ export type FurnitureEdgeBanding = EdgeBandingRef & { color: string };
 export type FurnitureUiCatalog = {
   boards: readonly FurnitureBoardMaterial[];
   edges: readonly FurnitureEdgeBanding[];
+  hardware: readonly HardwareRef[];
 };
+
+/** Convierte herrajes de la API al formato del motor. */
+export function hardwareToCatalog(hardware: Hardware[]): HardwareRef[] {
+  return hardware.map((h) => ({
+    id: h.id,
+    name: h.name,
+    kind: h.kind as HardwareKind,
+    price: Number(h.price),
+    unit: h.unit as HardwareUnit,
+    lengthM: h.lengthM,
+    family: h.family,
+    sideClearanceM: h.sideClearanceM,
+  }));
+}
 
 /** Convierte tapacantos de la API al formato del motor. */
 export function edgeBandingsToCatalog(edgeBandings: EdgeBanding[]): FurnitureEdgeBanding[] {
@@ -40,30 +62,40 @@ export function edgeBandingsToCatalog(edgeBandings: EdgeBanding[]): FurnitureEdg
   }));
 }
 
-// Memoización por AMBOS arrays (WeakMap anidado): la misma pareja devuelve la misma referencia.
-const catalogCache = new WeakMap<Material[], WeakMap<EdgeBanding[], FurnitureUiCatalog>>();
+// Memoización por los TRES arrays (WeakMap anidado): la misma terna devuelve la misma referencia.
+const catalogCache = new WeakMap<
+  Material[],
+  WeakMap<EdgeBanding[], WeakMap<Hardware[], FurnitureUiCatalog>>
+>();
 
 /**
- * Selector del catálogo del motor (`{ boards, edges }`) a partir de `materials` y
- * `edgeBandings`. Memoizado por los dos arrays para devolver siempre la misma referencia
- * (Zustand 5 entra en bucle si el selector crea una nueva).
+ * Selector del catálogo del motor (`{ boards, edges, hardware }`) a partir de `materials`,
+ * `edgeBandings` y `hardware`. Memoizado por los tres arrays para devolver siempre la misma
+ * referencia (Zustand 5 entra en bucle si el selector crea una nueva).
  */
 export function selectFurnitureCatalog(s: {
   materials: Material[];
   edgeBandings: EdgeBanding[];
+  hardware: Hardware[];
 }): FurnitureUiCatalog {
   let byEdges = catalogCache.get(s.materials);
   if (!byEdges) {
     byEdges = new WeakMap();
     catalogCache.set(s.materials, byEdges);
   }
-  let cached = byEdges.get(s.edgeBandings);
+  let byHardware = byEdges.get(s.edgeBandings);
+  if (!byHardware) {
+    byHardware = new WeakMap();
+    byEdges.set(s.edgeBandings, byHardware);
+  }
+  let cached = byHardware.get(s.hardware);
   if (!cached) {
     cached = {
       boards: materialsToBoardCatalog(s.materials),
       edges: edgeBandingsToCatalog(s.edgeBandings),
+      hardware: hardwareToCatalog(s.hardware),
     };
-    byEdges.set(s.edgeBandings, cached);
+    byHardware.set(s.hardware, cached);
   }
   return cached;
 }

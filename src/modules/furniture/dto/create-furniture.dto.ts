@@ -243,6 +243,18 @@ export class FurnitureFrontsConstructionDto {
   gap: number;
 }
 
+export class FurnitureDrawersConstructionDto {
+  @IsNumber()
+  @Min(CONSTRUCTION_LIMITS.drawerHeightReduction.min)
+  @Max(CONSTRUCTION_LIMITS.drawerHeightReduction.max)
+  heightReduction: number;
+
+  /** Material of the drawer box sides, front and back; the body's when missing. */
+  @IsOptional()
+  @IsUUID()
+  boxMaterialId?: string;
+}
+
 export class FurnitureConstructionDto {
   @IsObject()
   @ValidateNested()
@@ -260,6 +272,13 @@ export class FurnitureConstructionDto {
   @ValidateNested()
   @Type(() => FurnitureFrontsConstructionDto)
   fronts?: FurnitureFrontsConstructionDto;
+
+  /** Optional only when undefined (clients that predate drawer boxes); null is rejected. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FurnitureDrawersConstructionDto)
+  drawers?: FurnitureDrawersConstructionDto;
 }
 
 export class FurnitureEdgeConfigDto {

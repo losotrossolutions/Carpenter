@@ -13,7 +13,7 @@ import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './type
 const HDF: BoardMaterialRef = { id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000 };
 const MEL: BoardMaterialRef = { id: 'mel', name: 'Melamina', thickness: 0.018, pricePerM2: 24_000 };
 const OTRO: BoardMaterialRef = { id: 'otro', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 };
-const catalogDe = (...boards: BoardMaterialRef[]): FurnitureCatalog => ({ boards, edges: [] });
+const catalogDe = (...boards: BoardMaterialRef[]): FurnitureCatalog => ({ boards, edges: [], hardware: [] });
 const CATALOG = catalogDe(HDF, MEL, OTRO);
 
 function mueble(over: Partial<FurnitureModule> = {}): FurnitureModule {

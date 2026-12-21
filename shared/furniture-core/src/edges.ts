@@ -1,6 +1,6 @@
 import { resolveConstruction } from './construction';
 import type { PanelRole } from './geometry';
-import { frontPanelIds } from './fronts';
+import { drawerPanelIds, frontPanelIds } from './fronts';
 import {
   DEFAULT_EDGE_CONFIG,
   EDGE_SIDES,
@@ -25,6 +25,10 @@ export const DEFAULT_EDGE_SIDES: Record<PanelRole, readonly EdgeSide[]> = {
   // Los frentes van enchapados en los cuatro lados: L1 abajo, L2 arriba, A1 izquierda, A2 derecha.
   door: ['L1', 'L2', 'A1', 'A2'],
   drawerFront: ['L1', 'L2', 'A1', 'A2'],
+  // Caja del cajón: canto solo en el borde superior (L1); el fondo queda sin canto.
+  drawerSide: ['L1'],
+  drawerBox: ['L1'],
+  drawerBottom: [],
   compartmentHit: [],
 };
 
@@ -57,6 +61,7 @@ function panelExists(mod: FurnitureModule, id: string): boolean {
   }
   // Los ids de vano llevan guiones: se compara contra los ids que existen, sin parsear.
   if (id.startsWith('front-')) return frontPanelIds(mod).includes(id);
+  if (id.startsWith('drawer-')) return drawerPanelIds(mod).includes(id);
   return false;
 }
 

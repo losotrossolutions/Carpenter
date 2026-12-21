@@ -80,6 +80,7 @@ function setup(options: {
     project: {
       findUnique: jest.fn().mockResolvedValue(options.project === false ? null : { id: PROJECT_ID }),
     },
+    hardware: { findMany: jest.fn().mockResolvedValue([]) },
     edgeBanding: {
       findMany: jest.fn().mockResolvedValue(
         (options.edges ?? [EDGE_ID, OTHER_EDGE_ID]).map((id) => ({
@@ -237,6 +238,7 @@ describe('FurnitureService', () => {
       },
       shelves: { frontSetback: 0.03, widthClearance: 0.002 },
       fronts: { gap: 0.004 },
+      drawers: { heightReduction: 0.06 },
     };
 
     it('create sin construction guarda la de por defecto y hasBackPanel true', async () => {

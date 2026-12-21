@@ -30,6 +30,7 @@ export function furnitureToModule(
       materialConfig: f.materialConfig,
       edgeConfig: f.edgeConfig,
       fronts: f.fronts,
+      hardwareConfig: f.hardwareConfig,
     },
     catalog,
   );

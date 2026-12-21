@@ -1,4 +1,4 @@
-import type { EdgeBanding, Furniture, Material } from '@prisma/client';
+import type { EdgeBanding, Furniture, Hardware, Material } from '@prisma/client';
 import type {
   BoardMaterialRef,
   EdgeBandingRef,
@@ -10,6 +10,10 @@ import type {
   FurnitureFronts,
   FurnitureMaterialConfig,
   FurnitureModule,
+  HardwareConfig,
+  HardwareKind,
+  HardwareRef,
+  HardwareUnit,
 } from '@core/types';
 import { normalizeFurnitureModule } from '@core/structure';
 
@@ -34,12 +38,31 @@ export function edgeBandingsToCatalog(edgeBandings: readonly EdgeBanding[]): Edg
   }));
 }
 
-/** Builds the engine catalog (boards and edge bandings) from the catalog rows. */
+/** Converts hardware rows into the engine's hardware references (price per sale unit). */
+export function hardwareToCatalog(hardware: readonly Hardware[]): HardwareRef[] {
+  return hardware.map((h) => ({
+    id: h.id,
+    name: h.name,
+    kind: h.kind as HardwareKind,
+    price: Number(h.price),
+    unit: h.unit as HardwareUnit,
+    lengthM: h.lengthM,
+    family: h.family,
+    sideClearanceM: h.sideClearanceM,
+  }));
+}
+
+/** Builds the engine catalog (boards, edge bandings and hardware) from the catalog rows. */
 export function toFurnitureCatalog(
   materials: readonly Material[],
   edgeBandings: readonly EdgeBanding[],
+  hardware: readonly Hardware[] = [],
 ): FurnitureCatalog {
-  return { boards: materialsToCatalog(materials), edges: edgeBandingsToCatalog(edgeBandings) };
+  return {
+    boards: materialsToCatalog(materials),
+    edges: edgeBandingsToCatalog(edgeBandings),
+    hardware: hardwareToCatalog(hardware),
+  };
 }
 
 /**
@@ -67,6 +90,7 @@ export function furnitureToCoreModule(
       construction: row.construction as unknown as FurnitureConstruction,
       edgeConfig: row.edgeConfig as unknown as EdgeConfig,
       fronts: row.fronts as unknown as FurnitureFronts,
+      hardwareConfig: row.hardwareConfig as unknown as HardwareConfig,
     },
     catalog,
   );

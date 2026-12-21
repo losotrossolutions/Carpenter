@@ -30,7 +30,7 @@ const BOARDS: BoardMaterialRef[] = [
   { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 10_000 },
   { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 20_000 },
 ];
-const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [] };
+const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [], hardware: [] };
 
 const sum = (xs: number[]): number => xs.reduce((a, x) => a + x, 0);
 
@@ -231,7 +231,7 @@ describe('normalizeFurnitureModule con frentes', () => {
           overrides: { panels: {}, shelves: {}, compartments: {}, fronts: { 'front-c1-z0': 'z' } },
         },
       }),
-      { boards: [], edges: [] },
+      { boards: [], edges: [], hardware: [] },
     );
     expect(out.materialConfig?.frontsMaterialId).toBe('y');
     expect(out.materialConfig?.overrides.fronts).toEqual({ 'front-c1-z0': 'z' });

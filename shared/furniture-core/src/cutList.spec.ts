@@ -14,12 +14,13 @@ const BOARDS: BoardMaterialRef[] = [
   { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000 },
   { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 },
 ];
-const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [] };
+const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [], hardware: [] };
 
 const PVC2 = 'pvc-2';
 const PVC04 = 'pvc-04';
 const CON_CANTOS: FurnitureCatalog = {
   boards: BOARDS,
+  hardware: [],
   edges: [
     { id: PVC2, name: 'PVC 2 mm', thickness: 0.002, discount: true, pricePerMeter: 1_000 },
     { id: PVC04, name: 'PVC 0,4 mm', thickness: 0.0004, discount: false, pricePerMeter: 400 },
@@ -243,6 +244,7 @@ describe('despiece con baldas y ranura', () => {
         back: { type: 'grooved', thickness: 0.003, grooveDepth: 0.0085, grooveOffset: 0.012 },
         shelves: DEFAULT_CONSTRUCTION.shelves,
         fronts: DEFAULT_CONSTRUCTION.fronts,
+        drawers: DEFAULT_CONSTRUCTION.drawers,
       },
     });
     const lateral = buildCutList(mod, CATALOG)[0];
@@ -284,6 +286,8 @@ describe('despiece con baldas y ranura', () => {
           },
           shelves: { frontSetback: rand() * 0.1, widthClearance: rand() * 0.005 },
           fronts: { gap: 0.003 },
+
+          drawers: { heightReduction: 0.06 },
         },
       });
       mod.edgeConfig = {

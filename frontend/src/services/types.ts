@@ -1,5 +1,10 @@
 import type { CutListRow, CutListSummary } from '@core/cutListGroup';
-import type { EdgeConfig, FurnitureConstruction, FurnitureFronts } from '@core/types';
+import type {
+  EdgeConfig,
+  FurnitureConstruction,
+  FurnitureFronts,
+  HardwareConfig,
+} from '@core/types';
 
 export type { CutListRow, CutListSummary };
 
@@ -46,6 +51,24 @@ export type EdgeBanding = {
   pricePerMeter: string;
 };
 
+/** Herraje del catálogo de la API (el precio llega como string). */
+export type Hardware = {
+  id: string;
+  code: string | null;
+  name: string;
+  /** hinge | slide | handle */
+  kind: string;
+  /** Precio por unidad de venta (ARS). */
+  price: string;
+  /** unit | pair */
+  unit: string;
+  /** Solo correderas: largo (m) y familia. */
+  lengthM: number | null;
+  family: string | null;
+  /** Solo correderas: holgura por lado entre caja y cuerpo (m). */
+  sideClearanceM: number | null;
+};
+
 /** Mueble persistido en la API (medidas en metros). */
 export type Furniture = {
   id: string;
@@ -63,6 +86,8 @@ export type Furniture = {
   edgeConfig?: EdgeConfig;
   /** Zonas de frente (puertas y cajones) por vano; ausente en datos viejos. */
   fronts?: FurnitureFronts;
+  /** Herrajes elegidos; ausente en datos viejos. */
+  hardwareConfig?: HardwareConfig;
   posX: number;
   posZ: number;
   frameColor: string;

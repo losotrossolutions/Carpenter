@@ -66,6 +66,7 @@ function catalogOf(
       pricePerM2: Number(m.price),
     })),
     edges: edgeBandingsToCatalog(edges),
+    hardware: [],
   };
 }
 
@@ -165,6 +166,8 @@ describe('computeFurniturePricing', () => {
                 },
                 shelves: { frontSetback: rnd() * 0.1, widthClearance: rnd() * 0.005 },
                 fronts: { gap: 0.003 },
+
+                drawers: { heightReduction: 0.06 },
               },
               compartments,
               edgeConfig: {

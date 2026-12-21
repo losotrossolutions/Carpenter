@@ -63,6 +63,12 @@ export function labelForPanel(p: PanelSpec): string {
       return 'Puerta';
     case 'drawerFront':
       return 'Frente de cajón';
+    case 'drawerSide':
+      return 'Lateral de cajón';
+    case 'drawerBox':
+      return p.id.endsWith('-back') ? 'Contrafrente' : 'Frente de caja';
+    case 'drawerBottom':
+      return 'Fondo de cajón';
     default:
       return p.id;
   }
@@ -75,7 +81,8 @@ function roundM(n: number): number {
 
 /**
  * Ejes (espesor, largo, ancho) de `PanelSpec.size` según el rol. El largo es paralelo al frente:
- * laterales y tabiques [X, Y, Z]; tapas y baldas [Y, X, Z]; trasera [Z, X, Y].
+ * laterales y tabiques [X, Y, Z]; tapas, baldas y fondo de cajón [Y, X, Z]; trasera, frentes y
+ * frente y contrafrente de caja [Z, X, Y]; laterales de caja [X, Z, Y].
  */
 function panelAxes(role: PanelRole): [0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2] {
   switch (role) {
@@ -83,9 +90,13 @@ function panelAxes(role: PanelRole): [0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2] {
     case 'sideRight':
     case 'divider':
       return [0, 1, 2];
+    case 'drawerSide':
+      // Espesor en X, largo en Z (el de la corredera) y ancho vertical (Y).
+      return [0, 2, 1];
     case 'back':
     case 'door':
     case 'drawerFront':
+    case 'drawerBox':
       // Espesor en Z, largo horizontal (X) y ancho vertical (Y).
       return [2, 0, 1];
     default:

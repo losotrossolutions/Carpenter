@@ -4,6 +4,7 @@ import { clampFurnitureOnFloor } from '@core/geometry';
 import { clampModuleOnFloor } from '@/lib/roomGeometry';
 import type {
   EdgeBanding,
+  Hardware,
   Material,
   ModuleItem,
   Project,
@@ -154,6 +155,8 @@ type AppState = {
   modules: ModuleItem[];
   materials: Material[];
   edgeBandings: EdgeBanding[];
+  /** Catálogo de herrajes (bisagras, correderas, manijas). */
+  hardware: Hardware[];
   quote: QuoteWithLines | null;
   /**
    * Si el presupuesto guardado refleja los muebles en pantalla: 'pending' mientras haya cambios
@@ -397,6 +400,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   modules: [],
   materials: [],
   edgeBandings: [],
+  hardware: [],
   quote: null,
   quoteStatus: 'fresh',
   pendingPlacement: null,
@@ -868,16 +872,18 @@ export const useAppStore = create<AppState>((set, get) => ({
         return;
       }
       furnitureSaveQueue.reset();
-      const [project, roomsAll, modulesAll, materials, edgeBandings, furnitureAll] = await Promise.all([
-        api.getProject(projectId),
-        api.listRooms(),
-        api.listModules(),
-        api.listMaterials(),
-        api.listEdgeBandings(),
-        api.listFurniture(projectId),
-      ]);
+      const [project, roomsAll, modulesAll, materials, edgeBandings, hardware, furnitureAll] =
+        await Promise.all([
+          api.getProject(projectId),
+          api.listRooms(),
+          api.listModules(),
+          api.listMaterials(),
+          api.listEdgeBandings(),
+          api.listHardware(),
+          api.listFurniture(projectId),
+        ]);
       if (seq !== workspaceLoadSeq) return;
-      const catalog = selectFurnitureCatalog({ materials, edgeBandings });
+      const catalog = selectFurnitureCatalog({ materials, edgeBandings, hardware });
       const furnitureModules = furnitureAll.map((f) => furnitureToModule(f, catalog));
       const rooms = roomsAll.filter((r) => r.projectId === projectId);
       let activeRoomId = get().activeRoomId;
@@ -909,6 +915,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         modules,
         materials,
         edgeBandings,
+        hardware,
         quote,
         pendingPlacement: null,
         roomDimensionPreview: null,

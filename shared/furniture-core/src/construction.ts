@@ -22,10 +22,12 @@ export function resolveConstruction(
     back: Partial<FurnitureConstruction['back']>;
     shelves: Partial<FurnitureConstruction['shelves']>;
     fronts: Partial<FurnitureConstruction['fronts']>;
+    drawers: Partial<FurnitureConstruction['drawers']>;
   }>;
   const back = raw.back ?? {};
   const shelves = raw.shelves ?? {};
   const fronts = raw.fronts ?? {};
+  const drawers = raw.drawers ?? {};
   const def = DEFAULT_CONSTRUCTION;
   const type = BACK_TYPES.includes(back.type as FurnitureConstruction['back']['type'])
     ? (back.type as FurnitureConstruction['back']['type'])
@@ -58,11 +60,34 @@ export function resolveConstruction(
     fronts: {
       gap: cleanNumber(fronts.gap, CONSTRUCTION_LIMITS.frontGap, def.fronts.gap),
     },
+    drawers: {
+      heightReduction: cleanNumber(
+        drawers.heightReduction,
+        CONSTRUCTION_LIMITS.drawerHeightReduction,
+        def.drawers.heightReduction,
+      ),
+    },
   };
+  if (typeof drawers.boxMaterialId === 'string' && drawers.boxMaterialId !== '') {
+    result.drawers.boxMaterialId = drawers.boxMaterialId;
+  }
   if (typeof back.materialId === 'string' && back.materialId !== '') {
     result.back.materialId = back.materialId;
   }
   return result;
+}
+
+/**
+ * Fondo interior (m): de la cara del frente a la trasera. Es el mismo que usan los tabiques:
+ * `D − tb` con trasera clavada, `D − grooveOffset − tb` en ranura y `D` sin trasera.
+ */
+export function interiorDepth(
+  mod: Pick<FurnitureModule, 'construction' | 'hasBackPanel' | 'depth'>,
+): number {
+  const { back } = resolveConstruction(mod);
+  if (back.type === 'nailed') return mod.depth - back.thickness;
+  if (back.type === 'grooved') return mod.depth - back.grooveOffset - back.thickness;
+  return mod.depth;
 }
 
 /** Ajusta el tipo de trasera a `hasBackPanel`; devuelve `c` si ya es coherente. */

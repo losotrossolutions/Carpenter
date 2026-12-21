@@ -1,7 +1,10 @@
-import { EdgeBanding, Prisma, Quote } from '@prisma/client';
+import { EdgeBanding, Hardware, Prisma, Quote } from '@prisma/client';
 import { buildCutList, edgeBandingMetersById } from '@core/cutList';
 import type { FurnitureCatalog, FurnitureModule } from '@core/types';
-import { edgeBandingsToCatalog } from '../../furniture/domain/furniture-core.mapper';
+import {
+  edgeBandingsToCatalog,
+  hardwareToCatalog,
+} from '../../furniture/domain/furniture-core.mapper';
 
 type QuoteLineBase = {
   furnitureId: string;
@@ -56,6 +59,7 @@ export function computeFurniturePricing(
   modules: readonly FurnitureModule[],
   materials: readonly MaterialPriceInput[],
   edgeBandings: readonly EdgeBanding[],
+  hardware: readonly Hardware[] = [],
 ): FurniturePricing {
   const edgeById = new Map(edgeBandings.map((e) => [e.id, e]));
   const byId = new Map(materials.map((m) => [m.id, m]));
@@ -67,6 +71,7 @@ export function computeFurniturePricing(
       pricePerM2: Number(m.price),
     })),
     edges: edgeBandingsToCatalog(edgeBandings),
+    hardware: hardwareToCatalog(hardware),
   };
   const lines: QuoteLine[] = [];
   let total = new Prisma.Decimal(0);
