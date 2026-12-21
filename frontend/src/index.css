@@ -49,8 +49,16 @@ body {
     display: table-header-group;
   }
 
-  .cutlist-page tfoot {
-    display: table-row-group;
+  /* El subtotal viaja con la última fila de datos. */
+  .cutlist-page .cutlist-tail {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Un título de material no queda solo al pie de la página. */
+  .cutlist-page h2 {
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
   .cutlist-page tr,

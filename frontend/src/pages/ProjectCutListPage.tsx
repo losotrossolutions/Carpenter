@@ -176,8 +176,22 @@ export function ProjectCutListPage() {
                   ))}
                 </tr>
               </thead>
-              <tbody>
-                {group.rows.map((row, i) => (
+              {group.rows.length > 1 ? (
+                <tbody>
+                  {group.rows.slice(0, -1).map((row, i) => (
+                    <tr key={i}>
+                      {cutListRowCells(row, catalog).map((cell, j) => (
+                        <td key={j} className="border border-black px-1 py-0.5 align-top">
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              ) : null}
+              {/* La última fila y el subtotal van juntos para que no se separen al imprimir. */}
+              <tbody className="cutlist-tail">
+                {group.rows.slice(-1).map((row, i) => (
                   <tr key={i}>
                     {cutListRowCells(row, catalog).map((cell, j) => (
                       <td key={j} className="border border-black px-1 py-0.5 align-top">
@@ -186,8 +200,6 @@ export function ProjectCutListPage() {
                     ))}
                   </tr>
                 ))}
-              </tbody>
-              <tfoot>
                 <tr>
                   <td
                     colSpan={CUT_LIST_COLUMNS.length}
@@ -197,7 +209,7 @@ export function ProjectCutListPage() {
                     {numberFormat.format(subtotal.totalEdgeMeters)} m de canto
                   </td>
                 </tr>
-              </tfoot>
+              </tbody>
             </table>
           </section>
         );
