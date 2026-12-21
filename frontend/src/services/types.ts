@@ -1,4 +1,4 @@
-import type { FurnitureConstruction } from '@core/types';
+import type { EdgeConfig, FurnitureConstruction } from '@core/types';
 
 export type Project = {
   id: string;
@@ -27,6 +27,22 @@ export type Material = {
   boardHeight: number;
 };
 
+/** Tapacanto del catálogo de la API (medidas en metros; el precio llega como string). */
+export type EdgeBanding = {
+  id: string;
+  code: string | null;
+  name: string;
+  /** Espesor del tapacanto (m). */
+  thickness: number;
+  /** Alto del rollo (m). */
+  height: number;
+  color: string;
+  /** Si true, su espesor se descuenta de la medida de corte. */
+  discount: boolean;
+  /** Precio por metro lineal (ARS). */
+  pricePerMeter: string;
+};
+
 /** Mueble persistido en la API (medidas en metros). */
 export type Furniture = {
   id: string;
@@ -40,6 +56,8 @@ export type Furniture = {
   hasBackPanel: boolean;
   /** Construcción (trasera, baldas); ausente en datos viejos. */
   construction?: FurnitureConstruction;
+  /** Tapacantos por pieza; ausente en datos viejos. */
+  edgeConfig?: EdgeConfig;
   posX: number;
   posZ: number;
   frameColor: string;
@@ -77,17 +95,26 @@ export type Quote = {
   totalPrice: string;
 };
 
-/** Línea del presupuesto: una pieza de un mueble (área de una cara × precio/m²). */
-export type QuoteLine = {
+type QuoteLineBase = {
   furnitureId: string;
   panelId: string;
   label: string;
+  /** Id del material de tablero; en líneas 'edge', el id del tapacanto. */
   materialId: string;
+  /** Nombre del material de tablero; en líneas 'edge', el del tapacanto. */
   materialName: string;
-  areaM2: number;
+  /** Precio por m² en 'board'; precio por metro en 'edge'. */
   unitPrice: string;
   cost: string;
 };
+
+/** Línea de tablero: una pieza de un mueble (área de corte de una cara × precio/m²). */
+export type BoardQuoteLine = QuoteLineBase & { kind: 'board'; areaM2: number };
+
+/** Línea de tapacanto: los metros de un tipo de tapacanto en una pieza (× precio/metro). */
+export type EdgeQuoteLine = QuoteLineBase & { kind: 'edge'; meters: number };
+
+export type QuoteLine = BoardQuoteLine | EdgeQuoteLine;
 
 /** Presupuesto con el detalle por pieza (las líneas no se guardan en la base). */
 export type QuoteWithLines = Quote & { lines: QuoteLine[] };

@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Quote } from '@prisma/client';
 import {
   furnitureToCoreModule,
-  materialsToCatalog,
+  toFurnitureCatalog,
 } from '../../furniture/domain/furniture-core.mapper';
 import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
@@ -26,13 +26,14 @@ export class QuoteService {
    */
   async calculateQuote(projectId: string): Promise<QuoteWithLines> {
     await this.ensureProjectExists(projectId);
-    const [rows, materials] = await Promise.all([
+    const [rows, materials, edgeBandings] = await Promise.all([
       this.furnitureRepository.findAllByProject(projectId),
       this.prisma.material.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+      this.prisma.edgeBanding.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
     ]);
-    const catalog = materialsToCatalog(materials);
+    const catalog = toFurnitureCatalog(materials, edgeBandings);
     const modules = rows.map((row) => furnitureToCoreModule(row, catalog));
-    const { lines, total } = computeFurniturePricing(modules, materials);
+    const { lines, total } = computeFurniturePricing(modules, materials, edgeBandings);
     const quote = await this.quoteRepository.upsertByProjectId(projectId, total);
     return { ...quote, lines };
   }

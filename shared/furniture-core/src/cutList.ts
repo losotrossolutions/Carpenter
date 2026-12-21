@@ -1,9 +1,17 @@
 import { resolveConstruction } from './construction';
 import { buildFurniturePanels, type PanelRole, type PanelSpec } from './geometry';
 import { resolveBoardMaterialId } from './materials';
-import type { BoardMaterialRef, FurnitureModule } from './types';
+import { resolvePanelEdges } from './edges';
+import { EDGE_SIDES, type EdgeSide, type FurnitureCatalog, type FurnitureModule } from './types';
 
-/** Pieza del despiece (medidas de corte en m). */
+/** Merma de tapacanto por canto (m): sobrante para el recorte, se suma a los metros de cada lado. */
+export const EDGE_WASTE_PER_EDGE_M = 0.03;
+
+/**
+ * Pieza del despiece (m). «Largo» es la medida paralela al frente aunque no sea la mayor:
+ * laterales y tabiques, alto; base, tapa y baldas, ancho (X); trasera, ancho (X). «Ancho» es la
+ * otra: fondo (Z) en todas salvo la trasera, que usa el alto (Y).
+ */
 export type CutPiece = {
   moduleId: string;
   /** Id fijo: panel-left, separator-1, shelf-b0-<cid>… */
@@ -11,13 +19,19 @@ export type CutPiece = {
   role: PanelRole;
   /** «Lateral I», «Tabique 1», «Balda»… */
   label: string;
-  /** Mayor de las dos dimensiones de la cara. */
+  /** Largo de CORTE: el final menos el espesor de cada tapacanto A1/A2 con `discount`. */
   lengthM: number;
-  /** Menor de las dos dimensiones de la cara. */
+  /** Ancho de CORTE: el final menos el espesor de cada tapacanto L1/L2 con `discount`. */
   widthM: number;
+  /** Largo de la pieza ya enchapada. */
+  finishedLengthM: number;
+  /** Ancho de la pieza ya enchapada. */
+  finishedWidthM: number;
+  /** Id de tapacanto por lado (null = sin canto). L1 = frontal, L2 = trasero; A1/A2 = extremos. */
+  edges: Record<EdgeSide, string | null>;
   thicknessM: number;
   materialId: string;
-  /** lengthM × widthM (UNA cara). */
+  /** lengthM × widthM de corte (UNA cara): el tablero que se consume. */
   areaM2: number;
   /** Observaciones para el taller (ranuras). */
   notes?: string[];
@@ -52,17 +66,20 @@ function roundM(n: number): number {
   return Math.round(n * 1e4) / 1e4;
 }
 
-/** Eje del espesor según el rol: laterales y tabiques en X, tapas y baldas en Y, fondo en Z. */
-function thicknessAxis(role: PanelRole): 0 | 1 | 2 {
+/**
+ * Ejes (espesor, largo, ancho) de `PanelSpec.size` según el rol. El largo es paralelo al frente:
+ * laterales y tabiques [X, Y, Z]; tapas y baldas [Y, X, Z]; trasera [Z, X, Y].
+ */
+function panelAxes(role: PanelRole): [0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2] {
   switch (role) {
     case 'sideLeft':
     case 'sideRight':
     case 'divider':
-      return 0;
+      return [0, 1, 2];
     case 'back':
-      return 2;
+      return [2, 0, 1];
     default:
-      return 1;
+      return [1, 0, 2];
   }
 }
 
@@ -73,24 +90,26 @@ function mmText(m: number): string {
 
 /**
  * Despiece del mueble: una pieza por panel, sin los volúmenes de picking (`compartmentHit`).
- * El espesor es la dimensión del eje que corresponde al rol; de las otras dos, la mayor es el
- * largo y la menor el ancho.
+ * Los ejes de espesor, largo y ancho dependen del rol (ver `CutPiece`). La medida de corte
+ * descuenta el espesor de cada tapacanto con `discount`.
  */
-export function buildCutList(
-  mod: FurnitureModule,
-  catalog: readonly BoardMaterialRef[],
-): CutPiece[] {
+export function buildCutList(mod: FurnitureModule, catalog: FurnitureCatalog): CutPiece[] {
   const pieces: CutPiece[] = [];
   const { back } = resolveConstruction(mod);
   const grooveNote = `Ranura trasera ${mmText(back.grooveDepth)} mm a ${mmText(back.grooveOffset)} mm del canto`;
   for (const p of buildFurniturePanels(mod)) {
     if (p.role === 'compartmentHit') continue;
-    const axis = thicknessAxis(p.role);
-    const thicknessM = roundM(p.size[axis]);
-    const [widthM, lengthM] = p.size
-      .filter((_, i) => i !== axis)
-      .sort((a, b) => a - b)
-      .map(roundM);
+    const [tAxis, lAxis, wAxis] = panelAxes(p.role);
+    const thicknessM = roundM(p.size[tAxis]);
+    const finishedLengthM = roundM(p.size[lAxis]);
+    const finishedWidthM = roundM(p.size[wAxis]);
+    const edges = resolvePanelEdges(mod, p, catalog);
+    const taken = (side: EdgeSide): number => {
+      const ref = catalog.edges.find((e) => e.id === edges[side]);
+      return ref?.discount ? ref.thickness : 0;
+    };
+    const lengthM = Math.max(0, roundM(finishedLengthM - taken('A1') - taken('A2')));
+    const widthM = Math.max(0, roundM(finishedWidthM - taken('L1') - taken('L2')));
     const grooved =
       back.type === 'grooved' &&
       (p.role === 'sideLeft' || p.role === 'sideRight' || p.role === 'top' || p.role === 'bottom');
@@ -101,6 +120,9 @@ export function buildCutList(
       label: labelForPanel(p),
       lengthM,
       widthM,
+      finishedLengthM,
+      finishedWidthM,
+      edges,
       thicknessM,
       materialId: resolveBoardMaterialId(mod, p, catalog),
       // Se redondea a 1e-10 para que el backend, al pasarlo a Decimal, obtenga el mismo importe.
@@ -109,4 +131,33 @@ export function buildCutList(
     });
   }
   return pieces;
+}
+
+/** Largo del lado (m): L1/L2 corren a lo largo de la pieza; A1/A2, a lo ancho. */
+function sideLengthM(piece: Pick<CutPiece, 'finishedLengthM' | 'finishedWidthM'>, side: EdgeSide) {
+  return side === 'L1' || side === 'L2' ? piece.finishedLengthM : piece.finishedWidthM;
+}
+
+/**
+ * Metros de tapacanto de una pieza agrupados por tapacanto: largo final de cada lado enchapado
+ * más la merma por canto. Cada grupo se redondea a 0,1 mm.
+ */
+export function edgeBandingMetersById(
+  piece: Pick<CutPiece, 'edges' | 'finishedLengthM' | 'finishedWidthM'>,
+): Record<string, number> {
+  const groups: Record<string, number> = {};
+  for (const side of EDGE_SIDES) {
+    const id = piece.edges[side];
+    if (id === null) continue;
+    groups[id] = (groups[id] ?? 0) + sideLengthM(piece, side) + EDGE_WASTE_PER_EDGE_M;
+  }
+  for (const id of Object.keys(groups)) groups[id] = roundM(groups[id]);
+  return groups;
+}
+
+/** Metros totales de tapacanto de una pieza: la suma de los grupos de `edgeBandingMetersById`. */
+export function edgeBandingMeters(
+  piece: Pick<CutPiece, 'edges' | 'finishedLengthM' | 'finishedWidthM'>,
+): number {
+  return roundM(Object.values(edgeBandingMetersById(piece)).reduce((s, m) => s + m, 0));
 }

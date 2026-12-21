@@ -9,19 +9,22 @@ import { buildCutList, CutPiece } from '@core/cutList';
 import { resolveConstruction, withBackPanel } from '@core/construction';
 import { normalizeFurnitureModule } from '@core/structure';
 import type {
-  BoardMaterialRef,
+  EdgeConfig,
+  FurnitureCatalog,
   FurnitureCompartment,
   FurnitureConstruction,
   FurnitureMaterialConfig,
   FurnitureModule,
 } from '@core/types';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
+import { collectEdgeBandingIds } from '../domain/collect-edge-banding-ids';
 import { collectMaterialIds } from '../domain/collect-material-ids';
-import { furnitureToCoreModule, materialsToCatalog } from '../domain/furniture-core.mapper';
+import { furnitureToCoreModule, toFurnitureCatalog } from '../domain/furniture-core.mapper';
 import { FurnitureRepository, UpdateFurnitureData } from '../domain/furniture.repository';
 import {
   CreateFurnitureDto,
   FurnitureConstructionDto,
+  FurnitureEdgeConfigDto,
   FurnitureMaterialConfigDto,
 } from '../dto/create-furniture.dto';
 import { UpdateFurnitureDto } from '../dto/update-furniture.dto';
@@ -38,7 +41,7 @@ export class FurnitureService {
     if (await this.furnitureRepository.findById(dto.id)) {
       throw new ConflictException(`Furniture with id ${dto.id} already exists`);
     }
-    const catalog = await this.loadCatalog(dto.materialConfig, dto.construction);
+    const catalog = await this.loadCatalog(dto.materialConfig, dto.construction, dto.edgeConfig);
     const mod = normalizeFurnitureModule(
       {
         id: dto.id,
@@ -54,6 +57,7 @@ export class FurnitureService {
         compartments: dto.compartments as FurnitureCompartment[],
         materialConfig: dto.materialConfig as FurnitureMaterialConfig,
         construction: dto.construction as FurnitureConstruction | undefined,
+        edgeConfig: dto.edgeConfig as EdgeConfig | undefined,
       },
       catalog,
     );
@@ -74,6 +78,7 @@ export class FurnitureService {
         compartments: toPlain(mod.compartments),
         materialConfig: toPlain(mod.materialConfig),
         construction: toPlain(mod.construction),
+        edgeConfig: toPlain(mod.edgeConfig),
       });
     } catch (e) {
       if (prismaCode(e) === 'P2002') {
@@ -107,7 +112,7 @@ export class FurnitureService {
 
   async update(id: string, dto: UpdateFurnitureDto): Promise<Furniture> {
     const current = await this.findOne(id);
-    const catalog = await this.loadCatalog(dto.materialConfig, dto.construction);
+    const catalog = await this.loadCatalog(dto.materialConfig, dto.construction, dto.edgeConfig);
     const stored = resolveConstruction({
       construction: current.construction as unknown as FurnitureConstruction,
       hasBackPanel: current.hasBackPanel,
@@ -135,12 +140,13 @@ export class FurnitureService {
         compartments: (dto.compartments ?? current.compartments) as unknown as FurnitureCompartment[],
         materialConfig: (dto.materialConfig ??
           current.materialConfig) as unknown as FurnitureMaterialConfig,
+        edgeConfig: (dto.edgeConfig ?? current.edgeConfig) as unknown as EdgeConfig,
       },
       catalog,
     );
-    // Geometry fields, construction and hasBackPanel are always saved normalized and together
-    // (they must never contradict); the rest only when sent, so a concurrent PATCH of another
-    // field is not overwritten.
+    // Geometry fields, construction, hasBackPanel and edgeConfig are always saved normalized and
+    // together (they must never contradict, e.g. overrides of removed panels are dropped); the
+    // rest only when sent, so a concurrent PATCH of another field is not overwritten.
     const data: UpdateFurnitureData = {
       type: dto.type,
       name: dto.name,
@@ -155,6 +161,7 @@ export class FurnitureService {
       compartments: toPlain(mod.compartments),
       materialConfig: toPlain(mod.materialConfig),
       construction: toPlain(mod.construction),
+      edgeConfig: toPlain(mod.edgeConfig),
     };
     try {
       return await this.furnitureRepository.update(id, data);
@@ -186,16 +193,19 @@ export class FurnitureService {
   }
 
   /**
-   * Loads the whole material catalog in the order GET /materials returns it (the first one is
-   * the default material) and, when a config is given, checks that its materials exist.
+   * Loads the whole material and edge banding catalog in the order GET /materials returns it (the
+   * default material is the first body board, see isBodyBoard) and, when a config is given,
+   * checks that its materials and edge bandings exist.
    */
   private async loadCatalog(
     config?: FurnitureMaterialConfigDto,
     construction?: FurnitureConstructionDto,
-  ): Promise<BoardMaterialRef[]> {
-    const materials = await this.prisma.material.findMany({
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    });
+    edgeConfig?: FurnitureEdgeConfigDto,
+  ): Promise<FurnitureCatalog> {
+    const [materials, edgeBandings] = await Promise.all([
+      this.prisma.material.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+      this.prisma.edgeBanding.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+    ]);
     const ids = new Set<string>(config ? collectMaterialIds(config) : []);
     if (construction?.back.materialId) ids.add(construction.back.materialId);
     const known = new Set(materials.map((m) => m.id));
@@ -204,7 +214,13 @@ export class FurnitureService {
         throw new BadRequestException(`Material with id ${id} not found`);
       }
     }
-    return materialsToCatalog(materials);
+    const knownEdges = new Set(edgeBandings.map((e) => e.id));
+    for (const id of edgeConfig ? collectEdgeBandingIds(edgeConfig) : []) {
+      if (!knownEdges.has(id)) {
+        throw new BadRequestException(`EdgeBanding with id ${id} not found`);
+      }
+    }
+    return toFurnitureCatalog(materials, edgeBandings);
   }
 }
 

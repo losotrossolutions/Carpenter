@@ -2,9 +2,16 @@ import { create } from 'zustand';
 import { snapToGrid } from '@/lib/gridSnap';
 import { clampFurnitureOnFloor } from '@core/geometry';
 import { clampModuleOnFloor } from '@/lib/roomGeometry';
-import type { Material, ModuleItem, Project, QuoteWithLines, Room } from '@/services/types';
+import type {
+  EdgeBanding,
+  Material,
+  ModuleItem,
+  Project,
+  QuoteWithLines,
+  Room,
+} from '@/services/types';
 import * as api from '@/services/api';
-import { NO_MATERIALS_MESSAGE, selectBoardCatalog } from '@/lib/boardCatalog';
+import { NO_MATERIALS_MESSAGE, selectFurnitureCatalog } from '@/lib/boardCatalog';
 import { ApiError } from '@/services/errors';
 import type { FurnitureBuilderType, FurnitureModule } from '@core/types';
 import { getFurnitureTemplate } from '@core/templates';
@@ -43,7 +50,12 @@ export type FurniturePick =
   | { type: 'section'; compartmentId: string; sectionIndex: number }
   /** Junta horizontal entre secciones (balda). */
   | { type: 'shelf'; compartmentId: string; boundaryIndex: number }
-  | { type: 'divider'; boundaryIndex: number };
+  | { type: 'divider'; boundaryIndex: number }
+  /** Pieza del cuerpo (lateral, base o tapa), elegible en la vista 2D. */
+  | {
+      type: 'panel';
+      panelId: 'panel-left' | 'panel-right' | 'panel-bottom' | 'panel-top';
+    };
 
 export type LoadingKey =
   | 'workspace'
@@ -102,6 +114,7 @@ export type FurnitureModuleUpdate = Partial<
     | 'posX'
     | 'posZ'
     | 'materialConfig'
+    | 'edgeConfig'
   >
 >;
 
@@ -133,6 +146,7 @@ type AppState = {
   activeRoomId: string | null;
   modules: ModuleItem[];
   materials: Material[];
+  edgeBandings: EdgeBanding[];
   quote: QuoteWithLines | null;
   /**
    * Si el presupuesto guardado refleja los muebles en pantalla: 'pending' mientras haya cambios
@@ -370,6 +384,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeRoomId: null,
   modules: [],
   materials: [],
+  edgeBandings: [],
   quote: null,
   quoteStatus: 'fresh',
   pendingPlacement: null,
@@ -490,7 +505,13 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   deleteFurniturePickTarget: (moduleId) => {
     const fp = get().furniturePick;
-    if (fp.moduleId !== moduleId || !fp.pick || fp.pick.type === 'module') return;
+    if (
+      fp.moduleId !== moduleId ||
+      !fp.pick ||
+      fp.pick.type === 'module' ||
+      fp.pick.type === 'panel'
+    )
+      return;
     const m = get().furnitureModules.find((x) => x.id === moduleId);
     if (!m) return;
     const pick = fp.pick;
@@ -598,7 +619,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const rawZ = snapToGrid(Math.floor(index / 6) * 0.65);
     const clamped = clampFurnitureOnFloor(rawX, rawZ, tpl.defaultWidth, tpl.defaultDepth);
     const compartments = makeEqualCompartments(tpl.defaultWidth, tpl.defaultCompartmentCount);
-    const catalog = selectBoardCatalog(get());
+    const catalog = selectFurnitureCatalog(get());
     const mod = normalizeFurnitureModule(
       {
         id,
@@ -657,7 +678,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (idx < 0) return;
     const prev = get().furnitureModules[idx];
     let next: FurnitureModule = { ...prev, ...partial };
-    next = normalizeFurnitureModule(next, selectBoardCatalog(get()));
+    next = normalizeFurnitureModule(next, selectFurnitureCatalog(get()));
 
     const c = clampFurnitureOnFloor(next.posX, next.posZ, next.width, next.depth);
     next.posX = snapToGrid(c.posX);
@@ -816,15 +837,16 @@ export const useAppStore = create<AppState>((set, get) => ({
         return;
       }
       furnitureSaveQueue.reset();
-      const [project, roomsAll, modulesAll, materials, furnitureAll] = await Promise.all([
+      const [project, roomsAll, modulesAll, materials, edgeBandings, furnitureAll] = await Promise.all([
         api.getProject(projectId),
         api.listRooms(),
         api.listModules(),
         api.listMaterials(),
+        api.listEdgeBandings(),
         api.listFurniture(projectId),
       ]);
       if (seq !== workspaceLoadSeq) return;
-      const catalog = selectBoardCatalog({ materials });
+      const catalog = selectFurnitureCatalog({ materials, edgeBandings });
       const furnitureModules = furnitureAll.map((f) => furnitureToModule(f, catalog));
       const rooms = roomsAll.filter((r) => r.projectId === projectId);
       let activeRoomId = get().activeRoomId;
@@ -855,6 +877,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         activeRoomId,
         modules,
         materials,
+        edgeBandings,
         quote,
         pendingPlacement: null,
         roomDimensionPreview: null,

@@ -76,6 +76,28 @@ export const CONSTRUCTION_LIMITS = {
   shelfWidthClearance: { min: 0, max: 0.005 },
 } as const;
 
+/**
+ * Lado de una pieza donde va tapacanto. L1/L2 son los cantos largos (paralelos al frente; L1 es
+ * siempre el frontal y L2 el trasero); A1/A2 son los extremos: abajo/arriba en laterales y
+ * tabiques, izquierda/derecha en base, tapa y baldas.
+ */
+export type EdgeSide = 'L1' | 'L2' | 'A1' | 'A2';
+
+export const EDGE_SIDES: readonly EdgeSide[] = ['L1', 'L2', 'A1', 'A2'];
+
+/** Tapacantos del mueble: valor por defecto y excepciones por pieza. */
+export type EdgeConfig = {
+  /** Tapacanto que llevan por defecto los lados L1 de las piezas vistas; null = sin tapacanto. */
+  defaultEdgeBandingId: string | null;
+  /**
+   * Clave = id de panel. Por lado: id de tapacanto, o null = sin tapacanto aunque el defecto
+   * lo ponga. Un lado ausente hereda el valor por defecto de su rol.
+   */
+  overrides: Record<string, Partial<Record<EdgeSide, string | null>>>;
+};
+
+export const DEFAULT_EDGE_CONFIG: EdgeConfig = { defaultEdgeBandingId: null, overrides: {} };
+
 export type FurnitureModule = {
   id: string;
   type: FurnitureBuilderType;
@@ -94,6 +116,8 @@ export type FurnitureModule = {
   construction?: FurnitureConstruction;
   /** Si falta, se rellena en `normalizeFurnitureModule`. */
   materialConfig?: FurnitureMaterialConfig;
+  /** Tapacantos por pieza. Si falta, se rellena en `normalizeFurnitureModule`. */
+  edgeConfig?: EdgeConfig;
   /**
    * Solo lectura al cargar datos viejos; `normalizeFurnitureModule` convierte a `sections` y no persiste.
    */
@@ -113,4 +137,22 @@ export type BoardMaterialRef = {
   thickness: number;
   /** Precio por m² de una cara de tablero. */
   pricePerM2: number;
+};
+
+/** Tapacanto del catálogo, reducido a lo que necesita el motor. */
+export type EdgeBandingRef = {
+  id: string;
+  name: string;
+  /** Espesor del tapacanto (m). */
+  thickness: number;
+  /** Si true, su espesor se descuenta de la medida de corte en cada canto donde se aplica. */
+  discount: boolean;
+  /** Precio por metro lineal. */
+  pricePerMeter: number;
+};
+
+/** Catálogo que usa el motor: tableros y tapacantos. */
+export type FurnitureCatalog = {
+  boards: readonly BoardMaterialRef[];
+  edges: readonly EdgeBandingRef[];
 };

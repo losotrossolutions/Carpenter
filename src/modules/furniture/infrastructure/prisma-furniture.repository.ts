@@ -45,4 +45,16 @@ export class PrismaFurnitureRepository extends FurnitureRepository {
             )`;
     return rows[0]?.count ?? 0;
   }
+
+  async countReferencingEdgeBanding(edgeBandingId: string): Promise<number> {
+    const rows = await this.prisma.$queryRaw<{ count: number }[]>`
+      SELECT COUNT(*)::int AS count FROM "Furniture"
+      WHERE "edgeConfig"->>'defaultEdgeBandingId' = ${edgeBandingId}
+         OR jsonb_path_exists(
+              "edgeConfig",
+              '$.overrides.*.* ? (@ == $id)',
+              jsonb_build_object('id', ${edgeBandingId}::text)
+            )`;
+    return rows[0]?.count ?? 0;
+  }
 }

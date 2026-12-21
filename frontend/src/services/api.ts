@@ -1,6 +1,6 @@
 import { httpClient } from './client';
 import type { CutPiece } from '@core/cutList';
-import type { Furniture, Material, ModuleItem, Project, QuoteWithLines, Room } from './types';
+import type { EdgeBanding, Furniture, Material, ModuleItem, Project, QuoteWithLines, Room } from './types';
 
 /**
  * Capa de acceso al API REST (NestJS). Todas las llamadas pasan por {@link httpClient}.
@@ -93,6 +93,13 @@ export async function deleteModule(id: string): Promise<void> {
 
 export async function listMaterials(): Promise<Material[]> {
   const { data } = await httpClient.get<Material[]>('/materials');
+  return data;
+}
+
+// ——— Tapacantos ———
+
+export async function listEdgeBandings(): Promise<EdgeBanding[]> {
+  const { data } = await httpClient.get<EdgeBanding[]>('/edge-bandings');
   return data;
 }
 

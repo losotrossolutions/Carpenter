@@ -43,14 +43,20 @@ describe('furniture-core.mapper', () => {
   });
 
   it('una fila vieja sin construction recibe la de por defecto', () => {
-    const catalog = [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }];
+    const catalog = {
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      edges: [],
+    };
     const mod = furnitureToCoreModule(row(), catalog);
     expect(mod.construction).toEqual(DEFAULT_CONSTRUCTION);
     expect(mod.hasBackPanel).toBe(true);
   });
 
   it('una fila con trasera en ranura conserva su construction', () => {
-    const catalog = [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }];
+    const catalog = {
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      edges: [],
+    };
     const construction = {
       back: { type: 'grooved', thickness: 0.006, grooveDepth: 0.01, grooveOffset: 0.02 },
       shelves: { frontSetback: 0.03, widthClearance: 0.002 },
@@ -59,8 +65,28 @@ describe('furniture-core.mapper', () => {
     expect(mod.construction).toEqual(construction);
   });
 
+  it('una fila con edgeConfig la conserva y descarta lo que ya no existe', () => {
+    const EDGE = '55555555-5555-4555-8555-555555555555';
+    const catalog = {
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      edges: [{ id: EDGE, name: 'PVC', thickness: 0.001, discount: true, pricePerMeter: 1 }],
+    };
+    const edgeConfig = {
+      defaultEdgeBandingId: EDGE,
+      overrides: { 'panel-left': { L2: EDGE, A1: null }, 'panel-fantasma': { L1: EDGE } },
+    };
+    const mod = furnitureToCoreModule({ ...row(), edgeConfig } as unknown as Furniture, catalog);
+    expect(mod.edgeConfig).toEqual({
+      defaultEdgeBandingId: EDGE,
+      overrides: { 'panel-left': { L2: EDGE, A1: null } },
+    });
+  });
+
   it('lee una fila sin normalizar como módulo coherente', () => {
-    const catalog = [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }];
+    const catalog = {
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      edges: [],
+    };
     const mod = furnitureToCoreModule(row(), catalog);
     const sum = mod.compartments.reduce((s, c) => s + c.width, 0);
     expect(sum).toBeCloseTo(0.6, 6);

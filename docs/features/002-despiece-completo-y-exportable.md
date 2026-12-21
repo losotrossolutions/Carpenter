@@ -1,6 +1,6 @@
 # 002 · Despiece completo y exportable
 
-- **Estado:** Parte A implementada
+- **Estado:** Partes A y B implementadas
 - **Prioridad:** 2 (base del optimizador multiplaca y de herrajes)
 - **Implementación sugerida:** tres PRs desde la misma rama de feature, uno por parte (A, B, C).
 
@@ -210,12 +210,32 @@ laterales, base, tapa y tabiques `L1` (frente); baldas `L1`; trasera ninguno.
 
 ### Criterios de aceptación (B)
 
-- [ ] El lateral del mueble de referencia con PVC 2 mm en `L1` se corta a 0,800 × 0,495 m
+- [x] El lateral del mueble de referencia con PVC 2 mm en `L1` se corta a 0,800 × 0,495 m
       (final 0,800 × 0,497) y suma 0,83 m de canto (0,80 + 0,03).
-- [ ] Con PVC 0,4 mm (sin descuento) la medida de corte es igual a la final.
-- [ ] El total del panel y el del presupuesto del backend siguen coincidiendo al centavo con
+- [x] Con PVC 0,4 mm (sin descuento) la medida de corte es igual a la final.
+- [x] El total del panel y el del presupuesto del backend siguen coincidiendo al centavo con
       tapacantos incluidos.
-- [ ] Borrar un tapacanto que usa un mueble responde 409.
+- [x] Borrar un tapacanto que usa un mueble responde 409.
+
+### Notas de la implementación (B)
+
+- **`edgeConfig` es una columna Json propia de `Furniture`**, no parte de `construction`:
+  `construction` guarda parámetros del taller que cambian las medidas finales y casi no se editan,
+  mientras que los cantos se eligen pieza por pieza y apuntan a otro catálogo. Separados, cada uno
+  se valida, se normaliza y se busca por su cuenta (el 409 al borrar un tapacanto solo mira
+  `edgeConfig`).
+- **Largo es la medida paralela al frente**, aunque no sea la mayor. La spec pedía a la vez que
+  `L1` y `L2` fueran los lados largos y que `L1` fuera el frente de las baldas, pero en una balda
+  de 0,272 × 0,477 el frente es el lado corto. Con esta regla, que es la de la tabla de medidas de
+  la parte A, `L1` es siempre el frente y un canto elegido no cambia de borde al redimensionar el
+  mueble. `L2` es el de atrás; `A1`/`A2` son abajo/arriba en laterales y tabiques e
+  izquierda/derecha en base, tapa y baldas.
+- **Sin tapacanto por defecto** (`defaultEdgeBandingId: null`) en los muebles nuevos y en los ya
+  guardados: no cambia ningún presupuesto hasta que se elige uno.
+- **El área que se cobra es la de corte**, y los metros de canto se miden sobre la medida final.
+- **Selección en 2D**: los laterales, la base y la tapa no se podían seleccionar; ahora sí, con un
+  clic sobre su borde.
+- **Precios del seed**, de ejemplo: 450 ARS/m el de 0,4 mm y 1.200 ARS/m el de 2 mm.
 
 ## Parte C · Despiece del proyecto y exportación
 

@@ -1,5 +1,5 @@
-import type { BoardMaterialRef } from '@core/types';
-import type { Material } from '@/services/types';
+import type { BoardMaterialRef, EdgeBandingRef, FurnitureCatalog } from '@core/types';
+import type { EdgeBanding, Material } from '@/services/types';
 
 /** Material de tablero del catálogo de la API, con el color de acabado para la UI. */
 export type FurnitureBoardMaterial = BoardMaterialRef & { color: string };
@@ -19,17 +19,54 @@ export function materialsToBoardCatalog(materials: Material[]): FurnitureBoardMa
   }));
 }
 
-const catalogCache = new WeakMap<Material[], FurnitureBoardMaterial[]>();
+/** Tapacanto del catálogo de la API, con el color para la UI. */
+export type FurnitureEdgeBanding = EdgeBandingRef & { color: string };
+
+/** Catálogo del motor con el color de acabado de tableros y tapacantos. */
+export type FurnitureUiCatalog = {
+  boards: readonly FurnitureBoardMaterial[];
+  edges: readonly FurnitureEdgeBanding[];
+};
+
+/** Convierte tapacantos de la API al formato del motor. */
+export function edgeBandingsToCatalog(edgeBandings: EdgeBanding[]): FurnitureEdgeBanding[] {
+  return edgeBandings.map((e) => ({
+    id: e.id,
+    name: e.name,
+    thickness: e.thickness,
+    discount: e.discount,
+    pricePerMeter: Number(e.pricePerMeter),
+    color: e.color,
+  }));
+}
+
+// Memoización por AMBOS arrays (WeakMap anidado): la misma pareja devuelve la misma referencia.
+const catalogCache = new WeakMap<Material[], WeakMap<EdgeBanding[], FurnitureUiCatalog>>();
 
 /**
- * Selector del catálogo de tableros a partir de `materials`. Memoizado por el array para
- * devolver siempre la misma referencia (Zustand 5 entra en bucle si el selector crea una nueva).
+ * Selector del catálogo del motor (`{ boards, edges }`) a partir de `materials` y
+ * `edgeBandings`. Memoizado por los dos arrays para devolver siempre la misma referencia
+ * (Zustand 5 entra en bucle si el selector crea una nueva).
  */
-export function selectBoardCatalog(s: { materials: Material[] }): FurnitureBoardMaterial[] {
-  let cached = catalogCache.get(s.materials);
+export function selectFurnitureCatalog(s: {
+  materials: Material[];
+  edgeBandings: EdgeBanding[];
+}): FurnitureUiCatalog {
+  let byEdges = catalogCache.get(s.materials);
+  if (!byEdges) {
+    byEdges = new WeakMap();
+    catalogCache.set(s.materials, byEdges);
+  }
+  let cached = byEdges.get(s.edgeBandings);
   if (!cached) {
-    cached = materialsToBoardCatalog(s.materials);
-    catalogCache.set(s.materials, cached);
+    cached = {
+      boards: materialsToBoardCatalog(s.materials),
+      edges: edgeBandingsToCatalog(s.edgeBandings),
+    };
+    byEdges.set(s.edgeBandings, cached);
   }
   return cached;
 }
+
+/** Tipo del catálogo del motor, por si un llamador solo necesita `FurnitureCatalog`. */
+export type { FurnitureCatalog };
