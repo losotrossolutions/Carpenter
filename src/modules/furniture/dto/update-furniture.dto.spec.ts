@@ -51,6 +51,16 @@ describe('UpdateFurnitureDto', () => {
     });
   });
 
+  it('acepta fronts, conserva su forma y rechaza null o una zona inválida', async () => {
+    const fronts = { c1: [{ id: 'z1', height: 0.8, kind: 'door', hinge: 'right' }] };
+    const out = (await run({ fronts })) as UpdateFurnitureDto;
+    expect(out.fronts).toEqual(fronts);
+    await expect(run({ fronts: null })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      run({ fronts: { c1: [{ id: 'z1', height: 0.8, kind: 'door', hinge: 'up' }] } }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('sigue aceptando name null', async () => {
     await expect(run({ name: null })).resolves.toBeDefined();
   });

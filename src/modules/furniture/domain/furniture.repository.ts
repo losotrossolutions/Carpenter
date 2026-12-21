@@ -18,6 +18,10 @@ export type CreateFurnitureData = {
   construction: Prisma.InputJsonValue;
   /** Optional: when omitted the column default (no edge banding) applies. */
   edgeConfig?: Prisma.InputJsonValue;
+  /** Optional: when omitted the column default (no fronts) applies. */
+  fronts?: Prisma.InputJsonValue;
+  /** Shape of the Json columns: 3 = with fronts. */
+  schemaVersion?: number;
 };
 
 export type UpdateFurnitureData = Partial<Omit<CreateFurnitureData, 'id' | 'projectId'>>;

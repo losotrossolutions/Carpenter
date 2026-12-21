@@ -2,7 +2,8 @@
  * Plantillas por defecto de muebles y categorías de la paleta.
  */
 
-import type { FurnitureBuilderType } from './types';
+import { newId } from './structure';
+import type { FurnitureBuilderType, FurnitureCompartment, FurnitureFronts } from './types';
 
 export type FurniturePaletteCategory = 'base' | 'wall' | 'tall' | 'drawer';
 
@@ -73,7 +74,7 @@ export const FURNITURE_TEMPLATES: FurnitureTemplate[] = [
     defaultHeight: 0.72,
     defaultDepth: 0.56,
     defaultThickness: 0.018,
-    defaultCompartmentCount: 2,
+    defaultCompartmentCount: 1,
     defaultHasBackPanel: true,
   },
 ];
@@ -82,6 +83,36 @@ export function getFurnitureTemplate(type: FurnitureBuilderType): FurnitureTempl
   const t = FURNITURE_TEMPLATES.find((x) => x.type === type);
   if (!t) throw new Error(`Unknown furniture type: ${type}`);
   return t;
+}
+
+/** Cantidad de cajones de la plantilla Cajonera. */
+export const DRAWER_UNIT_DEFAULT_DRAWERS = 3;
+
+/**
+ * Frentes por defecto de una plantilla, para los vanos dados y el alto del mueble.
+ * Mueble bajo, alto de pared y columna: una puerta a todo el alto por vano, con bisagra a la
+ * izquierda en el primer vano y a la derecha en el resto. Cajonera: 3 cajones de igual alto por
+ * vano. Las alturas ya suman `height` (el resto del redondeo queda en la zona de arriba).
+ */
+export function defaultFrontsForTemplate(
+  type: FurnitureBuilderType,
+  compartments: readonly Pick<FurnitureCompartment, 'id'>[],
+  height: number,
+): FurnitureFronts {
+  const fronts: FurnitureFronts = {};
+  compartments.forEach((c, i) => {
+    if (type === 'drawer_unit') {
+      const each = Math.round((height / DRAWER_UNIT_DEFAULT_DRAWERS) * 1e4) / 1e4;
+      fronts[c.id] = Array.from({ length: DRAWER_UNIT_DEFAULT_DRAWERS }, (_, n) => ({
+        id: newId(),
+        kind: 'drawer' as const,
+        height: n < DRAWER_UNIT_DEFAULT_DRAWERS - 1 ? each : height - each * n,
+      }));
+    } else {
+      fronts[c.id] = [{ id: newId(), kind: 'door', hinge: i === 0 ? 'left' : 'right', height }];
+    }
+  });
+  return fronts;
 }
 
 export const PALETTE_CATEGORY_LABELS: Record<

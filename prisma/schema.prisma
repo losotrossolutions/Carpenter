@@ -43,7 +43,9 @@ model Furniture {
   construction   Json     @default("{\"back\":{\"type\":\"nailed\",\"thickness\":0.003,\"grooveDepth\":0.008,\"grooveOffset\":0.015},\"shelves\":{\"frontSetback\":0.02,\"widthClearance\":0.001}}")
   /// EdgeConfig: tapacanto por defecto y cantos por pieza (ids de EdgeBanding).
   edgeConfig     Json     @default("{\"defaultEdgeBandingId\":null,\"overrides\":{}}")
-  schemaVersion  Int      @default(2)
+  /// FurnitureFronts: zonas de frente por id de vano (puertas, cajones); vacío = todo abierto.
+  fronts         Json     @default("{}")
+  schemaVersion  Int      @default(3)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

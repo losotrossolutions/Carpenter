@@ -37,6 +37,7 @@ export class PrismaFurnitureRepository extends FurnitureRepository {
     const rows = await this.prisma.$queryRaw<{ count: number }[]>`
       SELECT COUNT(*)::int AS count FROM "Furniture"
       WHERE "materialConfig"->>'defaultMaterialId' = ${materialId}
+         OR "materialConfig"->>'frontsMaterialId' = ${materialId}
          OR "construction"#>>'{back,materialId}' = ${materialId}
          OR jsonb_path_exists(
               "materialConfig",

@@ -25,6 +25,18 @@ describe('collectMaterialIds', () => {
     expect(ids).toEqual(new Set([DEFAULT_ID, 'mat-panel', 'mat-shelf', 'mat-comp']));
   });
 
+  it('incluye el material de frentes y los overrides de frentes', () => {
+    const ids = collectMaterialIds({
+      ...buildConfig({ fronts: { 'front-c1-z0': 'mat-front-piece' } }),
+      frontsMaterialId: 'mat-fronts',
+    });
+    expect(ids).toEqual(new Set([DEFAULT_ID, 'mat-front-piece', 'mat-fronts']));
+  });
+
+  it('acepta una config sin datos de frentes (clientes viejos)', () => {
+    expect(collectMaterialIds(buildConfig()).size).toBe(1);
+  });
+
   it('no repite ids', () => {
     const ids = collectMaterialIds(
       buildConfig({

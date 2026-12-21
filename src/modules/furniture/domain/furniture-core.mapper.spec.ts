@@ -83,6 +83,34 @@ describe('furniture-core.mapper', () => {
     });
   });
 
+  it('una fila vieja sin fronts queda sin frentes', () => {
+    const catalog = {
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      edges: [],
+    };
+    expect(furnitureToCoreModule(row(), catalog).fronts).toEqual({});
+  });
+
+  it('una fila con fronts los conserva, reescala al alto y descarta vanos inexistentes', () => {
+    const catalog = {
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      edges: [],
+    };
+    const fronts = {
+      c1: [
+        { id: 'z1', height: 0.4, kind: 'drawer' },
+        { id: 'z2', height: 0.2, kind: 'door', hinge: 'right' },
+      ],
+      fantasma: [{ id: 'z3', height: 0.6, kind: 'door', hinge: 'left' }],
+    };
+    const mod = furnitureToCoreModule({ ...row(), fronts } as unknown as Furniture, catalog);
+    expect(Object.keys(mod.fronts ?? {})).toEqual(['c1']);
+    const heights = mod.fronts?.c1.map((z) => z.height) ?? [];
+    expect(heights[0]).toBeCloseTo(0.5333, 4);
+    expect(heights[0] + heights[1]).toBeCloseTo(0.8, 9);
+    expect(mod.fronts?.c1[1].hinge).toBe('right');
+  });
+
   it('lee una fila sin normalizar como módulo coherente', () => {
     const catalog = {
       boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
