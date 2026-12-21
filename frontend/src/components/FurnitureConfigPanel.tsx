@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FurnitureModule } from '@core/types';
+import type { FurnitureModule, HardwareConfig } from '@core/types';
 import { DEFAULT_EDGE_CONFIG, shelfPanelFullId } from '@core/types';
 import { getFurnitureTemplate } from '@core/templates';
 import {
@@ -12,6 +12,7 @@ import { defaultMaterialConfig, isBodyBoard } from '@core/materials';
 import { furnitureWarnings } from '@core/fronts';
 import { frontPanelLabel } from '@/lib/frontPanels';
 import { selectFurnitureCatalog } from '@/lib/boardCatalog';
+import { slideFamilyOptions } from '@/lib/hardwareOptions';
 import { formatArs } from '@/lib/formatMoney';
 import { formatMetersForDisplay, parseDimensionInput } from '@/lib/dimensionInput';
 import { useAppStore, type DimensionDisplayUnit, type FurniturePick } from '@/store/useAppStore';
@@ -32,6 +33,11 @@ type Props = {
   module: FurnitureModule;
   showPositionFields?: boolean;
 };
+
+const EMPTY_HARDWARE_CONFIG: HardwareConfig = { hingeId: null, slideFamily: null, handleId: null };
+
+const HARDWARE_SELECT_CLASS =
+  'w-full rounded-lg border border-surface-border bg-white px-3 py-2 text-sm text-ink outline-none ring-accent ring-offset-2 transition focus:ring-2';
 
 type DimFields = { w: string; h: string; d: string; t: string; posX: string; posZ: string };
 
@@ -145,6 +151,20 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
     if (!current) return;
     const cfg = current.edgeConfig ?? DEFAULT_EDGE_CONFIG;
     updateFurnitureModule(module.id, { edgeConfig: { ...cfg, defaultEdgeBandingId: id } });
+  };
+
+  const hardwareCfg = module.hardwareConfig ?? EMPTY_HARDWARE_CONFIG;
+  const hinges = useMemo(() => catalog.hardware.filter((h) => h.kind === 'hinge'), [catalog]);
+  const handles = useMemo(() => catalog.hardware.filter((h) => h.kind === 'handle'), [catalog]);
+  const slideOptions = useMemo(() => slideFamilyOptions(catalog), [catalog]);
+
+  /** Cambia una parte de los herrajes sobre el mueble vigente, sin pisar el resto. */
+  const setHardware = (partial: Partial<HardwareConfig>) => {
+    const current = useAppStore.getState().furnitureModules.find((m) => m.id === module.id);
+    if (!current) return;
+    updateFurnitureModule(module.id, {
+      hardwareConfig: { ...(current.hardwareConfig ?? EMPTY_HARDWARE_CONFIG), ...partial },
+    });
   };
 
   const setPanelOverride = (panelKey: string, materialId: string | null) => {
@@ -485,6 +505,63 @@ export function FurnitureConfigPanel({ module, showPositionFields = true }: Prop
             ))}
           </select>
         </label>
+      </div>
+
+      <div data-hardware-config className="mb-3 rounded-lg border border-surface-border bg-white p-3">
+        <div className="mb-2 text-[10px] font-bold uppercase text-ink-muted">Herrajes</div>
+        <div className="space-y-2">
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-muted">
+              Bisagra
+            </span>
+            <select
+              className={HARDWARE_SELECT_CLASS}
+              value={hardwareCfg.hingeId ?? ''}
+              onChange={(e) => setHardware({ hingeId: e.target.value || null })}
+            >
+              <option value="">Sin bisagra</option>
+              {hinges.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-muted">
+              Correderas
+            </span>
+            <select
+              className={HARDWARE_SELECT_CLASS}
+              value={hardwareCfg.slideFamily ?? ''}
+              onChange={(e) => setHardware({ slideFamily: e.target.value || null })}
+            >
+              <option value="">Sin correderas</option>
+              {slideOptions.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-muted">
+              Manija
+            </span>
+            <select
+              className={HARDWARE_SELECT_CLASS}
+              value={hardwareCfg.handleId ?? ''}
+              onChange={(e) => setHardware({ handleId: e.target.value || null })}
+            >
+              <option value="">Sin manija (uñero)</option>
+              {handles.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
 
       <FurnitureConstructionSection module={module} />

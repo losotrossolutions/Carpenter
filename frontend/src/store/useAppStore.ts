@@ -120,6 +120,7 @@ export type FurnitureModuleUpdate = Partial<
     | 'materialConfig'
     | 'edgeConfig'
     | 'fronts'
+    | 'hardwareConfig'
   >
 >;
 

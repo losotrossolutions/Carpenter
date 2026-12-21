@@ -1,4 +1,5 @@
 import type { CutListRow, CutListSummary } from '@core/cutListGroup';
+import type { HardwareItem } from '@core/hardware';
 import type {
   EdgeConfig,
   FurnitureConstruction,
@@ -170,4 +171,6 @@ export type QuoteWithLines = Quote & { lines: QuoteLine[] };
 export type ProjectCutList = {
   rows: CutListRow[];
   summary: CutListSummary;
+  /** Herrajes del proyecto sumados por herraje. */
+  hardware: HardwareItem[];
 };

@@ -72,6 +72,7 @@ export function moduleToPatchPayload(mod: FurnitureModule): FurniturePatchPayloa
     fronts: Object.fromEntries(
       Object.entries(mod.fronts ?? {}).map(([cid, zones]) => [cid, zones.map((z) => ({ ...z }))]),
     ),
+    ...(mod.hardwareConfig ? { hardwareConfig: { ...mod.hardwareConfig } } : {}),
     ...(mod.edgeConfig
       ? {
           edgeConfig: {

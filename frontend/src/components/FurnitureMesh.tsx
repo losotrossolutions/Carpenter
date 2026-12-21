@@ -21,6 +21,16 @@ const DRAG_SNAP_M = 0.01;
 const _hit = new THREE.Vector3();
 const _ndc = new THREE.Vector2();
 
+/** Piezas de la caja de un cajón (laterales, frente y trasera de caja, fondo). */
+function isDrawerBoxRole(role: PanelSpec['role']): boolean {
+  return role === 'drawerSide' || role === 'drawerBox' || role === 'drawerBottom';
+}
+
+/** Un poco más claro que el cuerpo, para distinguir las cajas de cajón. */
+function lightenHex(hex: string): string {
+  return `#${new THREE.Color(hex).offsetHSL(0, 0, 0.1).getHexString()}`;
+}
+
 function snapDeltaM(d: number): number {
   if (Math.abs(d) < 1e-10) return 0;
   return Math.round(d / DRAG_SNAP_M) * DRAG_SNAP_M;
@@ -214,6 +224,8 @@ export const FurnitureMesh = memo(function FurnitureMesh({
 
   const panels = useMemo(() => {
     const all = buildFurniturePanels(mod, catalog);
+    // Las cajas de cajón están detrás del frente: solo se dibujan si el frente no las tapa.
+    if (frontsDisplay === 'visible') return all.filter((p) => !isDrawerBoxRole(p.role));
     return frontsDisplay === 'hidden'
       ? all.filter((p) => p.role !== 'door' && p.role !== 'drawerFront')
       : all;
@@ -401,6 +413,8 @@ export const FurnitureMesh = memo(function FurnitureMesh({
           const isFront = p.role === 'door' || p.role === 'drawerFront';
           /** Frentes transparentes: no se pueden elegir, así se llega al interior. */
           const ghostFront = isFront && frontsDisplay === 'transparent';
+          /** Piezas de la caja del cajón: más claras que el cuerpo y sin selección. */
+          const isBox = isDrawerBoxRole(p.role);
 
           const sepMatch = /^separator-(\d+)$/.exec(p.id);
           const boundaryIndex = sepMatch ? Number(sepMatch[1]) - 1 : -1;
@@ -423,7 +437,7 @@ export const FurnitureMesh = memo(function FurnitureMesh({
               castShadow={!isHit && !ghostFront}
               receiveShadow={!isHit}
               userData={{ furnitureId: mod.id, panelId: p.id }}
-              raycast={ghostFront ? () => null : undefined}
+              raycast={ghostFront || isBox ? () => null : undefined}
               onClick={(e: ThreeEvent<MouseEvent>) => {
                 e.stopPropagation();
                 onSelectModule();
@@ -460,7 +474,7 @@ export const FurnitureMesh = memo(function FurnitureMesh({
               ) : (
                 <meshStandardMaterial
                   key={ghostFront ? 'front-ghost' : 'solid'} // three no recompila al cambiar `transparent`: se recrea
-                  color={baseColor}
+                  color={isBox ? lightenHex(baseColor) : baseColor}
                   emissive={em.emissive}
                   emissiveIntensity={
                     em.emissiveIntensity + (draggingDivider || draggingShelf ? 0.12 : 0)

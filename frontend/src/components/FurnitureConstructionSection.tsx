@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FurnitureConstruction, FurnitureModule } from '@core/types';
 import { CONSTRUCTION_LIMITS } from '@core/types';
 import { resolveConstruction } from '@core/construction';
+import { isBodyBoard } from '@core/materials';
 import { formatArs } from '@/lib/formatMoney';
 import { formatMetersForDisplay, parseDimensionInput } from '@/lib/dimensionInput';
 import { useAppStore, type DimensionDisplayUnit } from '@/store/useAppStore';
@@ -162,6 +163,20 @@ function ConstructionFields({ module }: Props) {
 
   const setFrontGap = (gap: number) => update((c) => ({ ...c, fronts: { ...c.fronts, gap } }));
 
+  const setDrawerHeightReduction = (heightReduction: number) =>
+    update((c) => ({ ...c, drawers: { ...c.drawers, heightReduction } }));
+
+  const setBoxMaterial = (materialId: string | null) =>
+    update((c) => {
+      const { boxMaterialId: _prev, ...rest } = c.drawers;
+      return { ...c, drawers: materialId ? { ...rest, boxMaterialId: materialId } : rest };
+    });
+
+  /** Tableros de cuerpo, más el elegido si ya no lo es. */
+  const boxMaterials = materials.filter(
+    (m) => isBodyBoard(m) || m.id === construction.drawers.boxMaterialId,
+  );
+
   return (
     <div className="space-y-2">
       <label className="block">
@@ -227,6 +242,30 @@ function ConstructionFields({ module }: Props) {
         unit={unit}
         onCommit={setFrontGap}
       />
+
+      <LimitedField
+        label={`Reducción de alto de caja (${suffix})`}
+        value={construction.drawers.heightReduction}
+        limits={CONSTRUCTION_LIMITS.drawerHeightReduction}
+        unit={unit}
+        onCommit={setDrawerHeightReduction}
+      />
+
+      <label className="block">
+        <span className={LABEL_CLASS}>Material de cajas</span>
+        <select
+          className={CONTROL_CLASS}
+          value={construction.drawers.boxMaterialId ?? ''}
+          onChange={(e) => setBoxMaterial(e.target.value || null)}
+        >
+          <option value="">Predeterminado (cuerpo)</option>
+          {boxMaterials.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name} — {formatArs(Number(m.price))}/m²
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }
