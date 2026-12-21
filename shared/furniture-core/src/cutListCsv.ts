@@ -52,6 +52,14 @@ function csvCell(text: string): string {
 }
 
 /**
+ * Celda de texto del CSV: si empieza con `=`, `+`, `-`, `@`, tab o retorno de carro, Excel la
+ * tomaría por una fórmula; un apóstrofo delante la deja como texto. Después se entrecomilla.
+ */
+function csvText(text: string): string {
+  return csvCell(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
+}
+
+/**
  * CSV del despiece para Excel en español: UTF-8 con BOM, separador `;`, saltos CRLF, coma decimal
  * y medidas en milímetros. La primera línea es la leyenda; la segunda, los encabezados.
  */
@@ -60,10 +68,16 @@ export function cutListToCsv(
   catalog: FurnitureCatalog,
   options: { bom?: boolean } = {},
 ): string {
+  // Cantidad y medidas (columnas 0, 3, 4 y 5) son numéricas: nunca llevan apóstrofo.
+  const NUMERIC_COLUMNS = new Set([0, 3, 4, 5]);
   const lines = [
-    csvCell(CUT_LIST_LEGEND),
-    CUT_LIST_COLUMNS.map(csvCell).join(';'),
-    ...rows.map((r) => cutListRowCells(r, catalog).map(csvCell).join(';')),
+    csvText(CUT_LIST_LEGEND),
+    CUT_LIST_COLUMNS.map(csvText).join(';'),
+    ...rows.map((r) =>
+      cutListRowCells(r, catalog)
+        .map((cell, i) => (NUMERIC_COLUMNS.has(i) ? csvCell(cell) : csvText(cell)))
+        .join(';'),
+    ),
   ];
   return `${options.bom === false ? '' : '\uFEFF'}${lines.join('\r\n')}\r\n`;
 }

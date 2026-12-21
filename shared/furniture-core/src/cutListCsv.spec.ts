@@ -105,6 +105,51 @@ describe('cutListToCsv', () => {
     expect(l[2]).toContain('"a; b"');
   });
 
+  describe('inyección de fórmulas', () => {
+    const conMaterial = (name: string) => {
+      const catalog: FurnitureCatalog = {
+        ...CATALOG,
+        boards: [{ id: 'mat-x', name, thickness: 0.018, pricePerM2: 1 }],
+      };
+      return cutListToCsv([fila({ materialId: 'mat-x' })], catalog).split('\r\n')[2];
+    };
+
+    it.each(['=SUM(A1)', '+1', '-x', '@cmd', '\tx', '\rx'])(
+      'antepone un apóstrofo al texto que empieza con %j',
+      (name) => {
+        const celda = conMaterial(name).split(';')[2];
+        // Con \r la celda se entrecomilla y el apóstrofo queda dentro de las comillas.
+        expect(celda.replace(/^"/, '').startsWith(`'${name}`)).toBe(true);
+      },
+    );
+
+    it('no toca los nombres normales ni los números', () => {
+      expect(conMaterial('Melamina')).toBe('1;Lateral I;Melamina;18;800;495,5;PVC 2 mm;;;;');
+      const l = cutListToCsv([fila({ lengthM: -0.5 })], CATALOG).split('\r\n')[2];
+      expect(l.split(';')[4]).toBe('-500');
+    });
+
+    it('protege también las observaciones, los cantos, las etiquetas y la leyenda', () => {
+      const catalog: FurnitureCatalog = {
+        ...CATALOG,
+        edges: [{ id: 'pvc-2', name: '=cmd', thickness: 0.002, discount: true, pricePerMeter: 1 }],
+      };
+      const l = cutListToCsv(
+        [fila({ labels: ['@x'], notes: ['+y'] })],
+        catalog,
+      ).split('\r\n')[2];
+      expect(l).toBe("1;'@x;Melamina;18;800;495,5;'=cmd;;;;'+y");
+    });
+
+    it('con «;» o comillas la celda sigue bien entrecomillada junto con el apóstrofo', () => {
+      expect(conMaterial('=A;"B"')).toContain(`"'=A;""B"""`);
+    });
+
+    it('cutListRowCells no cambia', () => {
+      expect(cutListRowCells(fila({ notes: ['=x'] }), CATALOG)[10]).toBe('=x');
+    });
+  });
+
   it('conserva acentos y los nombres de pieza de un proyecto de dos muebles con Cant 2', () => {
     const piezas = [...buildCutList(mueble('m1'), CATALOG), ...buildCutList(mueble('m2'), CATALOG)];
     const salida = cutListToCsv(groupCutList(piezas, CATALOG), CATALOG);
