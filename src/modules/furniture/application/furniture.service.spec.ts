@@ -236,6 +236,7 @@ describe('FurnitureService', () => {
         grooveOffset: 0.02,
       },
       shelves: { frontSetback: 0.03, widthClearance: 0.002 },
+      fronts: { gap: 0.004 },
     };
 
     it('create sin construction guarda la de por defecto y hasBackPanel true', async () => {

@@ -164,6 +164,7 @@ describe('computeFurniturePricing', () => {
                   grooveOffset: rnd() * 0.05,
                 },
                 shelves: { frontSetback: rnd() * 0.1, widthClearance: rnd() * 0.005 },
+                fronts: { gap: 0.003 },
               },
               compartments,
               edgeConfig: {

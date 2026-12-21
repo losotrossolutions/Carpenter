@@ -6,6 +6,7 @@ import type {
 } from './types';
 import type { PanelRole, PanelSpec } from './geometry';
 import { resolveConstruction } from './construction';
+import { frontPanelIds } from './fronts';
 
 /** Espesor mínimo (m) para considerar un tablero apto para el cuerpo del mueble. */
 export const MIN_BODY_BOARD_THICKNESS_M = 0.01;
@@ -36,6 +37,7 @@ export function defaultMaterialConfig(
       panels: {},
       shelves: {},
       compartments: {},
+      fronts: {},
     },
   };
 }
@@ -49,7 +51,9 @@ export function normalizeMaterialConfig(
   const catalog = fullCatalog.boards;
   const base = cfg ?? defaultMaterialConfig(fullCatalog);
   // Sin catálogo cargado no se puede validar: se conserva la config tal cual.
-  if (catalog.length === 0) return base;
+  if (catalog.length === 0) {
+    return { ...base, overrides: { ...base.overrides, fronts: base.overrides.fronts ?? {} } };
+  }
   const defId = hasMaterial(catalog, base.defaultMaterialId)
     ? base.defaultMaterialId
     : defaultMaterialId(catalog);
@@ -100,10 +104,20 @@ export function normalizeMaterialConfig(
     if (compartmentOverrideKeyValid(k) && hasMaterial(catalog, v)) compartments[k] = v;
   }
 
-  return {
+  const validFronts = new Set(frontPanelIds(mod));
+  const fronts: Record<string, string> = {};
+  for (const [k, v] of Object.entries(base.overrides.fronts ?? {})) {
+    if (validFronts.has(k) && hasMaterial(catalog, v)) fronts[k] = v;
+  }
+
+  const result: FurnitureMaterialConfig = {
     defaultMaterialId: defId,
-    overrides: { panels, shelves, compartments },
+    overrides: { panels, shelves, compartments, fronts },
   };
+  if (base.frontsMaterialId && hasMaterial(catalog, base.frontsMaterialId)) {
+    result.frontsMaterialId = base.frontsMaterialId;
+  }
+  return result;
 }
 
 /** Resuelve qué material de catálogo usa un panel renderizado. */
@@ -119,6 +133,10 @@ export function resolveBoardMaterialId(
   if (panel.role === 'shelf') {
     if (cfg.overrides.shelves[panel.id]) return cfg.overrides.shelves[panel.id];
     return def;
+  }
+
+  if (panel.role === 'door' || panel.role === 'drawerFront') {
+    return cfg.overrides.fronts?.[panel.id] || cfg.frontsMaterialId || def;
   }
 
   if (panel.role === 'compartmentHit') {

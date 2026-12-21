@@ -14,6 +14,8 @@ export type PanelRole =
   | 'back'
   | 'divider'
   | 'shelf'
+  | 'door'
+  | 'drawerFront'
   | 'compartmentHit';
 
 export type PanelSpec = {

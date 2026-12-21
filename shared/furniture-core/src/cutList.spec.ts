@@ -242,6 +242,7 @@ describe('despiece con baldas y ranura', () => {
       construction: {
         back: { type: 'grooved', thickness: 0.003, grooveDepth: 0.0085, grooveOffset: 0.012 },
         shelves: DEFAULT_CONSTRUCTION.shelves,
+        fronts: DEFAULT_CONSTRUCTION.fronts,
       },
     });
     const lateral = buildCutList(mod, CATALOG)[0];
@@ -282,6 +283,7 @@ describe('despiece con baldas y ranura', () => {
             grooveOffset: rand() * 0.05,
           },
           shelves: { frontSetback: rand() * 0.1, widthClearance: rand() * 0.005 },
+          fronts: { gap: 0.003 },
         },
       });
       mod.edgeConfig = {

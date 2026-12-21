@@ -21,9 +21,11 @@ export function resolveConstruction(
   const raw = (mod.construction ?? {}) as Partial<{
     back: Partial<FurnitureConstruction['back']>;
     shelves: Partial<FurnitureConstruction['shelves']>;
+    fronts: Partial<FurnitureConstruction['fronts']>;
   }>;
   const back = raw.back ?? {};
   const shelves = raw.shelves ?? {};
+  const fronts = raw.fronts ?? {};
   const def = DEFAULT_CONSTRUCTION;
   const type = BACK_TYPES.includes(back.type as FurnitureConstruction['back']['type'])
     ? (back.type as FurnitureConstruction['back']['type'])
@@ -52,6 +54,9 @@ export function resolveConstruction(
         CONSTRUCTION_LIMITS.shelfWidthClearance,
         def.shelves.widthClearance,
       ),
+    },
+    fronts: {
+      gap: cleanNumber(fronts.gap, CONSTRUCTION_LIMITS.frontGap, def.fronts.gap),
     },
   };
   if (typeof back.materialId === 'string' && back.materialId !== '') {

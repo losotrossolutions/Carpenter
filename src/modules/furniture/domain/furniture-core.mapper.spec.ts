@@ -60,6 +60,7 @@ describe('furniture-core.mapper', () => {
     const construction = {
       back: { type: 'grooved', thickness: 0.006, grooveDepth: 0.01, grooveOffset: 0.02 },
       shelves: { frontSetback: 0.03, widthClearance: 0.002 },
+      fronts: { gap: 0.004 },
     };
     const mod = furnitureToCoreModule({ ...row(), construction } as unknown as Furniture, catalog);
     expect(mod.construction).toEqual(construction);
