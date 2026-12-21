@@ -18,3 +18,57 @@ body {
 [data-furniture-editor-3d] canvas {
   max-width: 100% !important;
 }
+
+/* Despiece imprimible (A4): sin navegación, filas enteras y encabezados repetidos. */
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body,
+  #root {
+    background: #fff !important;
+    overflow: visible;
+  }
+
+  .cutlist-page {
+    max-width: none;
+    padding: 0;
+    color: #000;
+    background: #fff;
+    font-size: 9.5pt;
+  }
+
+  .cutlist-page table {
+    width: 100%;
+  }
+
+  .cutlist-page thead {
+    display: table-header-group;
+  }
+
+  /* El subtotal viaja con la última fila de datos. */
+  .cutlist-page .cutlist-tail {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Un título de material no queda solo al pie de la página. */
+  .cutlist-page h2 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .cutlist-page tr,
+  .cutlist-page .summary-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .cutlist-page th,
+  .cutlist-page td {
+    border: 1px solid #000;
+  }
+}

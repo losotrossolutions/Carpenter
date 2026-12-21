@@ -1,6 +1,6 @@
 # 002 · Despiece completo y exportable
 
-- **Estado:** Partes A y B implementadas
+- **Estado:** Implementada
 - **Prioridad:** 2 (base del optimizador multiplaca y de herrajes)
 - **Implementación sugerida:** tres PRs desde la misma rama de feature, uno por parte (A, B, C).
 
@@ -270,12 +270,34 @@ Ruta `/project/:projectId/despiece` con:
 
 ### Criterios de aceptación (C)
 
-- [ ] Dos muebles iguales producen filas con `Cant` 2 (no filas duplicadas).
-- [ ] El CSV abre en Excel en español con columnas separadas y sin caracteres raros en "Balda" o
+- [x] Dos muebles iguales producen filas con `Cant` 2 (no filas duplicadas).
+- [x] El CSV abre en Excel en español con columnas separadas y sin caracteres raros en "Balda" o
       "Tabique".
-- [ ] La página de despiece se imprime en A4 sin cortar filas y coincide con el CSV.
-- [ ] `npm test` y `npm run build` (raíz y `frontend/`) pasan.
-- [ ] `CLAUDE.md` actualizado con construcción, cantos, `EdgeBanding` y la exportación.
+- [x] La página de despiece se imprime en A4 sin cortar filas y coincide con el CSV.
+- [x] `npm test` y `npm run build` (raíz y `frontend/`) pasan.
+- [x] `CLAUDE.md` actualizado con construcción, cantos, `EdgeBanding` y la exportación.
+
+### Notas de la implementación (C)
+
+- **Agrupado**: además de material, medidas de corte, espesor y cantos, la clave incluye la medida
+  final y las observaciones, para que una pieza con ranura no se junte con otra igual sin ranura.
+  El rol no cuenta: un lateral y un tabique iguales van en la misma fila ("Lateral I, Tabique 1").
+  Orden: material por nombre, largo y ancho descendentes, espesor descendente y un desempate fijo,
+  así el resultado no depende del orden de entrada.
+- **`cutListToCsv` vive en el motor** (`cutListCsv.ts`), con test en Jest. La página imprimible usa
+  sus mismas celdas (`cutListRowCells`), así que el texto es idéntico al del CSV.
+- **Milímetros**: enteros, o con un decimal cuando la medida tiene décimas (un canto de 0,4 mm con
+  descuento deja medidas como 496,6). La spec decía "enteros", pero redondear cambiaría la medida
+  de corte.
+- **Cantos en el CSV**: llevan el nombre del tapacanto, porque `EdgeBanding` no tiene un campo de
+  nombre corto.
+- **Leyenda**: la primera línea del CSV es "Largo = medida paralela al frente; L1 = frente, L2 =
+  atrás", entre comillas para que quede en una sola celda.
+- **Fuentes de datos**: el CSV se arma en el navegador con el estado del editor; la página pide el
+  despiece al backend después de esperar los guardados pendientes. Las dos salen de
+  `groupCutList`, así que coinciden.
+- **Impresión**: A4 con márgenes de 12 mm, encabezados de tabla repetidos en cada página y filas que
+  no se cortan. La app no tiene barra de navegación global; se ocultan los botones.
 
 ## Tests
 

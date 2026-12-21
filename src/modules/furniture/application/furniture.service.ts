@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Furniture, Prisma } from '@prisma/client';
 import { buildCutList, CutPiece } from '@core/cutList';
+import { CutListRow, CutListSummary, cutListSummary, groupCutList } from '@core/cutListGroup';
 import { resolveConstruction, withBackPanel } from '@core/construction';
 import { normalizeFurnitureModule } from '@core/structure';
 import type {
@@ -28,6 +29,8 @@ import {
   FurnitureMaterialConfigDto,
 } from '../dto/create-furniture.dto';
 import { UpdateFurnitureDto } from '../dto/update-furniture.dto';
+
+export type ProjectCutList = { rows: CutListRow[]; summary: CutListSummary };
 
 @Injectable()
 export class FurnitureService {
@@ -108,6 +111,20 @@ export class FurnitureService {
     const furniture = await this.findOne(id);
     const catalog = await this.loadCatalog();
     return buildCutList(furnitureToCoreModule(furniture, catalog), catalog);
+  }
+
+  /** Grouped cut list and totals of all the furniture of a project. */
+  async getProjectCutList(projectId: string): Promise<ProjectCutList> {
+    await this.ensureProjectExists(projectId);
+    const [furniture, catalog] = await Promise.all([
+      this.furnitureRepository.findAllByProject(projectId),
+      this.loadCatalog(),
+    ]);
+    const pieces = furniture.flatMap((f) =>
+      buildCutList(furnitureToCoreModule(f, catalog), catalog),
+    );
+    const rows = groupCutList(pieces, catalog);
+    return { rows, summary: cutListSummary(rows, catalog) };
   }
 
   async update(id: string, dto: UpdateFurnitureDto): Promise<Furniture> {

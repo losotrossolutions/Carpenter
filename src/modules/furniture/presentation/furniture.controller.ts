@@ -29,6 +29,12 @@ export class FurnitureController {
     return this.furnitureService.findAllByProject(projectId);
   }
 
+  /** Declared before `:id`, otherwise Nest would match "cut-list" as an id. */
+  @Get('cut-list')
+  getProjectCutList(@Query('projectId', ParseUUIDPipe) projectId: string) {
+    return this.furnitureService.getProjectCutList(projectId);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.furnitureService.findOne(id);

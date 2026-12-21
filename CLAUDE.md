@@ -82,6 +82,8 @@ Geometría, estructura, despiece y costo del mueble. Lo importan la API y el fro
 | `materials.ts` | resolución de materiales |
 | `edges.ts` | cantos por pieza: `normalizeEdgeConfig`, `resolvePanelEdges`, `setPanelEdge` |
 | `cutList.ts` | `buildCutList` → `CutPiece[]` (medida final y de corte a 0,1 mm, cantos, `notes` con las ranuras), `edgeBandingMeters`, `labelForPanel` |
+| `cutListGroup.ts` | `groupCutList` → `CutListRow[]` (piezas iguales en material, medidas, espesor, cantos y observaciones, con `qty`; orden por material, largo y ancho) y `cutListSummary` (m² de corte por material y metros de canto por tapacanto) |
+| `cutListCsv.ts` | `cutListToCsv` (UTF-8 con BOM, `;`, CRLF, milímetros con coma decimal), `cutListRowCells`, `formatMm`, `CUT_LIST_COLUMNS`, `CUT_LIST_LEGEND` |
 | `cost.ts` | `calculateFurnitureCost`, `roundMoney` |
 
 - **Catálogo**: todas las funciones reciben `FurnitureCatalog = { boards, edges }` como último parámetro (tableros y tapacantos, ordenados por nombre como en la API).
@@ -137,7 +139,7 @@ Rutas (`@Controller`): `projects`, `rooms`, `modules` (módulo `module-item`, mo
 
 `Project` 1—N `Room` 1—N `Module` N—1 `Material`; `Project` 1—1 `Quote` (`projectId @unique`). Borrado en cascada desde Project/Room; `Material` es `Restrict`. Dimensiones en `Float` (metros); `Module.posX/posZ` = posición en el suelo de la habitación. Tras cambiar el schema: `npm run prisma:migrate` y commitear la carpeta de migración.
 
-`Furniture` (módulo `src/modules/furniture`): mueble paramétrico persistido por `Project` (cascada). El `id` lo genera el cliente (UUID). `compartments`, `materialConfig`, `construction` y `edgeConfig` son `Json` (`schemaVersion` 2 = con `construction`). API: `POST /furniture` (201; 404 proyecto inexistente, 400 material o tapacanto inexistente en `materialConfig`, `construction.back` o `edgeConfig`, 409 id repetido), `GET /furniture?projectId=` (ordenado por `createdAt`), `GET|PATCH /furniture/:id` (404 si no existe; un `null` en una medida del PATCH, 400), `GET /furniture/:id/cut-list` (`CutPiece[]`), `DELETE /furniture/:id` (204). `create` y `update` guardan siempre el mueble normalizado, con `construction` y `hasBackPanel` juntos (un cliente que solo manda `hasBackPanel` sigue funcionando); las filas se pasan al motor con `furniture/domain/furniture-core.mapper.ts`. La validación cruzada vive en `FurnitureService` vía `PrismaService`; la persistencia, en `FurnitureRepository`.
+`Furniture` (módulo `src/modules/furniture`): mueble paramétrico persistido por `Project` (cascada). El `id` lo genera el cliente (UUID). `compartments`, `materialConfig`, `construction` y `edgeConfig` son `Json` (`schemaVersion` 2 = con `construction`). API: `POST /furniture` (201; 404 proyecto inexistente, 400 material o tapacanto inexistente en `materialConfig`, `construction.back` o `edgeConfig`, 409 id repetido), `GET /furniture?projectId=` (ordenado por `createdAt`), `GET|PATCH /furniture/:id` (404 si no existe; un `null` en una medida del PATCH, 400), `GET /furniture/:id/cut-list` (`CutPiece[]`), `GET /furniture/cut-list?projectId=` (`{ rows, summary }` de todo el proyecto con `groupCutList` y `cutListSummary`; 404 proyecto inexistente; declarada antes de `:id` en el controlador para que Nest no la tome como un id), `DELETE /furniture/:id` (204). `create` y `update` guardan siempre el mueble normalizado, con `construction` y `hasBackPanel` juntos (un cliente que solo manda `hasBackPanel` sigue funcionando); las filas se pasan al motor con `furniture/domain/furniture-core.mapper.ts`. La validación cruzada vive en `FurnitureService` vía `PrismaService`; la persistencia, en `FurnitureRepository`.
 
 `materialConfig` referencia `Material` sin FK: los ids salen de `collectMaterialIds` (`furniture/domain`) y `DELETE /materials/:id` responde 409 si `FurnitureRepository.countReferencingMaterial` encuentra muebles que lo usan (también como `construction.back.materialId`) (por eso `MaterialModule` importa `FurnitureModule`). `EdgeBanding` (tapacanto: espesor, `discount`, precio por metro) funciona igual con `edgeConfig`: `collectEdgeBandingIds` y `countReferencingEdgeBanding`.
 
@@ -145,7 +147,7 @@ Rutas (`@Controller`): `projects`, `rooms`, `modules` (módulo `module-item`, mo
 
 ```
 src/
-  main.tsx, App.tsx      # rutas: "/" (ProjectCreatePage), "/project/:projectId" (ProjectWorkspacePage)
+  main.tsx, App.tsx      # rutas: "/" (ProjectCreatePage), "/project/:projectId" (ProjectWorkspacePage), "/project/:projectId/despiece" (ProjectCutListPage)
   pages/                 # páginas de ruta
   components/            # componentes React (named exports, un componente por archivo, PascalCase)
   components/three/      # escenas 3D de habitación
@@ -160,7 +162,7 @@ Hay dos dominios separados — no mezclarlos:
 1. **Persistido en API**: `Project`, `Room`, `ModuleItem`, `Material`, `EdgeBanding`, `QuoteWithLines` (tipos en `services/types.ts`; los `Decimal` llegan como `string`).
 2. **Mueble paramétrico persistido**: `FurnitureModule` (vanos `compartments` → `sections`, baldas = fronteras entre secciones, tabiques, trasera) en `store.furnitureModules`. Se carga en `loadWorkspace` (`listFurniture`), el alta y la baja son optimistas y la edición se guarda con debounce de 600 ms por mueble (`lib/furnitureSaveQueue.ts`). Si al cambiar de proyecto queda algo sin guardar, `loadWorkspace` no abre el nuevo: pone `blockedProjectId` y `ProjectWorkspacePage` ofrece reintentar o descartar (`discardFurnitureSaves`). Sus catálogos vienen de `store.materials` y `store.edgeBandings`, convertidos a `FurnitureCatalog` con el selector memoizado `selectFurnitureCatalog` (`lib/boardCatalog.ts`). `FurnitureBudgetPanel` muestra la vista previa (`calculateFurnitureCost`) y el total guardado del backend; después de cada guardado, alta o baja el store recalcula el `Quote` con debounce de 300 ms por proyecto y `quoteStatus` (`fresh | pending | error`) dice si está al día.
 
-La UI actual del workspace es `FurnitureEditor` (paleta, vista 2D, viewport 3D, panel de configuración, presupuesto, optimización de tablero). `RoomEditor`, `RoomEditor3D`, `RoomSceneView`, `QuotePanel`, `ModuleListPanel` y `ModulePositionControls` corresponden al flujo de habitaciones y no se importan desde la UI actual.
+La UI actual del workspace es `FurnitureEditor` (paleta, vista 2D, viewport 3D, panel de configuración, presupuesto, optimización de tablero). Desde el encabezado de `ProjectWorkspacePage`, "Exportar CSV" arma el despiece agrupado con el estado del store (`lib/cutListExport.ts`) y "Despiece" abre `ProjectCutListPage`, que espera los guardados pendientes (`flushFurnitureSaves`), pide `GET /furniture/cut-list?projectId=` y muestra una tabla por material con las mismas celdas que el CSV (`cutListRowCells`); se imprime en A4 con el CSS `@media print` de `index.css`. `RoomEditor`, `RoomEditor3D`, `RoomSceneView`, `QuotePanel`, `ModuleListPanel` y `ModulePositionControls` corresponden al flujo de habitaciones y no se importan desde la UI actual.
 
 Convenciones:
 

@@ -1,4 +1,7 @@
+import type { CutListRow, CutListSummary } from '@core/cutListGroup';
 import type { EdgeConfig, FurnitureConstruction } from '@core/types';
+
+export type { CutListRow, CutListSummary };
 
 export type Project = {
   id: string;
@@ -118,3 +121,9 @@ export type QuoteLine = BoardQuoteLine | EdgeQuoteLine;
 
 /** Presupuesto con el detalle por pieza (las líneas no se guardan en la base). */
 export type QuoteWithLines = Quote & { lines: QuoteLine[] };
+
+/** Despiece agrupado de todo el proyecto, con sus totales (`GET /furniture/cut-list`). */
+export type ProjectCutList = {
+  rows: CutListRow[];
+  summary: CutListSummary;
+};
