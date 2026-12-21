@@ -39,6 +39,7 @@ export class PrismaFurnitureRepository extends FurnitureRepository {
       WHERE "materialConfig"->>'defaultMaterialId' = ${materialId}
          OR "materialConfig"->>'frontsMaterialId' = ${materialId}
          OR "construction"#>>'{back,materialId}' = ${materialId}
+         OR "construction"->'drawers'->>'boxMaterialId' = ${materialId}
          OR jsonb_path_exists(
               "materialConfig",
               '$.overrides.*.* ? (@ == $id)',

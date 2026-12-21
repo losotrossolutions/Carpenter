@@ -292,6 +292,25 @@ export class FurnitureEdgeConfigDto {
   overrides: Record<string, Partial<Record<EdgeSide, string | null>>>;
 }
 
+export class FurnitureHardwareConfigDto {
+  /** Hinge UUID; null = no hinge; absent = the catalog default. */
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsUUID()
+  hingeId?: string | null;
+
+  /** Slide family; null = no slides; absent = the catalog default. */
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  slideFamily?: string | null;
+
+  /** Handle UUID; null = no handle; absent = the catalog default. */
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsUUID()
+  handleId?: string | null;
+}
+
 export class CreateFurnitureDto {
   @IsUUID()
   id: string;
@@ -374,4 +393,11 @@ export class CreateFurnitureDto {
   @IsObject()
   @IsFronts()
   fronts?: Record<string, FrontZone[]>;
+
+  /** Chosen hardware. Optional only when undefined: null is rejected (400), also in PATCH. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FurnitureHardwareConfigDto)
+  hardwareConfig?: FurnitureHardwareConfigDto;
 }

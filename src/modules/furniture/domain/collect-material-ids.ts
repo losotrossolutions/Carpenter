@@ -10,8 +10,20 @@ export type MaterialConfigRefs = {
   };
 };
 
-/** Returns the distinct material ids referenced by a furniture materialConfig. */
-export function collectMaterialIds(config: MaterialConfigRefs): Set<string> {
+/** Material ids a furniture construction references (back panel and drawer boxes). */
+export type ConstructionMaterialRefs = {
+  back?: { materialId?: string };
+  drawers?: { boxMaterialId?: string };
+};
+
+/**
+ * Returns the distinct material ids referenced by a furniture materialConfig and, when given, by
+ * its construction (`back.materialId` and `drawers.boxMaterialId`).
+ */
+export function collectMaterialIds(
+  config: MaterialConfigRefs,
+  construction?: ConstructionMaterialRefs,
+): Set<string> {
   const ids = new Set<string>([
     config.defaultMaterialId,
     ...Object.values(config.overrides.panels),
@@ -20,5 +32,7 @@ export function collectMaterialIds(config: MaterialConfigRefs): Set<string> {
     ...Object.values(config.overrides.fronts ?? {}),
   ]);
   if (config.frontsMaterialId) ids.add(config.frontsMaterialId);
+  if (construction?.back?.materialId) ids.add(construction.back.materialId);
+  if (construction?.drawers?.boxMaterialId) ids.add(construction.drawers.boxMaterialId);
   return ids;
 }

@@ -297,6 +297,40 @@ describe('CreateFurnitureDto', () => {
     });
   });
 
+  describe('hardwareConfig', () => {
+    const ID = '99999999-9999-4999-8999-999999999999';
+    const con = (hardwareConfig: unknown) => run({ ...validPayload(), hardwareConfig });
+
+    it('es opcional y acepta claves ausentes o null', async () => {
+      await expect(run(validPayload())).resolves.toBeDefined();
+      await expect(con({})).resolves.toBeDefined();
+      await expect(
+        con({ hingeId: null, slideFamily: null, handleId: null }),
+      ).resolves.toBeDefined();
+      const out = (await con({
+        hingeId: ID,
+        slideFamily: 'telescopica 45',
+        handleId: ID,
+      })) as CreateFurnitureDto;
+      expect(out.hardwareConfig).toEqual({ hingeId: ID, slideFamily: 'telescopica 45', handleId: ID });
+    });
+
+    it('rechaza hardwareConfig null', async () => {
+      await expect(con(null)).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it.each([
+      ['hingeId que no es UUID', { hingeId: 'x' }],
+      ['handleId numérico', { handleId: 5 }],
+      ['slideFamily vacía', { slideFamily: '' }],
+      ['slideFamily numérica', { slideFamily: 5 }],
+      ['slideFamily de más de 100 caracteres', { slideFamily: 'a'.repeat(101) }],
+      ['una propiedad extra', { hingeId: ID, extra: 1 }],
+    ])('rechaza %s', async (_name, hardwareConfig) => {
+      await expect(con(hardwareConfig)).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
   it('rechaza vanos vacíos o sin secciones', async () => {
     await expect(run({ ...validPayload(), compartments: [] })).rejects.toBeInstanceOf(
       BadRequestException,
