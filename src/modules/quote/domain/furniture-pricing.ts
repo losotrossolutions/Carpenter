@@ -1,6 +1,7 @@
 import { EdgeBanding, Hardware, Prisma, Quote } from '@prisma/client';
 import { buildCutList, edgeBandingMetersById } from '@core/cutList';
-import type { FurnitureCatalog, FurnitureModule } from '@core/types';
+import { hardwareList } from '@core/hardware';
+import type { FurnitureCatalog, FurnitureModule, HardwareKind, HardwareUnit } from '@core/types';
 import {
   edgeBandingsToCatalog,
   hardwareToCatalog,
@@ -33,8 +34,22 @@ export type EdgeQuoteLine = QuoteLineBase & {
   meters: number;
 };
 
-/** One priced line of a furniture cut list. Money values are strings with 2 decimals. */
-export type QuoteLine = BoardQuoteLine | EdgeQuoteLine;
+/** Hardware line: the quantity of one hinge, slide pair or handle of a furniture. */
+export type HardwareQuoteLine = {
+  kind: 'hardware';
+  furnitureId: string;
+  hardwareId: string;
+  name: string;
+  hardwareKind: HardwareKind;
+  qty: number;
+  unit: HardwareUnit;
+  /** Price per sale unit (unit or pair). */
+  unitPrice: string;
+  cost: string;
+};
+
+/** One priced line of a furniture. Money values are strings with 2 decimals. */
+export type QuoteLine = BoardQuoteLine | EdgeQuoteLine | HardwareQuoteLine;
 
 export type MaterialPriceInput = {
   id: string;
@@ -50,7 +65,8 @@ export type FurniturePricing = { lines: QuoteLine[]; total: Prisma.Decimal };
 
 /**
  * Prices every piece of every furniture as one-face cut area × material price per m², plus
- * the edge banding metres of each piece × price per metre.
+ * the edge banding metres of each piece × price per metre, plus each hardware item's
+ * quantity × its price per sale unit.
  *
  * The total adds the unrounded amounts and rounds once at the end (ROUND_HALF_UP, 2 decimals),
  * so it is NOT the sum of the rounded `cost` strings of the lines.
@@ -73,6 +89,7 @@ export function computeFurniturePricing(
     edges: edgeBandingsToCatalog(edgeBandings),
     hardware: hardwareToCatalog(hardware),
   };
+  const hardwareById = new Map(hardware.map((h) => [h.id, h]));
   const lines: QuoteLine[] = [];
   let total = new Prisma.Decimal(0);
   for (const mod of modules) {
@@ -110,6 +127,22 @@ export function computeFurniturePricing(
           cost: edgeCost.toFixed(2),
         });
       }
+    }
+    for (const item of hardwareList(mod, catalog)) {
+      const unitPrice = hardwareById.get(item.hardwareId)?.price ?? new Prisma.Decimal(0);
+      const hardwareCost = new Prisma.Decimal(item.qty).mul(unitPrice);
+      total = total.add(hardwareCost);
+      lines.push({
+        kind: 'hardware',
+        furnitureId: mod.id,
+        hardwareId: item.hardwareId,
+        name: item.name,
+        hardwareKind: item.kind,
+        qty: item.qty,
+        unit: item.unit,
+        unitPrice: unitPrice.toFixed(2),
+        cost: hardwareCost.toFixed(2),
+      });
     }
   }
   return { lines, total: total.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP) };

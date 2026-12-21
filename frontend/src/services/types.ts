@@ -148,7 +148,20 @@ export type BoardQuoteLine = QuoteLineBase & { kind: 'board'; areaM2: number };
 /** Línea de tapacanto: los metros de un tipo de tapacanto en una pieza (× precio/metro). */
 export type EdgeQuoteLine = QuoteLineBase & { kind: 'edge'; meters: number };
 
-export type QuoteLine = BoardQuoteLine | EdgeQuoteLine;
+/** Línea de herraje: la cantidad de un herraje de un mueble × su precio por unidad de venta. */
+export type HardwareQuoteLine = {
+  kind: 'hardware';
+  furnitureId: string;
+  hardwareId: string;
+  name: string;
+  hardwareKind: 'hinge' | 'slide' | 'handle';
+  qty: number;
+  unit: 'unit' | 'pair';
+  unitPrice: string;
+  cost: string;
+};
+
+export type QuoteLine = BoardQuoteLine | EdgeQuoteLine | HardwareQuoteLine;
 
 /** Presupuesto con el detalle por pieza (las líneas no se guardan en la base). */
 export type QuoteWithLines = Quote & { lines: QuoteLine[] };
