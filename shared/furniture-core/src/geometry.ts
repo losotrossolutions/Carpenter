@@ -1,5 +1,7 @@
 import { resolveConstruction } from './construction';
-import type { FurnitureConstruction, FurnitureModule } from './types';
+import { frontPanelId } from './fronts';
+import { resolveBoardMaterialId } from './materials';
+import type { FurnitureCatalog, FurnitureConstruction, FurnitureModule } from './types';
 import { shelfPanelFullId } from './types';
 import { boundaryFloorY, innerVerticalShelfBounds } from './structure';
 
@@ -118,7 +120,10 @@ export function compartmentInnerHalfWidth(
  * Las medidas son las reales de corte, sin holguras visuales: cualquier separación para
  * distinguir piezas al dibujar corresponde a `FurnitureMesh`, nunca a este motor.
  */
-export function buildFurniturePanels(mod: FurnitureModule): PanelSpec[] {
+export function buildFurniturePanels(
+  mod: FurnitureModule,
+  catalog?: Pick<FurnitureCatalog, 'boards'>,
+): PanelSpec[] {
   const W = mod.width;
   const H = mod.height;
   const t = mod.thickness;
@@ -232,5 +237,63 @@ export function buildFurniturePanels(mod: FurnitureModule): PanelSpec[] {
     }
   }
 
+  panels.push(...buildFrontPanels(mod, catalog));
+
   return panels;
+}
+
+/**
+ * Frentes superpuestos al cuerpo, delante del frente (`z = D/2 + espesor/2`). Las medidas salen de
+ * la grilla de vanos (cara exterior del lateral en los extremos, centro del tabique entre vanos)
+ * menos la luz `g`, que se reparte mitad por lado. Espesor: el del material de frentes si está en
+ * el catálogo; si no, el del cuerpo.
+ */
+function buildFrontPanels(
+  mod: FurnitureModule,
+  catalog?: Pick<FurnitureCatalog, 'boards'>,
+): PanelSpec[] {
+  const out: PanelSpec[] = [];
+  if (!mod.fronts || mod.compartments.length === 0) return out;
+  const { gap: g } = resolveConstruction(mod).fronts;
+  const n = mod.compartments.length;
+
+  const thicknessFor = (id: string, role: 'door' | 'drawerFront'): number => {
+    if (!catalog) return mod.thickness;
+    const matId = resolveBoardMaterialId(mod, { id, role }, catalog);
+    return catalog.boards.find((m) => m.id === matId)?.thickness ?? mod.thickness;
+  };
+
+  for (let i = 0; i < n; i++) {
+    const c = mod.compartments[i];
+    const zones = mod.fronts[c.id] ?? [];
+    const gridLeft = i === 0 ? -mod.width / 2 : compartmentBoundaryLocalX(mod, i - 1);
+    const gridRight = i === n - 1 ? mod.width / 2 : compartmentBoundaryLocalX(mod, i);
+    const gridW = gridRight - gridLeft;
+    let y0 = 0;
+    zones.forEach((z, zi) => {
+      const zoneBottom = y0;
+      y0 += z.height;
+      if (z.kind === 'open') return;
+      const h = floorSize(z.height - g);
+      const y = zoneBottom + z.height / 2;
+      const role = z.kind === 'door' ? 'door' : 'drawerFront';
+      const place = (id: string, width: number, x: number): void => {
+        const th = thicknessFor(id, role);
+        out.push({
+          id,
+          role,
+          position: [x, y, mod.depth / 2 + th / 2],
+          size: [floorSize(width), h, floorSize(th)],
+        });
+      };
+      if (z.kind === 'door' && z.hinge === 'double') {
+        const leaf = (gridW - g) / 2 - g / 2;
+        place(frontPanelId(c.id, zi, 'l'), leaf, gridLeft + g / 2 + leaf / 2);
+        place(frontPanelId(c.id, zi, 'r'), leaf, gridRight - g / 2 - leaf / 2);
+      } else {
+        place(frontPanelId(c.id, zi), gridW - g, (gridLeft + gridRight) / 2);
+      }
+    });
+  }
+  return out;
 }
