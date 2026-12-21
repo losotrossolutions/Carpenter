@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Button } from '@/components/Button';
 import { FurnitureEditor } from '@/components/FurnitureEditor';
+import { selectFurnitureCatalog } from '@/lib/boardCatalog';
+import { exportProjectCutListCsv } from '@/lib/cutListExport';
 import { useAppStore } from '@/store/useAppStore';
 
 export function ProjectWorkspacePage() {
@@ -42,6 +44,12 @@ export function ProjectWorkspacePage() {
     if (!projectId) return;
     discardFurnitureSaves();
     await loadWorkspace(projectId);
+  };
+
+  const catalog = useAppStore(selectFurnitureCatalog);
+
+  const handleExportCsv = () => {
+    exportProjectCutListCsv(project?.name ?? '', furnitureModules, catalog);
   };
 
   // Al salir del proyecto se envía lo pendiente.
@@ -142,6 +150,15 @@ export function ProjectWorkspacePage() {
             <p className="mt-1 text-sm text-ink-muted">
               Diseño paramétrico de mobiliario · Espacio de edición técnica
             </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Button
+              variant="ghost"
+              disabled={furnitureModules.length === 0}
+              onClick={handleExportCsv}
+            >
+              Exportar CSV
+            </Button>
           </div>
           <div className="flex items-center gap-2 text-sm" role="status" aria-live="polite">
             {furnitureSave.status === 'saving' ? (
