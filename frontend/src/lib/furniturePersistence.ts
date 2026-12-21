@@ -29,6 +29,7 @@ export function furnitureToModule(
       frameColor: f.frameColor,
       materialConfig: f.materialConfig,
       edgeConfig: f.edgeConfig,
+      fronts: f.fronts,
     },
     catalog,
   );
@@ -57,14 +58,19 @@ export function moduleToPatchPayload(mod: FurnitureModule): FurniturePatchPayloa
       ? {
           materialConfig: {
             defaultMaterialId: cfg.defaultMaterialId,
+            ...(cfg.frontsMaterialId ? { frontsMaterialId: cfg.frontsMaterialId } : {}),
             overrides: {
               panels: { ...cfg.overrides.panels },
               shelves: { ...cfg.overrides.shelves },
               compartments: { ...(cfg.overrides.compartments ?? {}) },
+              fronts: { ...(cfg.overrides.fronts ?? {}) },
             },
           },
         }
       : {}),
+    fronts: Object.fromEntries(
+      Object.entries(mod.fronts ?? {}).map(([cid, zones]) => [cid, zones.map((z) => ({ ...z }))]),
+    ),
     ...(mod.edgeConfig
       ? {
           edgeConfig: {

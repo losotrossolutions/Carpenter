@@ -7,6 +7,7 @@ import type {
 } from './types';
 import { resolveConstruction } from './construction';
 import { normalizeEdgeConfig } from './edges';
+import { normalizeFronts } from './fronts';
 import { normalizeMaterialConfig } from './materials';
 
 /** Mínimo ancho de vano (50 mm). Unidades siempre en metros. */
@@ -498,6 +499,8 @@ export function normalizeFurnitureModule(
     posZ: mod.posZ,
     frameColor: mod.frameColor,
   };
+  // Después de fijar alto y vanos: si cambió el alto, las zonas se reescalan.
+  merged.fronts = normalizeFronts(merged, mod.fronts);
   merged.materialConfig = normalizeMaterialConfig(merged, mod.materialConfig, catalog);
   merged.edgeConfig = normalizeEdgeConfig(merged, mod.edgeConfig, catalog);
 

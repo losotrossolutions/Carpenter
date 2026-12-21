@@ -16,6 +16,9 @@ import {
   MIN_SECTION_HEIGHT_M,
   newId,
 } from '@/lib/furnitureStructure';
+import { buildFurniturePanels } from '@core/geometry';
+import { selectFurnitureCatalog } from '@/lib/boardCatalog';
+import { parseFrontPanelId } from '@/lib/frontPanels';
 import { useAppStore } from '@/store/useAppStore';
 import type { FurniturePick } from '@/store/useAppStore';
 import {
@@ -98,6 +101,8 @@ export const Furniture2DView = memo(function Furniture2DView({ mod, className = 
   const furniture2DFitGeneration = useAppStore((s) => s.furniture2DFitGeneration);
   const addShelfMidInSectionInModule = useAppStore((s) => s.addShelfMidInSectionInModule);
   const addShelfToModule = useAppStore((s) => s.addShelfToModule);
+  const frontsDisplay = useAppStore((s) => s.frontsDisplay);
+  const catalog = useAppStore(selectFurnitureCatalog);
 
   const selectedPick: FurniturePick | null =
     furniturePick.moduleId === mod.id ? furniturePick.pick : null;
@@ -238,6 +243,42 @@ export const Furniture2DView = memo(function Furniture2DView({ mod, className = 
       labelStagger,
     };
   }, [mod]);
+
+  /** Frentes en coordenadas del papel (mismo mapeo exterior que el contorno del mueble). */
+  const fronts = useMemo(() => {
+    if (frontsDisplay === 'hidden') return [];
+    const { toX, toY, scale } = geometry;
+    return buildFurniturePanels(mod, catalog)
+      .filter((p) => p.role === 'door' || p.role === 'drawerFront')
+      .map((p) => {
+        const parsed = parseFrontPanelId(p.id);
+        const zone = parsed ? mod.fronts?.[parsed.compartmentId]?.[parsed.zoneIndex] : undefined;
+        const hinge: 'left' | 'right' =
+          p.role !== 'door'
+            ? 'left'
+            : parsed?.leaf === 'l'
+              ? 'left'
+              : parsed?.leaf === 'r'
+                ? 'right'
+                : zone?.hinge === 'right'
+                  ? 'right'
+                  : 'left';
+        const xL = toX(p.position[0] + mod.width / 2 - p.size[0] / 2);
+        const xR = toX(p.position[0] + mod.width / 2 + p.size[0] / 2);
+        const yTop = toY(p.position[1] + p.size[1] / 2);
+        const yBottom = toY(p.position[1] - p.size[1] / 2);
+        return {
+          id: p.id,
+          isDoor: p.role === 'door',
+          hinge,
+          xL,
+          xR,
+          yTop,
+          yBottom,
+          widthSvg: p.size[0] * scale,
+        };
+      });
+  }, [mod, catalog, frontsDisplay, geometry]);
 
   const { cx, cy, bw, bh } = useMemo(() => {
     const b = geometry.contentBounds;
@@ -466,7 +507,12 @@ export const Furniture2DView = memo(function Furniture2DView({ mod, className = 
   const { zoom, panX, panY } = viewport;
 
   const canDeleteSelection = useMemo(() => {
-    if (!selectedPick || selectedPick.type === 'module' || selectedPick.type === 'panel') {
+    if (
+      !selectedPick ||
+      selectedPick.type === 'module' ||
+      selectedPick.type === 'panel' ||
+      selectedPick.type === 'front'
+    ) {
       return false;
     }
     if (selectedPick.type === 'compartment') return mod.compartments.length > 1;
@@ -571,7 +617,10 @@ export const Furniture2DView = memo(function Furniture2DView({ mod, className = 
           >
             Ajustar vista
           </button>
-          {selectedPick && selectedPick.type !== 'module' && selectedPick.type !== 'panel' ? (
+          {selectedPick &&
+          selectedPick.type !== 'module' &&
+          selectedPick.type !== 'panel' &&
+          selectedPick.type !== 'front' ? (
             <div className="flex flex-wrap items-center gap-1 border-l border-stone-200 pl-2">
               <button
                 type="button"
@@ -1249,6 +1298,105 @@ export const Furniture2DView = memo(function Furniture2DView({ mod, className = 
                     strokeWidth={1.5}
                     style={{ cursor: 'row-resize', pointerEvents: 'none' }}
                   />,
+                )}
+              </g>
+            );
+          })}
+
+          {fronts.map((f) => {
+            const active = selectedPick?.type === 'front' && selectedPick.panelId === f.id;
+            const stroke = active ? '#0ea5e9' : '#6b7280';
+            const sw = (active ? 2.4 : 1.2) / eff;
+            const w = f.xR - f.xL;
+            const h = f.yBottom - f.yTop;
+            const xHinge = f.hinge === 'left' ? f.xL : f.xR;
+            const xFree = f.hinge === 'left' ? f.xR : f.xL;
+            const midY = (f.yTop + f.yBottom) / 2;
+            const handleHalf = Math.min(w * 0.12, 14 / eff);
+            const handleY = f.yTop + Math.min(h * 0.18, 12 / eff);
+            return (
+              <g key={`front-${f.id}`}>
+                <rect
+                  x={f.xL}
+                  y={f.yTop}
+                  width={Math.max(0, w)}
+                  height={Math.max(0, h)}
+                  fill={active ? '#bae6fd' : 'none'}
+                  fillOpacity={active ? 0.25 : 0}
+                  stroke={stroke}
+                  strokeWidth={sw}
+                  style={{ pointerEvents: 'none' }}
+                />
+                {f.isDoor ? (
+                  <>
+                    <line
+                      x1={xHinge}
+                      y1={f.yTop}
+                      x2={xFree}
+                      y2={midY}
+                      stroke={stroke}
+                      strokeWidth={sw * 0.8}
+                      strokeDasharray={`${5 / eff} ${4 / eff}`}
+                      style={{ pointerEvents: 'none' }}
+                    />
+                    <line
+                      x1={xHinge}
+                      y1={f.yBottom}
+                      x2={xFree}
+                      y2={midY}
+                      stroke={stroke}
+                      strokeWidth={sw * 0.8}
+                      strokeDasharray={`${5 / eff} ${4 / eff}`}
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  </>
+                ) : (
+                  <line
+                    x1={(f.xL + f.xR) / 2 - handleHalf}
+                    y1={handleY}
+                    x2={(f.xL + f.xR) / 2 + handleHalf}
+                    y2={handleY}
+                    stroke={stroke}
+                    strokeWidth={sw * 2}
+                    strokeLinecap="round"
+                    style={{ pointerEvents: 'none' }}
+                  />
+                )}
+                {handleFixed(
+                  f.xL,
+                  f.yTop,
+                  <g
+                    data-front-hit={f.id}
+                    style={{ cursor: 'pointer' }}
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      e.stopPropagation();
+                      selectModule(mod.id);
+                      setFurniturePick({ type: 'front', panelId: f.id });
+                    }}
+                  >
+                    <rect
+                      x={f.xL + 3}
+                      y={f.yTop + 3}
+                      width={14}
+                      height={14}
+                      rx={3}
+                      fill={active ? '#0ea5e9' : '#ffffff'}
+                      stroke={active ? '#0369a1' : '#6b7280'}
+                      strokeWidth={1}
+                    />
+                    <text
+                      x={f.xL + 10}
+                      y={f.yTop + 13.5}
+                      textAnchor="middle"
+                      fontSize={10}
+                      fontWeight={700}
+                      fill={active ? '#ffffff' : '#374151'}
+                      style={{ pointerEvents: 'none' }}
+                    >
+                      {f.isDoor ? 'P' : 'C'}
+                    </text>
+                  </g>,
                 )}
               </g>
             );

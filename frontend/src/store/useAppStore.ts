@@ -14,7 +14,8 @@ import * as api from '@/services/api';
 import { NO_MATERIALS_MESSAGE, selectFurnitureCatalog } from '@/lib/boardCatalog';
 import { ApiError } from '@/services/errors';
 import type { FurnitureBuilderType, FurnitureModule } from '@core/types';
-import { getFurnitureTemplate } from '@core/templates';
+import { defaultFrontsForTemplate, getFurnitureTemplate } from '@core/templates';
+import { shelvesInsideFrontZone } from '@core/fronts';
 import {
   addCompartment as addCompartmentStruct,
   addShelfAtFloorY,
@@ -55,7 +56,9 @@ export type FurniturePick =
   | {
       type: 'panel';
       panelId: 'panel-left' | 'panel-right' | 'panel-bottom' | 'panel-top';
-    };
+    }
+  /** Puerta o frente de cajón (`front-{cid}-z{n}[-l|-r]`). */
+  | { type: 'front'; panelId: string };
 
 export type LoadingKey =
   | 'workspace'
@@ -115,8 +118,12 @@ export type FurnitureModuleUpdate = Partial<
     | 'posZ'
     | 'materialConfig'
     | 'edgeConfig'
+    | 'fronts'
   >
 >;
+
+/** Cómo se dibujan los frentes (puertas y cajones) en el viewport 3D. */
+export type FrontsDisplay = 'visible' | 'transparent' | 'hidden';
 
 export type WorkspaceMode = 'furniture' | 'scene';
 
@@ -212,6 +219,11 @@ type AppState = {
     yFloorM: number,
   ) => void;
   removeShelfFromModule: (moduleId: string, compartmentId: string, boundaryIndex: number) => void;
+  /** Quita las baldas que caen dentro de una zona de frente (de la más alta a la más baja). */
+  removeShelvesInFrontZone: (moduleId: string, compartmentId: string, zoneIndex: number) => void;
+  /** Cómo se ven los frentes en el viewport 3D. */
+  frontsDisplay: FrontsDisplay;
+  setFrontsDisplay: (mode: FrontsDisplay) => void;
   /** Inserta balda a mitad del tramo vertical indicado. */
   addShelfMidInSectionInModule: (
     moduleId: string,
@@ -496,6 +508,23 @@ export const useAppStore = create<AppState>((set, get) => ({
     get().updateFurnitureModule(moduleId, { compartments: next });
   },
 
+  frontsDisplay: 'visible',
+  setFrontsDisplay: (mode) => set({ frontsDisplay: mode }),
+
+  removeShelvesInFrontZone: (moduleId, compartmentId, zoneIndex) => {
+    const m = get().furnitureModules.find((x) => x.id === moduleId);
+    if (!m) return;
+    // De la junta más alta a la más baja: quitar una no cambia el índice de las de abajo.
+    const boundaries = shelvesInsideFrontZone(m, compartmentId, zoneIndex).sort((a, b) => b - a);
+    if (boundaries.length === 0) return;
+    const innerClear = compartmentInnerClearM(m);
+    let comps = m.compartments;
+    for (const b of boundaries) {
+      comps = removeShelfAtBoundary(comps, compartmentId, b, innerClear);
+    }
+    get().updateFurnitureModule(moduleId, { compartments: comps });
+  },
+
   addShelfMidInSectionInModule: (moduleId, compartmentId, sectionIndex) => {
     const m = get().furnitureModules.find((x) => x.id === moduleId);
     if (!m) return;
@@ -509,7 +538,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       fp.moduleId !== moduleId ||
       !fp.pick ||
       fp.pick.type === 'module' ||
-      fp.pick.type === 'panel'
+      fp.pick.type === 'panel' ||
+      fp.pick.type === 'front'
     )
       return;
     const m = get().furnitureModules.find((x) => x.id === moduleId);
@@ -634,6 +664,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         posZ: snapToGrid(clamped.posZ),
         frameColor: tpl.frameColor,
         materialConfig: defaultMaterialConfig(catalog),
+        fronts: defaultFrontsForTemplate(type, compartments, tpl.defaultHeight),
       },
       catalog,
     );

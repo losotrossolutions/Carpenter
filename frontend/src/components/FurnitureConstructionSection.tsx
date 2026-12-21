@@ -21,11 +21,13 @@ const BACK_TYPE_LABELS: Record<BackType, string> = {
 /** Diferencia máxima (m) entre el espesor escrito y el del material antes de soltar el material. */
 const MATERIAL_THICKNESS_TOLERANCE_M = 0.0005;
 
-const CONTROL_CLASS =
+export const CONTROL_CLASS =
   'w-full rounded-lg border border-surface-border bg-white px-3 py-2 text-sm text-ink outline-none ring-accent ring-offset-2 transition focus:ring-2';
-const LABEL_CLASS = 'mb-1 block text-xs font-medium uppercase tracking-wide text-ink-muted';
+export const LABEL_CLASS = 'mb-1 block text-xs font-medium uppercase tracking-wide text-ink-muted';
 
 type LimitedFieldProps = {
+  /** Deshabilita el campo (p. ej. una zona única no tiene alto editable). */
+  disabled?: boolean;
   label: string;
   value: number;
   limits: { min: number; max: number };
@@ -34,7 +36,14 @@ type LimitedFieldProps = {
 };
 
 /** Campo de medida con texto local: guarda con debounce solo valores dentro de los límites. */
-function LimitedField({ label, value, limits, unit, onCommit }: LimitedFieldProps) {
+export function LimitedField({
+  label,
+  value,
+  limits,
+  unit,
+  onCommit,
+  disabled = false,
+}: LimitedFieldProps) {
   const [text, setText] = useState(() => formatMetersForDisplay(value, unit));
   const timer = useRef<number | null>(null);
   const onCommitRef = useRef(onCommit);
@@ -85,6 +94,7 @@ function LimitedField({ label, value, limits, unit, onCommit }: LimitedFieldProp
         type="text"
         inputMode="decimal"
         className={CONTROL_CLASS}
+        disabled={disabled}
         value={text}
         onChange={(e) => onChange(e.target.value)}
         onBlur={settle}
@@ -150,6 +160,8 @@ function ConstructionFields({ module }: Props) {
   const setShelfSetback = (frontSetback: number) =>
     update((c) => ({ ...c, shelves: { ...c.shelves, frontSetback } }));
 
+  const setFrontGap = (gap: number) => update((c) => ({ ...c, fronts: { ...c.fronts, gap } }));
+
   return (
     <div className="space-y-2">
       <label className="block">
@@ -206,6 +218,14 @@ function ConstructionFields({ module }: Props) {
         limits={CONSTRUCTION_LIMITS.shelfFrontSetback}
         unit={unit}
         onCommit={setShelfSetback}
+      />
+
+      <LimitedField
+        label={`Luz de frentes (${suffix})`}
+        value={construction.fronts.gap}
+        limits={CONSTRUCTION_LIMITS.frontGap}
+        unit={unit}
+        onCommit={setFrontGap}
       />
     </div>
   );

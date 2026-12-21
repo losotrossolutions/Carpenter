@@ -248,6 +248,7 @@ describe('normalizeFurnitureModule', () => {
             grooveOffset: between(-0.01, 0.08),
           },
           shelves: { frontSetback: between(-0.01, 0.2), widthClearance: between(-0.001, 0.01) },
+          fronts: { gap: between(0, 0.01) },
         },
         materialConfig: {
           defaultMaterialId: ids[Math.floor(rand() * ids.length)],

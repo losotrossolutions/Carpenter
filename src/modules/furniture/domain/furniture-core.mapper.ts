@@ -7,6 +7,7 @@ import type {
   FurnitureBuilderType,
   FurnitureCompartment,
   FurnitureConstruction,
+  FurnitureFronts,
   FurnitureMaterialConfig,
   FurnitureModule,
 } from '@core/types';
@@ -65,6 +66,7 @@ export function furnitureToCoreModule(
       materialConfig: row.materialConfig as unknown as FurnitureMaterialConfig,
       construction: row.construction as unknown as FurnitureConstruction,
       edgeConfig: row.edgeConfig as unknown as EdgeConfig,
+      fronts: row.fronts as unknown as FurnitureFronts,
     },
     catalog,
   );

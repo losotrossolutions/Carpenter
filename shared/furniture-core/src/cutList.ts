@@ -1,4 +1,5 @@
 import { resolveConstruction } from './construction';
+import { frontPanelId, hingeCount } from './fronts';
 import { buildFurniturePanels, type PanelRole, type PanelSpec } from './geometry';
 import { resolveBoardMaterialId } from './materials';
 import { resolvePanelEdges } from './edges';
@@ -56,6 +57,12 @@ export function labelForPanel(p: PanelSpec): string {
     }
     case 'shelf':
       return 'Balda';
+    case 'door':
+      if (p.id.endsWith('-l')) return 'Puerta hoja I';
+      if (p.id.endsWith('-r')) return 'Puerta hoja D';
+      return 'Puerta';
+    case 'drawerFront':
+      return 'Frente de cajón';
     default:
       return p.id;
   }
@@ -77,6 +84,9 @@ function panelAxes(role: PanelRole): [0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2] {
     case 'divider':
       return [0, 1, 2];
     case 'back':
+    case 'door':
+    case 'drawerFront':
+      // Espesor en Z, largo horizontal (X) y ancho vertical (Y).
       return [2, 0, 1];
     default:
       return [1, 0, 2];
@@ -88,6 +98,18 @@ function mmText(m: number): string {
   return String(Math.round(m * 1e4) / 10).replace('.', ',');
 }
 
+/** Lado de las bisagras de una puerta (`izquierdo` / `derecho`) según su id de pieza. */
+function hingeSideText(mod: FurnitureModule, panelId: string): 'izquierdo' | 'derecho' {
+  if (panelId.endsWith('-r')) return 'derecho';
+  if (panelId.endsWith('-l')) return 'izquierdo';
+  for (const c of mod.compartments) {
+    const zones = mod.fronts?.[c.id] ?? [];
+    const n = zones.findIndex((_, i) => frontPanelId(c.id, i) === panelId);
+    if (n >= 0) return zones[n].hinge === 'right' ? 'derecho' : 'izquierdo';
+  }
+  return 'izquierdo';
+}
+
 /**
  * Despiece del mueble: una pieza por panel, sin los volúmenes de picking (`compartmentHit`).
  * Los ejes de espesor, largo y ancho dependen del rol (ver `CutPiece`). La medida de corte
@@ -97,7 +119,7 @@ export function buildCutList(mod: FurnitureModule, catalog: FurnitureCatalog): C
   const pieces: CutPiece[] = [];
   const { back } = resolveConstruction(mod);
   const grooveNote = `Ranura trasera ${mmText(back.grooveDepth)} mm a ${mmText(back.grooveOffset)} mm del canto`;
-  for (const p of buildFurniturePanels(mod)) {
+  for (const p of buildFurniturePanels(mod, catalog)) {
     if (p.role === 'compartmentHit') continue;
     const [tAxis, lAxis, wAxis] = panelAxes(p.role);
     const thicknessM = roundM(p.size[tAxis]);
@@ -113,6 +135,14 @@ export function buildCutList(mod: FurnitureModule, catalog: FurnitureCatalog): C
     const grooved =
       back.type === 'grooved' &&
       (p.role === 'sideLeft' || p.role === 'sideRight' || p.role === 'top' || p.role === 'bottom');
+    const notes = grooved ? [grooveNote] : [];
+    if (p.role === 'door') {
+      // Alto del frente = ancho de pieza (eje Y). La hoja -l bisagra a la izquierda y la -r a la derecha.
+      const side = hingeSideText(mod, p.id);
+      notes.push(
+        `Perforación bisagra Ø35 mm a 22 mm del canto (×${hingeCount(finishedWidthM)}), lado ${side}`,
+      );
+    }
     pieces.push({
       moduleId: mod.id,
       panelId: p.id,
@@ -127,7 +157,7 @@ export function buildCutList(mod: FurnitureModule, catalog: FurnitureCatalog): C
       materialId: resolveBoardMaterialId(mod, p, catalog),
       // Se redondea a 1e-10 para que el backend, al pasarlo a Decimal, obtenga el mismo importe.
       areaM2: Math.round(lengthM * widthM * 1e10) / 1e10,
-      ...(grooved ? { notes: [grooveNote] } : {}),
+      ...(notes.length > 0 ? { notes } : {}),
     });
   }
   return pieces;

@@ -236,6 +236,7 @@ describe('FurnitureService', () => {
         grooveOffset: 0.02,
       },
       shelves: { frontSetback: 0.03, widthClearance: 0.002 },
+      fronts: { gap: 0.004 },
     };
 
     it('create sin construction guarda la de por defecto y hasBackPanel true', async () => {
@@ -411,6 +412,138 @@ describe('FurnitureService', () => {
         defaultEdgeBandingId: EDGE_ID,
         overrides: { 'panel-left': { L2: EDGE_ID } },
       });
+    });
+  });
+
+  describe('frentes', () => {
+    const FRONT_MATERIAL_ID = '88888888-8888-4888-8888-888888888888';
+    const door = (id: string, height: number, hinge?: 'left' | 'right' | 'double') => ({
+      id,
+      height,
+      kind: 'door' as const,
+      ...(hinge ? { hinge } : {}),
+    });
+
+    it('create sin fronts guarda {} y schemaVersion 3', async () => {
+      const { service, repository } = setup({});
+      await service.create(buildDto());
+      const saved = repository.create.mock.calls[0][0];
+      expect(saved.fronts).toEqual({});
+      expect(saved.schemaVersion).toBe(3);
+    });
+
+    it('create guarda los frentes normalizados como objeto plano', async () => {
+      const { service, repository } = setup({});
+      await service.create({
+        ...buildDto(),
+        fronts: {
+          c1: [door('z1', 0.2, 'right'), door('z2', 0.2)],
+          fantasma: [door('z3', 0.8, 'left')],
+        },
+      });
+      const saved = repository.create.mock.calls[0][0].fronts;
+      expect(Object.keys(saved)).toEqual(['c1']);
+      expect(saved.c1.map((z: { height: number }) => z.height)).toEqual([0.4, 0.4]);
+      expect(saved.c1.map((z: { hinge: string }) => z.hinge)).toEqual(['right', 'left']);
+      expect(Object.getPrototypeOf(saved)).toBe(Object.prototype);
+    });
+
+    it('responde 400 si el material de frentes no existe (create y update)', async () => {
+      const error = new BadRequestException(`Material with id ${FRONT_MATERIAL_ID} not found`);
+      const materialConfig = { ...buildDto().materialConfig, frontsMaterialId: FRONT_MATERIAL_ID };
+      const { service, repository } = setup({});
+      await expect(service.create({ ...buildDto(), materialConfig })).rejects.toThrow(error);
+      expect(repository.create).not.toHaveBeenCalled();
+      const other = setup({ existing: true });
+      await expect(other.service.update(FURNITURE_ID, { materialConfig })).rejects.toThrow(error);
+    });
+
+    it('responde 400 si un override de frente apunta a un material inexistente', async () => {
+      const { service } = setup({});
+      const base = buildDto().materialConfig;
+      const materialConfig = {
+        ...base,
+        overrides: { ...base.overrides, fronts: { 'front-c1-z0': FRONT_MATERIAL_ID } },
+      };
+      await expect(service.create({ ...buildDto(), materialConfig })).rejects.toThrow(
+        new BadRequestException(`Material with id ${FRONT_MATERIAL_ID} not found`),
+      );
+    });
+
+    it('guarda el material de frentes y sus overrides cuando existen', async () => {
+      const { service, repository } = setup({
+        materials: [MATERIAL_ID, OTHER_MATERIAL_ID, FRONT_MATERIAL_ID],
+      });
+      const base = buildDto().materialConfig;
+      await service.create({
+        ...buildDto(),
+        fronts: { c1: [door('z1', 0.8, 'left')] },
+        materialConfig: {
+          ...base,
+          frontsMaterialId: FRONT_MATERIAL_ID,
+          overrides: { ...base.overrides, fronts: { 'front-c1-z0': OTHER_MATERIAL_ID } },
+        },
+      });
+      const saved = repository.create.mock.calls[0][0].materialConfig;
+      expect(saved.frontsMaterialId).toBe(FRONT_MATERIAL_ID);
+      expect(saved.overrides.fronts).toEqual({ 'front-c1-z0': OTHER_MATERIAL_ID });
+    });
+
+    it('update de otro campo conserva los frentes guardados', async () => {
+      const { service, repository } = setup({ existing: true });
+      repository.findById.mockResolvedValue(
+        existingRow({ fronts: { c1: [door('z1', 0.8, 'left')], c2: [door('z2', 0.8, 'right')] } }),
+      );
+      await service.update(FURNITURE_ID, { posX: 2 });
+      const data = repository.update.mock.calls[0][1];
+      expect(data.fronts.c2[0]).toEqual({ id: 'z2', height: 0.8, kind: 'door', hinge: 'right' });
+      expect(Object.keys(data.fronts)).toEqual(['c1', 'c2']);
+      expect(data.schemaVersion).toBe(3);
+    });
+
+    it('update con fronts los reemplaza', async () => {
+      const { service, repository } = setup({ existing: true });
+      repository.findById.mockResolvedValue(existingRow({ fronts: { c1: [door('z1', 0.8)] } }));
+      await service.update(FURNITURE_ID, { fronts: { c2: [door('z9', 0.8, 'double')] } });
+      const data = repository.update.mock.calls[0][1];
+      expect(Object.keys(data.fronts)).toEqual(['c2']);
+      expect(data.fronts.c2[0].hinge).toBe('double');
+    });
+
+    it('cambiar el alto reescala los frentes guardados', async () => {
+      const { service, repository } = setup({ existing: true });
+      repository.findById.mockResolvedValue(
+        existingRow({
+          fronts: { c1: [door('z1', 0.2, 'left'), door('z2', 0.6, 'left')] },
+        }),
+      );
+      await service.update(FURNITURE_ID, { height: 1.6 });
+      const data = repository.update.mock.calls[0][1];
+      const heights = data.fronts.c1.map((z: { height: number }) => z.height);
+      expect(heights[0]).toBeCloseTo(0.4, 9);
+      expect(heights[1]).toBeCloseTo(1.2, 9);
+    });
+
+    it('quitar un vano descarta sus frentes', async () => {
+      const { service, repository } = setup({ existing: true });
+      repository.findById.mockResolvedValue(
+        existingRow({ fronts: { c1: [door('z1', 0.8)], c2: [door('z2', 0.8)] } }),
+      );
+      await service.update(FURNITURE_ID, {
+        compartments: [{ id: 'c1', width: 0.6, sections: [{ id: 's1', height: 0.764 }] }],
+      });
+      expect(Object.keys(repository.update.mock.calls[0][1].fronts)).toEqual(['c1']);
+    });
+
+    it('getCutList incluye los frentes del mueble guardado', async () => {
+      const { service, repository } = setup({ existing: true });
+      repository.findById.mockResolvedValue(
+        existingRow({ fronts: { c1: [door('z1', 0.8, 'left')] } }),
+      );
+      const pieces = await service.getCutList(FURNITURE_ID);
+      const front = pieces.find((p) => p.panelId === 'front-c1-z0');
+      expect(front?.role).toBe('door');
+      expect(front?.notes?.[0]).toContain('Perforación bisagra');
     });
   });
 

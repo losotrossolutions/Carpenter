@@ -5,7 +5,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import type { FurnitureModule } from '@/store/furnitureTypes';
 import { useAppStore } from '@/store/useAppStore';
-import type { FurniturePick } from '@/store/useAppStore';
+import type { FrontsDisplay, FurniturePick } from '@/store/useAppStore';
 import { FurnitureMesh } from '@/components/FurnitureMesh';
 import { DimensionLabels } from '@/components/DimensionLabels';
 
@@ -16,6 +16,12 @@ const FURNITURE_VIEWPORT_INITIAL_CAMERA = {
   near: 0.06,
   far: 120,
 };
+
+const FRONTS_DISPLAY_OPTIONS: { value: FrontsDisplay; label: string }[] = [
+  { value: 'visible', label: 'visibles' },
+  { value: 'transparent', label: 'transparentes' },
+  { value: 'hidden', label: 'ocultos' },
+];
 
 function applyDefaultFurnitureViewportFrame(
   camera: THREE.PerspectiveCamera,
@@ -353,6 +359,8 @@ export function FurnitureViewport({ className = '' }: Props) {
   const orbitRef = useRef<OrbitControlsImpl>(null);
   const resetFurnitureSubPick = useAppStore((s) => s.resetFurnitureSubPick);
   const requestFurnitureViewportFocus = useAppStore((s) => s.requestFurnitureViewportFocus);
+  const frontsDisplay = useAppStore((s) => s.frontsDisplay);
+  const setFrontsDisplay = useAppStore((s) => s.setFrontsDisplay);
 
   const sceneSelectedModuleId = useAppStore((s) => s.sceneSelectedModuleId);
   const mod = useAppStore((s) =>
@@ -373,6 +381,29 @@ export function FurnitureViewport({ className = '' }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/90 bg-white/90 px-3 py-2">
         <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-600">Vista 3D</h4>
         <div className="flex items-center gap-2">
+          <div
+            data-fronts-display
+            role="group"
+            aria-label="Frentes"
+            className="flex items-center gap-1 rounded-md border border-stone-200 bg-stone-50 px-1 py-0.5"
+          >
+            <span className="px-1 text-[10px] font-medium text-stone-600">Frentes:</span>
+            {FRONTS_DISPLAY_OPTIONS.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                aria-pressed={frontsDisplay === o.value}
+                onClick={() => setFrontsDisplay(o.value)}
+                className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                  frontsDisplay === o.value
+                    ? 'bg-accent text-white'
+                    : 'text-stone-700 hover:bg-white'
+                }`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             onClick={() => requestFurnitureViewportFocus()}

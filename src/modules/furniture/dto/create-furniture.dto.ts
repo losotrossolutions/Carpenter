@@ -22,7 +22,7 @@ import {
   ValidationOptions,
 } from 'class-validator';
 import { CONSTRUCTION_LIMITS, EDGE_SIDES } from '@core/types';
-import type { EdgeSide } from '@core/types';
+import type { EdgeSide, FrontZone } from '@core/types';
 
 export const FURNITURE_TYPES = ['base_cabinet', 'wall_cabinet', 'tall_cabinet', 'drawer_unit'];
 
@@ -84,6 +84,56 @@ function IsEdgeOverrides(options?: ValidationOptions): PropertyDecorator {
   );
 }
 
+const FRONT_KINDS = ['open', 'door', 'drawer'];
+const DOOR_HINGES = ['left', 'right', 'double'];
+const FRONT_ZONE_KEYS = ['id', 'height', 'kind', 'hinge'];
+
+function isFrontZone(zone: unknown): boolean {
+  if (!isPlainObject(zone)) return false;
+  if (!Object.keys(zone).every((k) => FRONT_ZONE_KEYS.includes(k))) return false;
+  const { id, height, kind, hinge } = zone;
+  return (
+    typeof id === 'string' &&
+    id.length > 0 &&
+    id.length <= 100 &&
+    typeof height === 'number' &&
+    Number.isFinite(height) &&
+    height > 0 &&
+    height <= 10 &&
+    typeof kind === 'string' &&
+    FRONT_KINDS.includes(kind) &&
+    (hinge === undefined || (typeof hinge === 'string' && DOOR_HINGES.includes(hinge)))
+  );
+}
+
+/**
+ * Plain object keyed by compartment id (max 50, non-empty keys up to 100 chars) whose values are
+ * arrays (max 20) of front zones: `{ id, height, kind, hinge? }` and nothing else.
+ */
+function IsFronts(options?: ValidationOptions): PropertyDecorator {
+  return ValidateBy(
+    {
+      name: 'isFronts',
+      validator: {
+        validate: (value: unknown) =>
+          isPlainObject(value) &&
+          Object.keys(value).length <= 50 &&
+          Object.entries(value).every(
+            ([compartmentId, zones]) =>
+              compartmentId.length > 0 &&
+              compartmentId.length <= 100 &&
+              Array.isArray(zones) &&
+              zones.length <= 20 &&
+              zones.every(isFrontZone),
+          ),
+        defaultMessage: () =>
+          '$property must map compartment ids to arrays of front zones (id, height, kind, hinge?)',
+      },
+    },
+    options,
+  );
+}
+
 export class FurnitureSectionDto {
   @IsString()
   @IsNotEmpty()
@@ -127,11 +177,22 @@ export class FurnitureMaterialOverridesDto {
   @IsObject()
   @IsUuidRecord()
   compartments: Record<string, string>;
+
+  /** Optional so clients that predate fronts keep working. */
+  @IsOptional()
+  @IsObject()
+  @IsUuidRecord()
+  fronts?: Record<string, string>;
 }
 
 export class FurnitureMaterialConfigDto {
   @IsUUID()
   defaultMaterialId: string;
+
+  /** Default material of the fronts; the body's when missing. */
+  @IsOptional()
+  @IsUUID()
+  frontsMaterialId?: string;
 
   @IsObject()
   @ValidateNested()
@@ -175,6 +236,13 @@ export class FurnitureShelvesConstructionDto {
   widthClearance: number;
 }
 
+export class FurnitureFrontsConstructionDto {
+  @IsNumber()
+  @Min(CONSTRUCTION_LIMITS.frontGap.min)
+  @Max(CONSTRUCTION_LIMITS.frontGap.max)
+  gap: number;
+}
+
 export class FurnitureConstructionDto {
   @IsObject()
   @ValidateNested()
@@ -185,6 +253,13 @@ export class FurnitureConstructionDto {
   @ValidateNested()
   @Type(() => FurnitureShelvesConstructionDto)
   shelves: FurnitureShelvesConstructionDto;
+
+  /** Optional only when undefined (clients that predate fronts); null is rejected. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FurnitureFrontsConstructionDto)
+  fronts?: FurnitureFrontsConstructionDto;
 }
 
 export class FurnitureEdgeConfigDto {
@@ -274,4 +349,10 @@ export class CreateFurnitureDto {
   @ValidateNested()
   @Type(() => FurnitureEdgeConfigDto)
   edgeConfig?: FurnitureEdgeConfigDto;
+
+  /** Front zones by compartment id. Optional only when undefined: null is rejected (400). */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @IsFronts()
+  fronts?: Record<string, FrontZone[]>;
 }

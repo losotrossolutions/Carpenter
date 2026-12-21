@@ -5,6 +5,7 @@ import type { PanelRole } from '@core/geometry';
 import { resolvePanelEdges, setPanelEdge } from '@core/edges';
 import { buildCutList } from '@core/cutList';
 import { selectFurnitureCatalog } from '@/lib/boardCatalog';
+import { frontKindOfPanel } from '@/lib/frontPanels';
 import { formatArs } from '@/lib/formatMoney';
 import { formatMetersForDisplay } from '@/lib/dimensionInput';
 import { useAppStore } from '@/store/useAppStore';
@@ -17,7 +18,7 @@ type Props = {
 
 const VARIOS = '__varios__';
 
-function roleForPanelId(panelId: string): PanelRole | null {
+function roleForPanelId(panelId: string, module: FurnitureModule): PanelRole | null {
   switch (panelId) {
     case 'panel-left':
       return 'sideLeft';
@@ -32,11 +33,18 @@ function roleForPanelId(panelId: string): PanelRole | null {
   }
   if (/^separator-\d+$/.test(panelId)) return 'divider';
   if (/^shelf-b\d+-.+$/.test(panelId)) return 'shelf';
+  const frontKind = frontKindOfPanel(module, panelId);
+  if (frontKind === 'door') return 'door';
+  if (frontKind === 'drawer') return 'drawerFront';
   return null;
 }
 
 /** Nombre de cada lado: en laterales y tabiques los extremos son abajo/arriba. */
 function sideLabel(side: EdgeSide, role: PanelRole): string {
+  // En un frente el largo es el ancho de la pieza: L1 queda abajo y L2 arriba.
+  if (role === 'door' || role === 'drawerFront') {
+    return { L1: 'L1 · Abajo', L2: 'L2 · Arriba', A1: 'A1 · Izquierda', A2: 'A2 · Derecha' }[side];
+  }
   if (side === 'L1') return 'L1 · Frente';
   if (side === 'L2') return 'L2 · Atrás';
   const vertical = role === 'sideLeft' || role === 'sideRight' || role === 'divider';
@@ -49,7 +57,7 @@ export function PieceEdgesSection({ module, panelId }: Props) {
   const catalog = useAppStore(selectFurnitureCatalog);
   const unit = useAppStore((s) => s.dimensionDisplayUnit);
   const updateFurnitureModule = useAppStore((s) => s.updateFurnitureModule);
-  const role = roleForPanelId(panelId);
+  const role = roleForPanelId(panelId, module);
   /** Último tipo elegido para esta pieza cuando no hay ningún lado con canto. */
   const [remembered, setRemembered] = useState<string | null>(null);
 

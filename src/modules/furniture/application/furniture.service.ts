@@ -14,6 +14,7 @@ import type {
   FurnitureCatalog,
   FurnitureCompartment,
   FurnitureConstruction,
+  FurnitureFronts,
   FurnitureMaterialConfig,
   FurnitureModule,
 } from '@core/types';
@@ -29,6 +30,9 @@ import {
   FurnitureMaterialConfigDto,
 } from '../dto/create-furniture.dto';
 import { UpdateFurnitureDto } from '../dto/update-furniture.dto';
+
+/** Shape of the stored Json columns: 3 = with fronts. */
+const SCHEMA_VERSION = 3;
 
 export type ProjectCutList = { rows: CutListRow[]; summary: CutListSummary };
 
@@ -61,6 +65,7 @@ export class FurnitureService {
         materialConfig: dto.materialConfig as FurnitureMaterialConfig,
         construction: dto.construction as FurnitureConstruction | undefined,
         edgeConfig: dto.edgeConfig as EdgeConfig | undefined,
+        fronts: dto.fronts as FurnitureFronts | undefined,
       },
       catalog,
     );
@@ -82,6 +87,8 @@ export class FurnitureService {
         materialConfig: toPlain(mod.materialConfig),
         construction: toPlain(mod.construction),
         edgeConfig: toPlain(mod.edgeConfig),
+        fronts: toPlain(mod.fronts),
+        schemaVersion: SCHEMA_VERSION,
       });
     } catch (e) {
       if (prismaCode(e) === 'P2002') {
@@ -158,11 +165,13 @@ export class FurnitureService {
         materialConfig: (dto.materialConfig ??
           current.materialConfig) as unknown as FurnitureMaterialConfig,
         edgeConfig: (dto.edgeConfig ?? current.edgeConfig) as unknown as EdgeConfig,
+        fronts: (dto.fronts ?? current.fronts) as unknown as FurnitureFronts,
       },
       catalog,
     );
-    // Geometry fields, construction, hasBackPanel and edgeConfig are always saved normalized and
-    // together (they must never contradict, e.g. overrides of removed panels are dropped); the
+    // Geometry fields, construction, hasBackPanel, edgeConfig and fronts are always saved
+    // normalized and together (they must never contradict, e.g. overrides of removed panels are
+    // dropped and front zones are rescaled when the height changes); the
     // rest only when sent, so a concurrent PATCH of another field is not overwritten.
     const data: UpdateFurnitureData = {
       type: dto.type,
@@ -179,6 +188,8 @@ export class FurnitureService {
       materialConfig: toPlain(mod.materialConfig),
       construction: toPlain(mod.construction),
       edgeConfig: toPlain(mod.edgeConfig),
+      fronts: toPlain(mod.fronts),
+      schemaVersion: SCHEMA_VERSION,
     };
     try {
       return await this.furnitureRepository.update(id, data);

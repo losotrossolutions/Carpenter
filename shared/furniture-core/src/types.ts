@@ -29,6 +29,8 @@ export type FurnitureShelfLegacy = {
 /** Acabado de tablero: material por defecto y sustituciones por id de pieza (ver geometría). */
 export type FurnitureMaterialConfig = {
   defaultMaterialId: string;
+  /** Material por defecto de los frentes; si falta, el del cuerpo. */
+  frontsMaterialId?: string;
   overrides: {
     /** p. ej. panel-left, separator-1, … */
     panels: Record<string, string>;
@@ -36,8 +38,26 @@ export type FurnitureMaterialConfig = {
     shelves: Record<string, string>;
     /** id de FurnitureCompartment (interior de vano) o `comp-hit-{cid}-s{idx}` por sección */
     compartments: Record<string, string>;
+    /** Clave = id de panel de frente `front-{cid}-z{n}[-l|-r]`. Si falta (datos viejos), `{}`. */
+    fronts?: Record<string, string>;
   };
 };
+
+export type FrontKind = 'open' | 'door' | 'drawer';
+export type DoorHinge = 'left' | 'right' | 'double';
+
+/** Zona de frente de un vano, apilada de abajo hacia arriba. */
+export type FrontZone = {
+  id: string;
+  /** Alto de la zona (m). Las zonas de un vano suman el alto del mueble. */
+  height: number;
+  kind: FrontKind;
+  /** Solo puertas: lado de las bisagras, o doble hoja. */
+  hinge?: DoorHinge;
+};
+
+/** Clave = id de vano. Un vano ausente o sin zonas = abierto. */
+export type FurnitureFronts = Record<string, FrontZone[]>;
 
 /** Cómo se arma el mueble en el taller (medidas en m). */
 export type FurnitureConstruction = {
@@ -59,12 +79,17 @@ export type FurnitureConstruction = {
     /** Holgura total en el ancho de cada balda, para que entre sin forzar. */
     widthClearance: number;
   };
+  fronts: {
+    /** Luz de los frentes superpuestos (m): se reparte mitad por lado. */
+    gap: number;
+  };
 };
 
 /** Valores por defecto del taller. */
 export const DEFAULT_CONSTRUCTION: FurnitureConstruction = {
   back: { type: 'nailed', thickness: 0.003, grooveDepth: 0.008, grooveOffset: 0.015 },
   shelves: { frontSetback: 0.02, widthClearance: 0.001 },
+  fronts: { gap: 0.003 },
 };
 
 /** Límites de `FurnitureConstruction` (m): los comparten la normalización, el DTO y la UI. */
@@ -74,6 +99,7 @@ export const CONSTRUCTION_LIMITS = {
   grooveOffset: { min: 0, max: 0.05 },
   shelfFrontSetback: { min: 0, max: 0.1 },
   shelfWidthClearance: { min: 0, max: 0.005 },
+  frontGap: { min: 0.001, max: 0.006 },
 } as const;
 
 /**
@@ -118,6 +144,8 @@ export type FurnitureModule = {
   materialConfig?: FurnitureMaterialConfig;
   /** Tapacantos por pieza. Si falta, se rellena en `normalizeFurnitureModule`. */
   edgeConfig?: EdgeConfig;
+  /** Zonas de frente por vano. Si falta (datos viejos), se rellena con `{}` (todo abierto). */
+  fronts?: FurnitureFronts;
   /**
    * Solo lectura al cargar datos viejos; `normalizeFurnitureModule` convierte a `sections` y no persiste.
    */

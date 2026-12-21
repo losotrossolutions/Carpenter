@@ -196,6 +196,107 @@ describe('CreateFurnitureDto', () => {
     });
   });
 
+  describe('fronts', () => {
+    const MAT = '33333333-3333-4333-8333-333333333333';
+    const zone = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+      id: 'z1',
+      height: 0.7,
+      kind: 'door',
+      hinge: 'left',
+      ...over,
+    });
+
+    it('acepta frentes válidos, los conserva intactos y acepta la omisión', async () => {
+      const fronts = {
+        c1: [zone(), zone({ id: 'z2', kind: 'drawer', hinge: undefined }), zone({ id: 'z3', kind: 'open' })],
+      };
+      const out = (await run({ ...validPayload(), fronts })) as CreateFurnitureDto;
+      expect(out.fronts?.c1).toHaveLength(3);
+      expect(out.fronts?.c1[0]).toEqual({ id: 'z1', height: 0.7, kind: 'door', hinge: 'left' });
+      expect(Object.getPrototypeOf(out.fronts)).toBe(Object.prototype);
+      await expect(run(validPayload())).resolves.toBeDefined();
+      await expect(run({ ...validPayload(), fronts: {} })).resolves.toBeDefined();
+      await expect(run({ ...validPayload(), fronts: { c1: [] } })).resolves.toBeDefined();
+    });
+
+    it('rechaza fronts null', async () => {
+      await expect(run({ ...validPayload(), fronts: null })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it.each([
+      ['tipo desconocido', { c1: [zone({ kind: 'sliding' })] }],
+      ['bisagra inválida', { c1: [zone({ hinge: 'center' })] }],
+      ['campo extra en la zona', { c1: [zone({ extra: 1 })] }],
+      ['alto 0', { c1: [zone({ height: 0 })] }],
+      ['alto mayor que 10', { c1: [zone({ height: 11 })] }],
+      ['alto como texto', { c1: [zone({ height: '0.5' })] }],
+      ['id vacío', { c1: [zone({ id: '' })] }],
+      ['id de más de 100 caracteres', { c1: [zone({ id: 'x'.repeat(101) })] }],
+      ['zona que no es objeto', { c1: ['z'] }],
+      ['vano como objeto', { c1: zone() }],
+      ['frentes como array', [zone()]],
+      ['clave vacía', { '': [zone()] }],
+      ['clave de más de 100 caracteres', { ['x'.repeat(101)]: [zone()] }],
+      ['más de 20 zonas', { c1: Array.from({ length: 21 }, (_, i) => zone({ id: `z${i}` })) }],
+    ])('rechaza %s', async (_name, fronts) => {
+      await expect(run({ ...validPayload(), fronts })).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('acepta 20 zonas y rechaza más de 50 vanos', async () => {
+      const veinte = { c1: Array.from({ length: 20 }, (_, i) => zone({ id: `z${i}` })) };
+      await expect(run({ ...validPayload(), fronts: veinte })).resolves.toBeDefined();
+      const muchos: Record<string, unknown> = {};
+      for (let i = 0; i < 51; i++) muchos[`c${i}`] = [zone()];
+      await expect(run({ ...validPayload(), fronts: muchos })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it('construction.fronts es opcional, valida la luz y rechaza null y campos extra', async () => {
+      const base = {
+        back: { type: 'nailed', thickness: 0.003, grooveDepth: 0.008, grooveOffset: 0.015 },
+        shelves: { frontSetback: 0.02, widthClearance: 0.001 },
+      };
+      const con = (fronts: unknown) => run({ ...validPayload(), construction: { ...base, fronts } });
+      await expect(run({ ...validPayload(), construction: base })).resolves.toBeDefined();
+      await expect(con({ gap: 0.003 })).resolves.toBeDefined();
+      await expect(con({ gap: 0.001 })).resolves.toBeDefined();
+      await expect(con({ gap: 0.006 })).resolves.toBeDefined();
+      await expect(con({ gap: 0.0005 })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(con({ gap: 0.007 })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(con({})).rejects.toBeInstanceOf(BadRequestException);
+      await expect(con(null)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(con({ gap: 0.003, extra: 1 })).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('materialConfig acepta frontsMaterialId y overrides.fronts, y los rechaza mal formados', async () => {
+      const config = (extra: Record<string, unknown>, fronts?: unknown) => ({
+        defaultMaterialId: MAT,
+        overrides: {
+          panels: {},
+          shelves: {},
+          compartments: {},
+          ...(fronts === undefined ? {} : { fronts }),
+        },
+        ...extra,
+      });
+      await expect(
+        run({
+          ...validPayload(),
+          materialConfig: config({ frontsMaterialId: MAT }, { 'front-c1-z0': MAT }),
+        }),
+      ).resolves.toBeDefined();
+      await expect(
+        run({ ...validPayload(), materialConfig: config({ frontsMaterialId: 'no-uuid' }) }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        run({ ...validPayload(), materialConfig: config({}, { 'front-c1-z0': 'no-uuid' }) }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
   it('rechaza vanos vacíos o sin secciones', async () => {
     await expect(run({ ...validPayload(), compartments: [] })).rejects.toBeInstanceOf(
       BadRequestException,

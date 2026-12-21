@@ -1,6 +1,6 @@
 # 003 · Puertas, cajones y herrajes
 
-- **Estado:** Lista para implementar
+- **Estado:** Parte A implementada
 - **Prioridad:** 3 (sin frentes el mueble no está completo para presupuestar a un cliente)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/003-frentes`): parte A
   (frentes) y parte B (cajones y herrajes).
@@ -134,15 +134,33 @@ extremos y el centro del tabique entre vanos. Con `ancho de grilla` = distancia 
 
 ### Criterios de aceptación (A)
 
-- [ ] Mueble bajo de referencia (0,60 × 0,80 × 0,50, 2 vanos de 0,30, luz 3 mm, una puerta por
+- [x] Mueble bajo de referencia (0,60 × 0,80 × 0,50, 2 vanos de 0,30, luz 3 mm, una puerta por
       vano): dos puertas de 0,297 × 0,797 m, con 2 bisagras cada una en la observación.
-- [ ] El mismo mueble con un solo vano y puerta doble: dos hojas de 0,297 × 0,797 m.
-- [ ] Columna de 2,00 m con puerta a todo el alto: puerta de alto 1,997 m y 4 bisagras.
-- [ ] Cajonera nueva: 1 vano con 3 frentes de cajón de 0,497 × 0,237 m (0,50 × 0,72 de mueble).
-- [ ] Los frentes llevan tapacanto en los cuatro lados por defecto y se descuenta si el tapacanto
+- [x] El mismo mueble con un solo vano y puerta doble: dos hojas de 0,297 × 0,797 m.
+- [x] Columna de 2,00 m con puerta a todo el alto: puerta de alto 1,997 m y 4 bisagras.
+- [x] Cajonera nueva: 1 vano con 3 frentes de cajón de 0,497 × 0,237 m (0,50 × 0,72 de mueble).
+- [x] Los frentes llevan tapacanto en los cuatro lados por defecto y se descuenta si el tapacanto
       tiene `discount`.
-- [ ] Muebles guardados antes de esta parte se abren sin frentes y su presupuesto no cambia.
-- [ ] Cambiar el alto del mueble reescala las zonas y las medidas de los frentes.
+- [x] Muebles guardados antes de esta parte se abren sin frentes y su presupuesto no cambia.
+- [x] Cambiar el alto del mueble reescala las zonas y las medidas de los frentes.
+
+### Notas de la implementación (A)
+
+- **Espesor del frente**: `buildFurniturePanels(mod, catalog?)` recibe el catálogo para usar el
+  espesor del material de los frentes. Sin catálogo, el frente usa el espesor del cuerpo.
+- **Columna / torre**: la spec no fija las bisagras; se usa la regla del mueble bajo (izquierda en
+  el primer vano, derecha en el resto).
+- **Alturas de zona**: se redondean a 0,1 mm y el resto va a la zona de arriba. Si no entran todas
+  con 0,06 m, se descartan zonas de arriba hacia abajo.
+- **Editor**: las zonas se editan desde el vano seleccionado ("Agregar zona" parte la más alta en
+  dos). En la vista 2D los frentes son solo contorno (no tapan vanos, baldas ni tabiques) y se
+  eligen con una pastilla "P" o "C" en su esquina. El control "Frentes: visibles / transparentes /
+  ocultos" vale para el 3D y la 2D. Con frentes transparentes, un clic en el 3D llega al interior.
+- **Material de frentes**: "Acabado de frentes" en el material global (`frontsMaterialId`) y
+  material por frente al seleccionarlo. Borrar un material usado solo como `frontsMaterialId`
+  también responde 409.
+- **Presupuesto**: los frentes son tableros, así que suman en "Paneles" (los herrajes llegan en la
+  parte B).
 
 ## Parte B · Cajones y herrajes
 
