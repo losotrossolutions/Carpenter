@@ -26,14 +26,20 @@ export class QuoteService {
    */
   async calculateQuote(projectId: string): Promise<QuoteWithLines> {
     await this.ensureProjectExists(projectId);
-    const [rows, materials, edgeBandings] = await Promise.all([
+    const [rows, materials, edgeBandings, hardware] = await Promise.all([
       this.furnitureRepository.findAllByProject(projectId),
       this.prisma.material.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
       this.prisma.edgeBanding.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+      this.prisma.hardware.findMany({ orderBy: [{ kind: 'asc' }, { name: 'asc' }, { id: 'asc' }] }),
     ]);
-    const catalog = toFurnitureCatalog(materials, edgeBandings);
+    const catalog = toFurnitureCatalog(materials, edgeBandings, hardware);
     const modules = rows.map((row) => furnitureToCoreModule(row, catalog));
-    const { lines, total } = computeFurniturePricing(modules, materials, edgeBandings);
+    const { lines, total } = computeFurniturePricing(
+      modules,
+      materials,
+      edgeBandings,
+      hardware,
+    );
     const quote = await this.quoteRepository.upsertByProjectId(projectId, total);
     return { ...quote, lines };
   }

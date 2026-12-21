@@ -12,14 +12,21 @@ type Props = {
 };
 
 /** Subtotales de baldas y de paneles (resto de piezas) de un costo. */
-function splitCost(c: FurnitureCost): { panels: number; shelves: number; edges: number } {
-  // Las líneas de tapacanto van aparte: no son ni paneles ni baldas.
+function splitCost(c: FurnitureCost): {
+  panels: number;
+  shelves: number;
+  edges: number;
+  hardware: number;
+} {
+  // Tapacantos y herrajes van aparte: no son ni paneles ni baldas. Las piezas de las cajas
+  // de cajón son tableros y suman en paneles.
   const board = c.lines.filter((l) => l.kind === 'board');
   const sum = (xs: { cost: number }[]): number => xs.reduce((s, l) => s + l.cost, 0);
   return {
     panels: sum(board.filter((l) => l.role !== 'shelf')),
     shelves: sum(board.filter((l) => l.role === 'shelf')),
     edges: sum(c.lines.filter((l) => l.kind === 'edge')),
+    hardware: sum(c.lines.filter((l) => l.kind === 'hardware')),
   };
 }
 
@@ -38,6 +45,7 @@ export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
     const projectPanels = all.reduce((s, c) => s + splitCost(c).panels, 0);
     const projectShelves = all.reduce((s, c) => s + splitCost(c).shelves, 0);
     const projectEdges = all.reduce((s, c) => s + splitCost(c).edges, 0);
+    const projectHardware = all.reduce((s, c) => s + splitCost(c).hardware, 0);
     // Se redondea una sola vez sobre la suma sin redondear: así coincide con el backend.
     const projectTotal = roundMoney(all.reduce((s, c) => s + c.total, 0));
 
@@ -49,6 +57,7 @@ export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
       projectPanels,
       projectShelves,
       projectEdges,
+      projectHardware,
       projectTotal,
     };
   }, [modules, catalog, selectedModuleId]);
@@ -92,6 +101,10 @@ export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
             <span>Tapacantos</span>
             <span data-budget-edges-total>{formatArs(totals.projectEdges)}</span>
           </p>
+          <p className="flex justify-between text-[12px]">
+            <span>Herrajes</span>
+            <span data-budget-hardware-total>{formatArs(totals.projectHardware)}</span>
+          </p>
           <p className="mt-1 flex justify-between border-t border-amber-200/80 pt-1 font-semibold">
             <span>Total</span>
             <span data-budget-preview-total>{formatArs(totals.projectTotal)}</span>
@@ -121,6 +134,10 @@ export function FurnitureBudgetPanel({ modules, selectedModuleId }: Props) {
               <p className="flex justify-between text-[12px]">
                 <span>Tapacantos</span>
                 <span>{formatArs(totals.selectedSplit.edges)}</span>
+              </p>
+              <p className="flex justify-between text-[12px]">
+                <span>Herrajes</span>
+                <span>{formatArs(totals.selectedSplit.hardware)}</span>
               </p>
               <p className="mt-1 flex justify-between border-t border-amber-200/80 pt-1 font-semibold">
                 <span>Total</span>

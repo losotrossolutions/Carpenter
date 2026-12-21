@@ -1,6 +1,6 @@
 # 003 · Puertas, cajones y herrajes
 
-- **Estado:** Parte A implementada
+- **Estado:** Implementada
 - **Prioridad:** 3 (sin frentes el mueble no está completo para presupuestar a un cliente)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/003-frentes`): parte A
   (frentes) y parte B (cajones y herrajes).
@@ -253,15 +253,35 @@ Para un cajón en el vano `i` con frente de alto `hf`, y `tc` = espesor del mate
 
 ### Criterios de aceptación (B)
 
-- [ ] Cajonera de 0,50 × 0,72 × 0,56 m, 18 mm, trasera clavada de 3 mm, 3 cajones iguales y la
+- [x] Cajonera de 0,50 × 0,72 × 0,56 m, 18 mm, trasera clavada de 3 mm, 3 cajones iguales y la
       familia del seed: corredera de 0,50 m; caja de ancho 0,439 m; laterales 0,500 × 0,177 m;
       frente interior y contrafrente 0,403 × 0,177 m; fondo 0,439 × 0,500 m de 3 mm.
-- [ ] La misma cajonera suma 3 pares de correderas y 3 manijas; el mueble bajo de referencia con
+- [x] La misma cajonera suma 3 pares de correderas y 3 manijas; el mueble bajo de referencia con
       dos puertas suma 4 bisagras y 2 manijas.
-- [ ] Con fondo interior de 0,28 m no hay corredera de la familia y se ve el aviso.
-- [ ] Herrajes incluidos, el total del panel y el del presupuesto del backend coinciden al centavo.
-- [ ] Borrar un herraje en uso responde 409.
-- [ ] La página de despiece muestra la tabla de herrajes y las cajas en sus tablas de material.
+- [x] Con fondo interior de 0,28 m no hay corredera de la familia y se ve el aviso.
+- [x] Herrajes incluidos, el total del panel y el del presupuesto del backend coinciden al centavo.
+- [x] Borrar un herraje en uso responde 409.
+- [x] La página de despiece muestra la tabla de herrajes y las cajas en sus tablas de material.
+
+### Notas de la implementación (B)
+
+- **Alto de la caja**: `hf` es el alto final del frente (alto de la zona − luz), así que la caja
+  mide `zona − luz − heightReduction`. El fondo va clavado debajo de los laterales y la caja queda
+  5 mm sobre el piso de su zona (o sobre la base).
+- **Herrajes por defecto**: en `hardwareConfig` una clave ausente toma el primero del catálogo
+  (bisagra y manija por nombre, familia de la primera corredera) y `null` es "sin ese herraje". La
+  columna nueva vale `{}`, así que los muebles con puertas o cajones guardados antes suman los
+  herrajes por defecto; los que no tienen frentes no cambian.
+- **Avisos**: uno por mueble cuando ningún cajón tiene corredera que entre ("No hay corredera para
+  un fondo de X mm") o cuando no se eligió familia.
+- **Borrado**: una corredera está en uso si algún mueble usa su familia, aunque el motor le haya
+  elegido otro largo. El material de las cajas (`construction.drawers.boxMaterialId`) también da
+  409 al borrarlo.
+- **Rótulos**: "Lateral de cajón", "Frente interior", "Contrafrente" y "Fondo de cajón". En la
+  tabla de herrajes la unidad es "par" o "unidad"/"unidades".
+- **CSV**: la tabla de herrajes está en la página de despiece y en la API, no en el CSV.
+- **Arreglo de la parte A**: el símbolo de apertura de la vista 2D tenía el vértice del lado
+  libre; ahora apunta a las bisagras, como dice esta spec.
 
 ## Tests
 

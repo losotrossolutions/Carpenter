@@ -8,6 +8,7 @@ import type {
 import { resolveConstruction } from './construction';
 import { normalizeEdgeConfig } from './edges';
 import { normalizeFronts } from './fronts';
+import { normalizeHardwareConfig } from './hardwareCatalog';
 import { normalizeMaterialConfig } from './materials';
 
 /** Mínimo ancho de vano (50 mm). Unidades siempre en metros. */
@@ -484,6 +485,13 @@ export function normalizeFurnitureModule(
   ) {
     delete construction.back.materialId;
   }
+  if (
+    construction.drawers.boxMaterialId !== undefined &&
+    catalog.boards.length > 0 &&
+    !catalog.boards.some((m) => m.id === construction.drawers.boxMaterialId)
+  ) {
+    delete construction.drawers.boxMaterialId;
+  }
 
   const merged: FurnitureModule = {
     id: mod.id,
@@ -503,6 +511,7 @@ export function normalizeFurnitureModule(
   merged.fronts = normalizeFronts(merged, mod.fronts);
   merged.materialConfig = normalizeMaterialConfig(merged, mod.materialConfig, catalog);
   merged.edgeConfig = normalizeEdgeConfig(merged, mod.edgeConfig, catalog);
+  merged.hardwareConfig = normalizeHardwareConfig(mod.hardwareConfig, catalog);
 
   return merged;
 }

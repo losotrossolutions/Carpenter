@@ -6,7 +6,15 @@ const BOARDS: BoardMaterialRef[] = [
   { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 10_000 },
   { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 20_000 },
 ];
-const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [] };
+const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [], hardware: [] };
+const CATALOG_HW: FurnitureCatalog = {
+  ...CATALOG,
+  hardware: [
+    { id: 'h-hinge', name: 'Bisagra', kind: 'hinge', price: 500, unit: 'unit', lengthM: null, family: null, sideClearanceM: null },
+    { id: 'h-slide', name: 'Corredera', kind: 'slide', price: 3_000, unit: 'pair', lengthM: 0.4, family: 'fam-a', sideClearanceM: 0.0125 },
+    { id: 'h-handle', name: 'Manija', kind: 'handle', price: 800, unit: 'unit', lengthM: null, family: null, sideClearanceM: null },
+  ],
+};
 
 const sum = (xs: number[]): number => xs.reduce((a, x) => a + x, 0);
 
@@ -100,7 +108,7 @@ describe('normalizeFurnitureModule', () => {
         overrides: { panels: { 'panel-left': 'y' }, shelves: {}, compartments: {} },
       },
     });
-    const out = normalizeFurnitureModule(mod, { boards: [], edges: [] });
+    const out = normalizeFurnitureModule(mod, { boards: [], edges: [], hardware: [] });
     expect(out.materialConfig?.defaultMaterialId).toBe('x');
     expect(out.materialConfig?.overrides.panels).toEqual({ 'panel-left': 'y' });
   });
@@ -217,6 +225,9 @@ describe('normalizeFurnitureModule', () => {
     const rand = rng(20_240_601);
     const between = (lo: number, hi: number): number => lo + rand() * (hi - lo);
     const ids = ['mat-a', 'mat-b', 'fantasma'];
+    // Ids de herrajes buenos, de otro tipo, inexistentes y null.
+    const hwIds = ['h-hinge', 'h-slide', 'h-handle', 'fantasma', null];
+    const families = ['fam-a', 'fantasma', null];
 
     for (let i = 0; i < 300; i++) {
       const height = between(0.4, 2.4);
@@ -249,6 +260,15 @@ describe('normalizeFurnitureModule', () => {
           },
           shelves: { frontSetback: between(-0.01, 0.2), widthClearance: between(-0.001, 0.01) },
           fronts: { gap: between(0, 0.01) },
+          drawers: {
+            heightReduction: between(0, 0.2),
+            boxMaterialId: ids[Math.floor(rand() * ids.length)],
+          },
+        },
+        hardwareConfig: {
+          hingeId: hwIds[Math.floor(rand() * hwIds.length)],
+          slideFamily: families[Math.floor(rand() * families.length)],
+          handleId: hwIds[Math.floor(rand() * hwIds.length)],
         },
         materialConfig: {
           defaultMaterialId: ids[Math.floor(rand() * ids.length)],
@@ -259,8 +279,8 @@ describe('normalizeFurnitureModule', () => {
           },
         },
       });
-      const once = normalizeFurnitureModule(mod, CATALOG);
-      const twice = normalizeFurnitureModule(once, CATALOG);
+      const once = normalizeFurnitureModule(mod, CATALOG_HW);
+      const twice = normalizeFurnitureModule(once, CATALOG_HW);
       expect({ i, twice }).toEqual({ i, twice: once });
     }
   });

@@ -62,7 +62,8 @@ body {
   }
 
   .cutlist-page tr,
-  .cutlist-page .summary-block {
+  .cutlist-page .summary-block,
+  .cutlist-page .hardware-block {
     break-inside: avoid;
     page-break-inside: avoid;
   }

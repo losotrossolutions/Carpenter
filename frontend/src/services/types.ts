@@ -1,5 +1,11 @@
 import type { CutListRow, CutListSummary } from '@core/cutListGroup';
-import type { EdgeConfig, FurnitureConstruction, FurnitureFronts } from '@core/types';
+import type { HardwareItem } from '@core/hardware';
+import type {
+  EdgeConfig,
+  FurnitureConstruction,
+  FurnitureFronts,
+  HardwareConfig,
+} from '@core/types';
 
 export type { CutListRow, CutListSummary };
 
@@ -46,6 +52,24 @@ export type EdgeBanding = {
   pricePerMeter: string;
 };
 
+/** Herraje del catálogo de la API (el precio llega como string). */
+export type Hardware = {
+  id: string;
+  code: string | null;
+  name: string;
+  /** hinge | slide | handle */
+  kind: string;
+  /** Precio por unidad de venta (ARS). */
+  price: string;
+  /** unit | pair */
+  unit: string;
+  /** Solo correderas: largo (m) y familia. */
+  lengthM: number | null;
+  family: string | null;
+  /** Solo correderas: holgura por lado entre caja y cuerpo (m). */
+  sideClearanceM: number | null;
+};
+
 /** Mueble persistido en la API (medidas en metros). */
 export type Furniture = {
   id: string;
@@ -63,6 +87,8 @@ export type Furniture = {
   edgeConfig?: EdgeConfig;
   /** Zonas de frente (puertas y cajones) por vano; ausente en datos viejos. */
   fronts?: FurnitureFronts;
+  /** Herrajes elegidos; ausente en datos viejos. */
+  hardwareConfig?: HardwareConfig;
   posX: number;
   posZ: number;
   frameColor: string;
@@ -123,7 +149,20 @@ export type BoardQuoteLine = QuoteLineBase & { kind: 'board'; areaM2: number };
 /** Línea de tapacanto: los metros de un tipo de tapacanto en una pieza (× precio/metro). */
 export type EdgeQuoteLine = QuoteLineBase & { kind: 'edge'; meters: number };
 
-export type QuoteLine = BoardQuoteLine | EdgeQuoteLine;
+/** Línea de herraje: la cantidad de un herraje de un mueble × su precio por unidad de venta. */
+export type HardwareQuoteLine = {
+  kind: 'hardware';
+  furnitureId: string;
+  hardwareId: string;
+  name: string;
+  hardwareKind: 'hinge' | 'slide' | 'handle';
+  qty: number;
+  unit: 'unit' | 'pair';
+  unitPrice: string;
+  cost: string;
+};
+
+export type QuoteLine = BoardQuoteLine | EdgeQuoteLine | HardwareQuoteLine;
 
 /** Presupuesto con el detalle por pieza (las líneas no se guardan en la base). */
 export type QuoteWithLines = Quote & { lines: QuoteLine[] };
@@ -132,4 +171,6 @@ export type QuoteWithLines = Quote & { lines: QuoteLine[] };
 export type ProjectCutList = {
   rows: CutListRow[];
   summary: CutListSummary;
+  /** Herrajes del proyecto sumados por herraje. */
+  hardware: HardwareItem[];
 };

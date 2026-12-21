@@ -7,6 +7,8 @@ import {
 import { Furniture, Prisma } from '@prisma/client';
 import { buildCutList, CutPiece } from '@core/cutList';
 import { CutListRow, CutListSummary, cutListSummary, groupCutList } from '@core/cutListGroup';
+import { hardwareList, mergeHardwareLists } from '@core/hardware';
+import type { HardwareItem } from '@core/hardware';
 import { resolveConstruction, withBackPanel } from '@core/construction';
 import { normalizeFurnitureModule } from '@core/structure';
 import type {
@@ -17,6 +19,7 @@ import type {
   FurnitureFronts,
   FurnitureMaterialConfig,
   FurnitureModule,
+  HardwareConfig,
 } from '@core/types';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { collectEdgeBandingIds } from '../domain/collect-edge-banding-ids';
@@ -27,14 +30,19 @@ import {
   CreateFurnitureDto,
   FurnitureConstructionDto,
   FurnitureEdgeConfigDto,
+  FurnitureHardwareConfigDto,
   FurnitureMaterialConfigDto,
 } from '../dto/create-furniture.dto';
 import { UpdateFurnitureDto } from '../dto/update-furniture.dto';
 
-/** Shape of the stored Json columns: 3 = with fronts. */
-const SCHEMA_VERSION = 3;
+/** Shape of the stored Json columns: 3 = with fronts, 4 = with hardwareConfig. */
+const SCHEMA_VERSION = 4;
 
-export type ProjectCutList = { rows: CutListRow[]; summary: CutListSummary };
+export type ProjectCutList = {
+  rows: CutListRow[];
+  summary: CutListSummary;
+  hardware: HardwareItem[];
+};
 
 @Injectable()
 export class FurnitureService {
@@ -48,8 +56,13 @@ export class FurnitureService {
     if (await this.furnitureRepository.findById(dto.id)) {
       throw new ConflictException(`Furniture with id ${dto.id} already exists`);
     }
-    const catalog = await this.loadCatalog(dto.materialConfig, dto.construction, dto.edgeConfig);
-    const mod = normalizeFurnitureModule(
+    const catalog = await this.loadCatalog(
+      dto.materialConfig,
+      dto.construction,
+      dto.edgeConfig,
+      dto.hardwareConfig,
+    );
+    const mod =normalizeFurnitureModule(
       {
         id: dto.id,
         type: dto.type as FurnitureModule['type'],
@@ -66,6 +79,7 @@ export class FurnitureService {
         construction: dto.construction as FurnitureConstruction | undefined,
         edgeConfig: dto.edgeConfig as EdgeConfig | undefined,
         fronts: dto.fronts as FurnitureFronts | undefined,
+        hardwareConfig: dto.hardwareConfig as HardwareConfig | undefined,
       },
       catalog,
     );
@@ -88,6 +102,7 @@ export class FurnitureService {
         construction: toPlain(mod.construction),
         edgeConfig: toPlain(mod.edgeConfig),
         fronts: toPlain(mod.fronts),
+        hardwareConfig: toPlain(mod.hardwareConfig),
         schemaVersion: SCHEMA_VERSION,
       });
     } catch (e) {
@@ -127,16 +142,26 @@ export class FurnitureService {
       this.furnitureRepository.findAllByProject(projectId),
       this.loadCatalog(),
     ]);
-    const pieces = furniture.flatMap((f) =>
-      buildCutList(furnitureToCoreModule(f, catalog), catalog),
+    const modules = furniture.map((f) => furnitureToCoreModule(f, catalog));
+    const rows = groupCutList(
+      modules.flatMap((m) => buildCutList(m, catalog)),
+      catalog,
     );
-    const rows = groupCutList(pieces, catalog);
-    return { rows, summary: cutListSummary(rows, catalog) };
+    return {
+      rows,
+      summary: cutListSummary(rows, catalog),
+      hardware: mergeHardwareLists(modules.map((m) => hardwareList(m, catalog))),
+    };
   }
 
   async update(id: string, dto: UpdateFurnitureDto): Promise<Furniture> {
     const current = await this.findOne(id);
-    const catalog = await this.loadCatalog(dto.materialConfig, dto.construction, dto.edgeConfig);
+    const catalog = await this.loadCatalog(
+      dto.materialConfig,
+      dto.construction,
+      dto.edgeConfig,
+      dto.hardwareConfig,
+    );
     const stored = resolveConstruction({
       construction: current.construction as unknown as FurnitureConstruction,
       hasBackPanel: current.hasBackPanel,
@@ -166,6 +191,7 @@ export class FurnitureService {
           current.materialConfig) as unknown as FurnitureMaterialConfig,
         edgeConfig: (dto.edgeConfig ?? current.edgeConfig) as unknown as EdgeConfig,
         fronts: (dto.fronts ?? current.fronts) as unknown as FurnitureFronts,
+        hardwareConfig: (dto.hardwareConfig ?? current.hardwareConfig) as unknown as HardwareConfig,
       },
       catalog,
     );
@@ -189,6 +215,7 @@ export class FurnitureService {
       construction: toPlain(mod.construction),
       edgeConfig: toPlain(mod.edgeConfig),
       fronts: toPlain(mod.fronts),
+      hardwareConfig: toPlain(mod.hardwareConfig),
       schemaVersion: SCHEMA_VERSION,
     };
     try {
@@ -229,13 +256,19 @@ export class FurnitureService {
     config?: FurnitureMaterialConfigDto,
     construction?: FurnitureConstructionDto,
     edgeConfig?: FurnitureEdgeConfigDto,
+    hardwareConfig?: FurnitureHardwareConfigDto,
   ): Promise<FurnitureCatalog> {
-    const [materials, edgeBandings] = await Promise.all([
+    const [materials, edgeBandings, hardware] = await Promise.all([
       this.prisma.material.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
       this.prisma.edgeBanding.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+      this.prisma.hardware.findMany({ orderBy: [{ kind: 'asc' }, { name: 'asc' }, { id: 'asc' }] }),
     ]);
-    const ids = new Set<string>(config ? collectMaterialIds(config) : []);
-    if (construction?.back.materialId) ids.add(construction.back.materialId);
+    const ids = new Set<string>(config ? collectMaterialIds(config, construction) : []);
+    if (!config) {
+      // PATCH without materialConfig: the construction's materials are still checked.
+      if (construction?.back?.materialId) ids.add(construction.back.materialId);
+      if (construction?.drawers?.boxMaterialId) ids.add(construction.drawers.boxMaterialId);
+    }
     const known = new Set(materials.map((m) => m.id));
     for (const id of ids) {
       if (!known.has(id)) {
@@ -248,7 +281,24 @@ export class FurnitureService {
         throw new BadRequestException(`EdgeBanding with id ${id} not found`);
       }
     }
-    return toFurnitureCatalog(materials, edgeBandings);
+    if (hardwareConfig) {
+      for (const [id, kind] of [
+        [hardwareConfig.hingeId, 'hinge'],
+        [hardwareConfig.handleId, 'handle'],
+      ] as const) {
+        if (!id) continue;
+        const row = hardware.find((h) => h.id === id);
+        if (!row) throw new BadRequestException(`Hardware with id ${id} not found`);
+        if (row.kind !== kind) {
+          throw new BadRequestException(`Hardware with id ${id} is not a ${kind}`);
+        }
+      }
+      const family = hardwareConfig.slideFamily;
+      if (family && !hardware.some((h) => h.kind === 'slide' && h.family === family)) {
+        throw new BadRequestException(`No slides with family ${family}`);
+      }
+    }
+    return toFurnitureCatalog(materials, edgeBandings, hardware);
   }
 }
 

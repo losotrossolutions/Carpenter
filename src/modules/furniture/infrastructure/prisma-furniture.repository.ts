@@ -39,6 +39,7 @@ export class PrismaFurnitureRepository extends FurnitureRepository {
       WHERE "materialConfig"->>'defaultMaterialId' = ${materialId}
          OR "materialConfig"->>'frontsMaterialId' = ${materialId}
          OR "construction"#>>'{back,materialId}' = ${materialId}
+         OR "construction"->'drawers'->>'boxMaterialId' = ${materialId}
          OR jsonb_path_exists(
               "materialConfig",
               '$.overrides.*.* ? (@ == $id)',
@@ -56,6 +57,21 @@ export class PrismaFurnitureRepository extends FurnitureRepository {
               '$.overrides.*.* ? (@ == $id)',
               jsonb_build_object('id', ${edgeBandingId}::text)
             )`;
+    return rows[0]?.count ?? 0;
+  }
+
+  async countReferencingHardware(hardware: {
+    id: string;
+    kind: string;
+    family: string | null;
+  }): Promise<number> {
+    // A slide is also used when the furniture picked its family (the length is chosen by the engine).
+    const family = hardware.kind === 'slide' ? hardware.family : null;
+    const rows = await this.prisma.$queryRaw<{ count: number }[]>`
+      SELECT COUNT(*)::int AS count FROM "Furniture"
+      WHERE "hardwareConfig"->>'hingeId' = ${hardware.id}
+         OR "hardwareConfig"->>'handleId' = ${hardware.id}
+         OR (${family}::text IS NOT NULL AND "hardwareConfig"->>'slideFamily' = ${family}::text)`;
     return rows[0]?.count ?? 0;
   }
 }

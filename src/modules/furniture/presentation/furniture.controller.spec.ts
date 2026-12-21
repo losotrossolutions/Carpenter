@@ -10,7 +10,7 @@ describe('FurnitureController (orden de rutas)', () => {
   let app: INestApplication;
   let baseUrl: string;
   const service = {
-    getProjectCutList: jest.fn().mockResolvedValue({ rows: [], summary: {} }),
+    getProjectCutList: jest.fn().mockResolvedValue({ rows: [], summary: {}, hardware: [] }),
     findOne: jest.fn(),
     findAllByProject: jest.fn().mockResolvedValue([]),
   };
@@ -38,7 +38,7 @@ describe('FurnitureController (orden de rutas)', () => {
   it('GET /furniture/cut-list llega a getProjectCutList y no a :id', async () => {
     const res = await fetch(`${baseUrl}/furniture/cut-list?projectId=${PROJECT_ID}`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ rows: [], summary: {} });
+    expect(await res.json()).toEqual({ rows: [], summary: {}, hardware: [] });
     expect(service.getProjectCutList).toHaveBeenCalledWith(PROJECT_ID);
     expect(service.findOne).not.toHaveBeenCalled();
   });

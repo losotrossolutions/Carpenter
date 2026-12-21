@@ -243,6 +243,18 @@ export class FurnitureFrontsConstructionDto {
   gap: number;
 }
 
+export class FurnitureDrawersConstructionDto {
+  @IsNumber()
+  @Min(CONSTRUCTION_LIMITS.drawerHeightReduction.min)
+  @Max(CONSTRUCTION_LIMITS.drawerHeightReduction.max)
+  heightReduction: number;
+
+  /** Material of the drawer box sides, front and back; the body's when missing. */
+  @IsOptional()
+  @IsUUID()
+  boxMaterialId?: string;
+}
+
 export class FurnitureConstructionDto {
   @IsObject()
   @ValidateNested()
@@ -260,6 +272,13 @@ export class FurnitureConstructionDto {
   @ValidateNested()
   @Type(() => FurnitureFrontsConstructionDto)
   fronts?: FurnitureFrontsConstructionDto;
+
+  /** Optional only when undefined (clients that predate drawer boxes); null is rejected. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FurnitureDrawersConstructionDto)
+  drawers?: FurnitureDrawersConstructionDto;
 }
 
 export class FurnitureEdgeConfigDto {
@@ -271,6 +290,25 @@ export class FurnitureEdgeConfigDto {
   @IsObject()
   @IsEdgeOverrides()
   overrides: Record<string, Partial<Record<EdgeSide, string | null>>>;
+}
+
+export class FurnitureHardwareConfigDto {
+  /** Hinge UUID; null = no hinge; absent = the catalog default. */
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsUUID()
+  hingeId?: string | null;
+
+  /** Slide family; null = no slides; absent = the catalog default. */
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  slideFamily?: string | null;
+
+  /** Handle UUID; null = no handle; absent = the catalog default. */
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsUUID()
+  handleId?: string | null;
 }
 
 export class CreateFurnitureDto {
@@ -355,4 +393,11 @@ export class CreateFurnitureDto {
   @IsObject()
   @IsFronts()
   fronts?: Record<string, FrontZone[]>;
+
+  /** Chosen hardware. Optional only when undefined: null is rejected (400), also in PATCH. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => FurnitureHardwareConfigDto)
+  hardwareConfig?: FurnitureHardwareConfigDto;
 }

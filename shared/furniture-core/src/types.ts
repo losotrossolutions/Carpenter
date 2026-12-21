@@ -83,6 +83,12 @@ export type FurnitureConstruction = {
     /** Luz de los frentes superpuestos (m): se reparte mitad por lado. */
     gap: number;
   };
+  drawers: {
+    /** Cuánto menos alto que su frente es la caja del cajón (m). */
+    heightReduction: number;
+    /** Material de la caja (laterales, frente y contrafrente); si falta, el del cuerpo. */
+    boxMaterialId?: string;
+  };
 };
 
 /** Valores por defecto del taller. */
@@ -90,6 +96,7 @@ export const DEFAULT_CONSTRUCTION: FurnitureConstruction = {
   back: { type: 'nailed', thickness: 0.003, grooveDepth: 0.008, grooveOffset: 0.015 },
   shelves: { frontSetback: 0.02, widthClearance: 0.001 },
   fronts: { gap: 0.003 },
+  drawers: { heightReduction: 0.06 },
 };
 
 /** Límites de `FurnitureConstruction` (m): los comparten la normalización, el DTO y la UI. */
@@ -100,6 +107,7 @@ export const CONSTRUCTION_LIMITS = {
   shelfFrontSetback: { min: 0, max: 0.1 },
   shelfWidthClearance: { min: 0, max: 0.005 },
   frontGap: { min: 0.001, max: 0.006 },
+  drawerHeightReduction: { min: 0.03, max: 0.1 },
 } as const;
 
 /**
@@ -146,6 +154,8 @@ export type FurnitureModule = {
   edgeConfig?: EdgeConfig;
   /** Zonas de frente por vano. Si falta (datos viejos), se rellena con `{}` (todo abierto). */
   fronts?: FurnitureFronts;
+  /** Herrajes elegidos. Si falta (datos viejos), se rellena en `normalizeFurnitureModule`. */
+  hardwareConfig?: HardwareConfig;
   /**
    * Solo lectura al cargar datos viejos; `normalizeFurnitureModule` convierte a `sections` y no persiste.
    */
@@ -179,8 +189,37 @@ export type EdgeBandingRef = {
   pricePerMeter: number;
 };
 
-/** Catálogo que usa el motor: tableros y tapacantos. */
+export type HardwareKind = 'hinge' | 'slide' | 'handle';
+export type HardwareUnit = 'unit' | 'pair';
+
+/** Herraje del catálogo, reducido a lo que necesita el motor. */
+export type HardwareRef = {
+  id: string;
+  name: string;
+  kind: HardwareKind;
+  /** Precio por unidad de venta (unidad o par). */
+  price: number;
+  unit: HardwareUnit;
+  /** Solo correderas: largo (m). */
+  lengthM: number | null;
+  /** Solo correderas: familia (p. ej. "telescopica-45"). */
+  family: string | null;
+  /** Solo correderas: holgura por lado entre caja y cuerpo (m). */
+  sideClearanceM: number | null;
+};
+
+/** Herrajes elegidos para el mueble; `null` = sin ese herraje. */
+export type HardwareConfig = {
+  hingeId: string | null;
+  /** Familia de correderas; el largo se elige solo. */
+  slideFamily: string | null;
+  /** Manija de puertas y cajones; null = sin manija (p. ej. uñero). */
+  handleId: string | null;
+};
+
+/** Catálogo que usa el motor: tableros, tapacantos y herrajes. */
 export type FurnitureCatalog = {
   boards: readonly BoardMaterialRef[];
   edges: readonly EdgeBandingRef[];
+  hardware: readonly HardwareRef[];
 };

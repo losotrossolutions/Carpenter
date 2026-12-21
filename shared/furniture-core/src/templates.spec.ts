@@ -7,7 +7,7 @@ import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './type
 const BOARDS: BoardMaterialRef[] = [
   { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 10_000 },
 ];
-const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [] };
+const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [], hardware: [] };
 
 /** Mueble armado como lo haría el alta desde la plantilla. */
 function desdePlantilla(type: Parameters<typeof getFurnitureTemplate>[0]): FurnitureModule {

@@ -3,6 +3,7 @@ import type { CutPiece } from '@core/cutList';
 import type {
   EdgeBanding,
   Furniture,
+  Hardware,
   Material,
   ModuleItem,
   Project,
@@ -106,6 +107,11 @@ export async function listMaterials(): Promise<Material[]> {
 }
 
 // ——— Tapacantos ———
+
+export async function listHardware(): Promise<Hardware[]> {
+  const { data } = await httpClient.get<Hardware[]>('/hardware');
+  return data;
+}
 
 export async function listEdgeBandings(): Promise<EdgeBanding[]> {
   const { data } = await httpClient.get<EdgeBanding[]>('/edge-bandings');

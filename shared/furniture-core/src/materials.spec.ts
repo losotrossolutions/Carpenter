@@ -13,7 +13,7 @@ import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './type
 const HDF: BoardMaterialRef = { id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000 };
 const MEL: BoardMaterialRef = { id: 'mel', name: 'Melamina', thickness: 0.018, pricePerM2: 24_000 };
 const OTRO: BoardMaterialRef = { id: 'otro', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 };
-const catalogDe = (...boards: BoardMaterialRef[]): FurnitureCatalog => ({ boards, edges: [] });
+const catalogDe = (...boards: BoardMaterialRef[]): FurnitureCatalog => ({ boards, edges: [], hardware: [] });
 const CATALOG = catalogDe(HDF, MEL, OTRO);
 
 function mueble(over: Partial<FurnitureModule> = {}): FurnitureModule {
@@ -106,7 +106,7 @@ describe('material de la trasera', () => {
     const mod = mueble();
     mod.materialConfig = defaultMaterialConfig(CATALOG);
     const { lines, total } = calculateFurnitureCost(mod, CATALOG);
-    const fondo = lines.find((l) => l.panelId === 'panel-back')!;
+    const fondo = lines.find((l) => 'panelId' in l && l.panelId === 'panel-back')!;
     if (fondo.kind !== 'board') throw new Error('se esperaba una línea de tablero');
     expect(fondo.unitPricePerM2).toBe(6_000);
     expect(fondo.cost).toBeCloseTo(0.48 * 6_000, 6);

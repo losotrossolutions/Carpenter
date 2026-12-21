@@ -49,6 +49,7 @@ function setup(projectExists = true) {
       findUnique: jest.fn().mockResolvedValue(projectExists ? { id: PROJECT_ID } : null),
     },
     edgeBanding: { findMany: jest.fn().mockResolvedValue([]) },
+    hardware: { findMany: jest.fn().mockResolvedValue([]) },
     material: {
       findMany: jest
         .fn()

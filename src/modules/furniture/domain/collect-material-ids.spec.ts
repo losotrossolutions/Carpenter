@@ -37,6 +37,18 @@ describe('collectMaterialIds', () => {
     expect(collectMaterialIds(buildConfig()).size).toBe(1);
   });
 
+  it('incluye el material de la trasera y el de las cajas de cajón', () => {
+    const ids = collectMaterialIds(buildConfig(), {
+      back: { materialId: 'mat-back' },
+      drawers: { boxMaterialId: 'mat-box' },
+    });
+    expect(ids).toEqual(new Set([DEFAULT_ID, 'mat-back', 'mat-box']));
+  });
+
+  it('ignora una construcción sin materiales propios', () => {
+    expect(collectMaterialIds(buildConfig(), { back: {}, drawers: {} }).size).toBe(1);
+  });
+
   it('no repite ids', () => {
     const ids = collectMaterialIds(
       buildConfig({

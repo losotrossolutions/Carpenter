@@ -1,15 +1,29 @@
-import { calculateFurnitureCost, roundMoney, type BoardCostLine, type FurnitureCost } from './cost';
-import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './types';
+import {
+  calculateFurnitureCost,
+  roundMoney,
+  type BoardCostLine,
+  type FurnitureCost,
+  type HardwareCostLine,
+} from './cost';
+import { normalizeFurnitureModule } from './structure';
+import type {
+  BoardMaterialRef,
+  FrontZone,
+  FurnitureCatalog,
+  FurnitureModule,
+  HardwareRef,
+} from './types';
 
 const BOARDS: BoardMaterialRef[] = [
   { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000 },
   { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 },
 ];
-const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [] };
+const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [], hardware: [] };
 const PVC2 = 'pvc-2';
 const PVC04 = 'pvc-04';
 const CON_CANTOS: FurnitureCatalog = {
   boards: BOARDS,
+  hardware: [],
   edges: [
     { id: PVC2, name: 'PVC 2 mm', thickness: 0.002, discount: true, pricePerMeter: 1_250.5 },
     { id: PVC04, name: 'PVC 0,4 mm', thickness: 0.0004, discount: false, pricePerMeter: 400 },
@@ -103,6 +117,7 @@ describe('costo de la trasera', () => {
     const catalog: FurnitureCatalog = {
       boards: [{ id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000 }, ...BOARDS],
       edges: [],
+      hardware: [],
     };
     const { lines, total } = costo(referencia(), catalog);
     const fondo = lines.find((l) => l.panelId === 'panel-back')!;
@@ -136,7 +151,7 @@ describe('costo de los tapacantos', () => {
   it('el lateral de referencia con PVC 2 mm en L1 cuesta 0,83 m × precio y su tablero, el corte', () => {
     const mod = referencia({ edgeConfig: { defaultEdgeBandingId: PVC2, overrides: {} } });
     const { lines } = calculateFurnitureCost(mod, CON_CANTOS);
-    const i = lines.findIndex((l) => l.panelId === 'panel-left');
+    const i = lines.findIndex((l) => 'panelId' in l && l.panelId === 'panel-left');
     const tablero = lines[i];
     const canto = lines[i + 1];
     expect(tablero.kind).toBe('board');
@@ -161,7 +176,7 @@ describe('costo de los tapacantos', () => {
       },
     });
     const { lines, total } = calculateFurnitureCost(mod, CON_CANTOS);
-    const delLateral = lines.filter((l) => l.panelId === 'panel-left');
+    const delLateral = lines.filter((l) => 'panelId' in l && l.panelId === 'panel-left');
     expect(delLateral.map((l) => l.kind)).toEqual(['board', 'edge', 'edge']);
     const metros = lines.filter((l) => l.kind === 'edge').map((l) => (l.kind === 'edge' ? l.meters : 0));
     expect(metros).toEqual([0.83, 0.527, 0.83, 0.594, 0.594, 0.794]);
@@ -169,5 +184,92 @@ describe('costo de los tapacantos', () => {
       lines.reduce((s, l) => s + l.cost, 0),
       9,
     );
+  });
+});
+
+describe('costo de los herrajes', () => {
+  const hw = (over: Partial<HardwareRef> & Pick<HardwareRef, 'id' | 'kind' | 'price'>): HardwareRef => ({
+    name: over.id,
+    unit: 'unit',
+    lengthM: null,
+    family: null,
+    sideClearanceM: null,
+    ...over,
+  });
+  const HARDWARE: HardwareRef[] = [
+    hw({ id: 'bisagra', kind: 'hinge', price: 850.5 }),
+    hw({ id: 'manija', kind: 'handle', price: 1_200.25 }),
+    hw({ id: 'corr-45', kind: 'slide', price: 4_333.33, unit: 'pair', lengthM: 0.45, family: 'tele', sideClearanceM: 0.0125 }),
+    hw({ id: 'corr-50', kind: 'slide', price: 4_999.99, unit: 'pair', lengthM: 0.5, family: 'tele', sideClearanceM: 0.0125 }),
+  ];
+  const CON_HERRAJES: FurnitureCatalog = { boards: BOARDS, edges: [], hardware: HARDWARE };
+  const hardwareLines = (c: FurnitureCost) =>
+    c.lines.filter((l): l is HardwareCostLine => l.kind === 'hardware');
+  const puerta = (id: string, hinge: 'left' | 'right'): FrontZone => ({
+    id,
+    height: 0.8,
+    kind: 'door',
+    hinge,
+  });
+
+  it('mueble bajo con dos puertas: 4 bisagras y 2 manijas, después de las líneas de tablero', () => {
+    const mod = normalizeFurnitureModule(
+      referencia({ fronts: { c1: [puerta('a', 'left')], c2: [puerta('b', 'right')] } }),
+      CON_HERRAJES,
+    );
+    const sin = calculateFurnitureCost(mod, { ...CON_HERRAJES, hardware: [] });
+    const con = calculateFurnitureCost(mod, CON_HERRAJES);
+    const lineas = hardwareLines(con);
+    expect(lineas.map((l) => [l.hardwareId, l.hardwareKind, l.qty, l.unit, l.unitPrice, l.cost])).toEqual([
+      ['bisagra', 'hinge', 4, 'unit', 850.5, 3_402],
+      ['manija', 'handle', 2, 'unit', 1_200.25, 2_400.5],
+    ]);
+    // Los herrajes van al final, sin tocar las líneas de tablero.
+    expect(con.lines.slice(0, sin.lines.length)).toEqual(sin.lines);
+    expect(con.lines.slice(sin.lines.length)).toEqual(lineas);
+    expect(con.total).toBeCloseTo(sin.total + 3_402 + 2_400.5, 6);
+  });
+
+  it('cajonera: 3 pares de la corredera de 0,50 y 3 manijas, y las cajas suman en tablero', () => {
+    const mod = normalizeFurnitureModule(
+      {
+        id: 'cajonera',
+        type: 'drawer_unit',
+        width: 0.5,
+        height: 0.72,
+        depth: 0.56,
+        thickness: 0.018,
+        compartments: [{ id: 'c1', width: 0.5, sections: [{ id: 's1', height: 0.72 }] }],
+        hasBackPanel: true,
+        posX: 0,
+        posZ: 0,
+        frameColor: '#8b7355',
+        fronts: {
+          c1: [0, 1, 2].map((i) => ({ id: `z${i}`, height: 0.24, kind: 'drawer' as const })),
+        },
+      },
+      CON_HERRAJES,
+    );
+    const c = calculateFurnitureCost(mod, CON_HERRAJES);
+    expect(hardwareLines(c).map((l) => [l.hardwareId, l.qty, l.unit, l.cost])).toEqual([
+      ['corr-50', 3, 'pair', 14_999.97],
+      ['manija', 3, 'unit', 3_600.75],
+    ]);
+    const cajas = c.lines.filter((l) => l.kind === 'board' && l.panelId.startsWith('drawer-'));
+    expect(cajas).toHaveLength(15);
+    const sinCorrederas = calculateFurnitureCost(mod, { ...CON_HERRAJES, hardware: [] });
+    expect(sinCorrederas.lines.some((l) => l.kind === 'board' && l.panelId.startsWith('drawer-'))).toBe(false);
+    expect(roundMoney(c.total)).toBe(
+      roundMoney(
+        c.lines.filter((l) => l.kind !== 'hardware').reduce((s, l) => s + l.cost, 0) + 14_999.97 + 3_600.75,
+      ),
+    );
+  });
+
+  it('un mueble sin frentes no suma herrajes y su costo no cambia', () => {
+    const mod = normalizeFurnitureModule(referencia(), CON_HERRAJES);
+    const con = calculateFurnitureCost(mod, CON_HERRAJES);
+    expect(hardwareLines(con)).toEqual([]);
+    expect(con.total).toBe(calculateFurnitureCost(mod, CATALOG).total);
   });
 });

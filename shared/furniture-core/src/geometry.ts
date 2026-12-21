@@ -1,5 +1,10 @@
-import { resolveConstruction } from './construction';
-import { frontPanelId } from './fronts';
+import { interiorDepth, resolveConstruction } from './construction';
+import { drawerPanelId, frontPanelId } from './fronts';
+import {
+  DEFAULT_SLIDE_SIDE_CLEARANCE_M,
+  normalizeHardwareConfig,
+  slideForDepth,
+} from './hardwareCatalog';
 import { resolveBoardMaterialId } from './materials';
 import type { FurnitureCatalog, FurnitureConstruction, FurnitureModule } from './types';
 import { shelfPanelFullId } from './types';
@@ -18,6 +23,9 @@ export type PanelRole =
   | 'shelf'
   | 'door'
   | 'drawerFront'
+  | 'drawerSide'
+  | 'drawerBox'
+  | 'drawerBottom'
   | 'compartmentHit';
 
 export type PanelSpec = {
@@ -67,6 +75,9 @@ export function compartmentBoundaryLocalX(mod: FurnitureModule, boundaryIndex: n
 const MIN_PANEL_SIZE_M = 0.001;
 
 const floorSize = (v: number): number => Math.max(MIN_PANEL_SIZE_M, v);
+
+/** Catálogo mínimo para armar las piezas: tableros y, para las cajas de cajón, herrajes. */
+type CoreCatalog = Pick<FurnitureCatalog, 'boards'> & Partial<Pick<FurnitureCatalog, 'hardware'>>;
 
 /** Reparto en profundidad (Z local): cuerpo (laterales, tapas) e interior (tabiques, baldas). */
 function depthLayout(mod: FurnitureModule): {
@@ -122,7 +133,7 @@ export function compartmentInnerHalfWidth(
  */
 export function buildFurniturePanels(
   mod: FurnitureModule,
-  catalog?: Pick<FurnitureCatalog, 'boards'>,
+  catalog?: CoreCatalog,
 ): PanelSpec[] {
   const W = mod.width;
   const H = mod.height;
@@ -238,6 +249,7 @@ export function buildFurniturePanels(
   }
 
   panels.push(...buildFrontPanels(mod, catalog));
+  panels.push(...buildDrawerBoxPanels(mod, catalog));
 
   return panels;
 }
@@ -250,7 +262,7 @@ export function buildFurniturePanels(
  */
 function buildFrontPanels(
   mod: FurnitureModule,
-  catalog?: Pick<FurnitureCatalog, 'boards'>,
+  catalog?: CoreCatalog,
 ): PanelSpec[] {
   const out: PanelSpec[] = [];
   if (!mod.fronts || mod.compartments.length === 0) return out;
@@ -295,5 +307,90 @@ function buildFrontPanels(
       }
     });
   }
+  return out;
+}
+
+/** Luz entre el fondo de la caja y el piso de su zona (m): la caja no apoya en el tablero. */
+const DRAWER_BOX_LIFT_M = 0.005;
+
+/**
+ * Cajas de los cajones: dos laterales, frente interior, contrafrente y fondo. Cada caja usa la
+ * corredera más larga de la familia elegida que entre en el fondo interior; sin catálogo de
+ * herrajes, sin familia o sin corredera que entre, el cajón no genera caja.
+ *
+ * La caja va centrada en el vano, con su frente en la cara delantera del cuerpo (`z = D/2`)
+ * y hacia atrás el largo de la corredera. El fondo va clavado debajo de laterales, frente y
+ * contrafrente, y el punto más bajo de la caja queda 5 mm sobre el piso de la zona (o sobre la
+ * base del mueble, si es más alto).
+ */
+function buildDrawerBoxPanels(mod: FurnitureModule, catalog?: CoreCatalog): PanelSpec[] {
+  const out: PanelSpec[] = [];
+  if (!mod.fronts || !catalog?.hardware || mod.compartments.length === 0) return out;
+  const { slideFamily } = normalizeHardwareConfig(mod.hardwareConfig, { hardware: catalog.hardware });
+  if (slideFamily === null) return out;
+  const slide = slideForDepth({ hardware: catalog.hardware }, slideFamily, interiorDepth(mod));
+  if (slide === null || slide.lengthM === null) return out;
+
+  const construction = resolveConstruction(mod);
+  const L = slide.lengthM;
+  const sideClearance = slide.sideClearanceM ?? DEFAULT_SLIDE_SIDE_CLEARANCE_M;
+  const { gap: g } = construction.fronts;
+  const tb = construction.back.thickness;
+  const tc =
+    catalog.boards.find(
+      (m) => m.id === resolveBoardMaterialId(mod, { id: '', role: 'drawerSide' }, catalog),
+    )?.thickness ?? mod.thickness;
+  const zFront = mod.depth / 2;
+
+  mod.compartments.forEach((c, i) => {
+    const zones = mod.fronts?.[c.id] ?? [];
+    const { left, right } = clearSpan(mod, i);
+    const centerX = (left + right) / 2;
+    const bw = floorSize(compartmentClearWidth(mod, i) - 2 * sideClearance);
+    let y0 = 0;
+    zones.forEach((z, zi) => {
+      const zoneBottom = y0;
+      y0 += z.height;
+      if (z.kind !== 'drawer') return;
+      const bh = floorSize(Math.max(0.06, z.height - g - construction.drawers.heightReduction));
+      const low = Math.max(zoneBottom, mod.thickness) + DRAWER_BOX_LIFT_M;
+      const yBox = low + tb + bh / 2;
+      const zMid = zFront - L / 2;
+      const sideX = bw / 2 - tc / 2;
+      const boxW = floorSize(bw - 2 * tc);
+      out.push(
+        {
+          id: drawerPanelId(c.id, zi, 'side-l'),
+          role: 'drawerSide',
+          position: [centerX - sideX, yBox, zMid],
+          size: [floorSize(tc), bh, floorSize(L)],
+        },
+        {
+          id: drawerPanelId(c.id, zi, 'side-r'),
+          role: 'drawerSide',
+          position: [centerX + sideX, yBox, zMid],
+          size: [floorSize(tc), bh, floorSize(L)],
+        },
+        {
+          id: drawerPanelId(c.id, zi, 'front'),
+          role: 'drawerBox',
+          position: [centerX, yBox, zFront - tc / 2],
+          size: [boxW, bh, floorSize(tc)],
+        },
+        {
+          id: drawerPanelId(c.id, zi, 'back'),
+          role: 'drawerBox',
+          position: [centerX, yBox, zFront - L + tc / 2],
+          size: [boxW, bh, floorSize(tc)],
+        },
+        {
+          id: drawerPanelId(c.id, zi, 'bottom'),
+          role: 'drawerBottom',
+          position: [centerX, low + tb / 2, zMid],
+          size: [bw, floorSize(tb), floorSize(L)],
+        },
+      );
+    });
+  });
   return out;
 }

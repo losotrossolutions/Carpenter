@@ -20,7 +20,9 @@ export type CreateFurnitureData = {
   edgeConfig?: Prisma.InputJsonValue;
   /** Optional: when omitted the column default (no fronts) applies. */
   fronts?: Prisma.InputJsonValue;
-  /** Shape of the Json columns: 3 = with fronts. */
+  /** Optional: when omitted the column default (no hardware chosen) applies. */
+  hardwareConfig?: Prisma.InputJsonValue;
+  /** Shape of the Json columns: 4 = with hardwareConfig. */
   schemaVersion?: number;
 };
 
@@ -36,4 +38,13 @@ export abstract class FurnitureRepository {
   abstract countReferencingMaterial(materialId: string): Promise<number>;
   /** Number of furniture items whose edgeConfig references the edge banding. */
   abstract countReferencingEdgeBanding(edgeBandingId: string): Promise<number>;
+  /**
+   * Number of furniture items whose hardwareConfig uses the hardware: by hingeId or handleId,
+   * or, for a slide, by its family.
+   */
+  abstract countReferencingHardware(hardware: {
+    id: string;
+    kind: string;
+    family: string | null;
+  }): Promise<number>;
 }

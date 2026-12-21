@@ -42,7 +42,8 @@ export function downloadCsv(fileName: string, content: string): void {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  // Se revoca con demora: en algunos navegadores la descarga falla si la URL se libera al instante.
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
 /** Genera y descarga el CSV del despiece del proyecto. */

@@ -1,4 +1,5 @@
-import { resolveConstruction } from './construction';
+import { interiorDepth, resolveConstruction } from './construction';
+import { normalizeHardwareConfig, slideForDepth } from './hardwareCatalog';
 import { boundaryFloorY, innerVerticalShelfBounds, newId } from './structure';
 import type {
   DoorHinge,
@@ -44,6 +45,33 @@ export function hingeCount(heightM: number): number {
 /** Id de la pieza de un frente: `front-{cid}-z{n}` y, en puerta doble, `-l` / `-r`. */
 export function frontPanelId(compartmentId: string, zoneIndex: number, leaf?: 'l' | 'r'): string {
   return `front-${compartmentId}-z${zoneIndex}${leaf ? `-${leaf}` : ''}`;
+}
+
+/** Piezas de la caja de un cajón: lateral izquierdo y derecho, frente interior, contrafrente y fondo. */
+export type DrawerBoxPart = 'side-l' | 'side-r' | 'front' | 'back' | 'bottom';
+
+export const DRAWER_BOX_PARTS: readonly DrawerBoxPart[] = [
+  'side-l',
+  'side-r',
+  'front',
+  'back',
+  'bottom',
+];
+
+/** Id de una pieza de la caja del cajón de la zona `n`: `drawer-{cid}-z{n}-{parte}`. */
+export function drawerPanelId(compartmentId: string, zoneIndex: number, part: DrawerBoxPart): string {
+  return `drawer-${compartmentId}-z${zoneIndex}-${part}`;
+}
+
+/** Ids de las piezas de caja de todas las zonas de cajón (existan o no las correderas). */
+export function drawerPanelIds(mod: Pick<FurnitureModule, 'compartments' | 'fronts'>): string[] {
+  const ids: string[] = [];
+  for (const c of mod.compartments) {
+    (mod.fronts?.[c.id] ?? []).forEach((z, n) => {
+      if (z.kind === 'drawer') for (const p of DRAWER_BOX_PARTS) ids.push(drawerPanelId(c.id, n, p));
+    });
+  }
+  return ids;
 }
 
 /** Ids de las piezas de frente que existen (zonas abiertas no generan pieza). */
@@ -293,7 +321,7 @@ export function shelvesInsideFrontZone(
 
 /** Aviso del motor sobre el mueble (no impide guardar ni presupuestar). */
 export type FurnitureWarning = {
-  code: 'wide-door' | 'shelves-in-drawer';
+  code: 'wide-door' | 'shelves-in-drawer' | 'no-slide' | 'no-slide-family';
   message: string;
   /** Pieza a la que se refiere, si aplica. */
   panelId?: string;
@@ -302,11 +330,12 @@ export type FurnitureWarning = {
 
 /**
  * Avisos del mueble: puertas simples de más de 0,60 m de ancho y baldas dentro de zonas de
- * cajones. El catálogo no se usa todavía; queda en la firma para los avisos que dependan de él.
+ * cajones. Con el catálogo, también los cajones sin corredera que entre o sin familia de
+ * correderas elegida (no se arma la caja); sin catálogo esos dos avisos se omiten.
  */
 export function furnitureWarnings(
   mod: FurnitureModule,
-  _catalog?: FurnitureCatalog,
+  catalog?: Pick<FurnitureCatalog, 'hardware'>,
 ): FurnitureWarning[] {
   const warnings: FurnitureWarning[] = [];
   const { gap } = resolveConstruction(mod).fronts;
@@ -335,5 +364,27 @@ export function furnitureWarnings(
       });
     }
   });
+  if (catalog) {
+    const firstDrawer = mod.compartments.find((c) =>
+      (mod.fronts?.[c.id] ?? []).some((z) => z.kind === 'drawer'),
+    );
+    if (firstDrawer) {
+      const { slideFamily } = normalizeHardwareConfig(mod.hardwareConfig, catalog);
+      const depth = interiorDepth(mod);
+      if (slideFamily === null) {
+        warnings.push({
+          code: 'no-slide-family',
+          message: 'Elegí una familia de correderas para armar las cajas de los cajones.',
+          compartmentId: firstDrawer.id,
+        });
+      } else if (slideForDepth(catalog, slideFamily, depth) === null) {
+        warnings.push({
+          code: 'no-slide',
+          message: `No hay corredera para un fondo de ${Math.round(depth * 1000)} mm`,
+          compartmentId: firstDrawer.id,
+        });
+      }
+    }
+  }
   return warnings;
 }

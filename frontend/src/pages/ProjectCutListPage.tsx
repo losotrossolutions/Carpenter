@@ -5,6 +5,7 @@ import { CUT_LIST_COLUMNS, CUT_LIST_LEGEND, cutListRowCells, formatMm } from '@c
 import { Button } from '@/components/Button';
 import { edgeBandingsToCatalog, materialsToBoardCatalog } from '@/lib/boardCatalog';
 import { formatArs } from '@/lib/formatMoney';
+import { hardwareUnitLabel } from '@/lib/hardwareOptions';
 import * as api from '@/services/api';
 import type { CutListRow, EdgeBanding, Material, ProjectCutList } from '@/services/types';
 import { useAppStore } from '@/store/useAppStore';
@@ -93,6 +94,8 @@ export function ProjectCutListPage() {
         ? {
             boards: materialsToBoardCatalog(data.materials),
             edges: edgeBandingsToCatalog(data.edgeBandings),
+            // El despiece no usa herrajes del catálogo: viajan ya sumados en `cutList.hardware`.
+            hardware: [],
           }
         : null,
     [data],
@@ -124,6 +127,7 @@ export function ProjectCutListPage() {
   }
 
   const { rows, summary } = data.cutList;
+  const hardware = data.cutList.hardware ?? [];
   const groups = rowsByMaterial(rows);
   const boardName = (id: string) => catalog.boards.find((b) => b.id === id)?.name ?? '—';
 
@@ -214,6 +218,34 @@ export function ProjectCutListPage() {
           </section>
         );
       })}
+
+      {hardware.length > 0 ? (
+        <section className="hardware-block mb-6" data-hardware-block>
+          <h2 className="mb-1 text-sm font-semibold">Herrajes</h2>
+          <table className="cutlist-table w-full border-collapse text-[9pt]" data-hardware-table>
+            <thead>
+              <tr>
+                {['Herraje', 'Cantidad', 'Unidad'].map((c) => (
+                  <th key={c} className="border border-black bg-gray-100 px-1 py-0.5 text-left">
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {hardware.map((h) => (
+                <tr key={h.hardwareId}>
+                  <td className="border border-black px-1 py-0.5 align-top">{h.name}</td>
+                  <td className="border border-black px-1 py-0.5 align-top">{h.qty}</td>
+                  <td className="border border-black px-1 py-0.5 align-top">
+                    {hardwareUnitLabel(h.unit, h.qty)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
 
       <section className="summary-block mt-6 text-[10pt]" data-cutlist-summary>
         <h2 className="mb-2 text-sm font-semibold">Resumen</h2>

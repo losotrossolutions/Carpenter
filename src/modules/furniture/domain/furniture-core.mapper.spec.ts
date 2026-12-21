@@ -46,6 +46,8 @@ describe('furniture-core.mapper', () => {
     const catalog = {
       boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
       edges: [],
+
+      hardware: [],
     };
     const mod = furnitureToCoreModule(row(), catalog);
     expect(mod.construction).toEqual(DEFAULT_CONSTRUCTION);
@@ -56,11 +58,14 @@ describe('furniture-core.mapper', () => {
     const catalog = {
       boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
       edges: [],
+
+      hardware: [],
     };
     const construction = {
       back: { type: 'grooved', thickness: 0.006, grooveDepth: 0.01, grooveOffset: 0.02 },
       shelves: { frontSetback: 0.03, widthClearance: 0.002 },
       fronts: { gap: 0.004 },
+      drawers: { heightReduction: 0.06 },
     };
     const mod = furnitureToCoreModule({ ...row(), construction } as unknown as Furniture, catalog);
     expect(mod.construction).toEqual(construction);
@@ -71,6 +76,8 @@ describe('furniture-core.mapper', () => {
     const catalog = {
       boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
       edges: [{ id: EDGE, name: 'PVC', thickness: 0.001, discount: true, pricePerMeter: 1 }],
+
+      hardware: [],
     };
     const edgeConfig = {
       defaultEdgeBandingId: EDGE,
@@ -87,6 +94,8 @@ describe('furniture-core.mapper', () => {
     const catalog = {
       boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
       edges: [],
+
+      hardware: [],
     };
     expect(furnitureToCoreModule(row(), catalog).fronts).toEqual({});
   });
@@ -95,6 +104,8 @@ describe('furniture-core.mapper', () => {
     const catalog = {
       boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
       edges: [],
+
+      hardware: [],
     };
     const fronts = {
       c1: [
@@ -115,6 +126,8 @@ describe('furniture-core.mapper', () => {
     const catalog = {
       boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
       edges: [],
+
+      hardware: [],
     };
     const mod = furnitureToCoreModule(row(), catalog);
     const sum = mod.compartments.reduce((s, c) => s + c.width, 0);

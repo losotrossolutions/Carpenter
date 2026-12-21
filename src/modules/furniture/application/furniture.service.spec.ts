@@ -68,6 +68,7 @@ function setup(options: {
   existing?: boolean;
   materials?: string[];
   edges?: string[];
+  hardware?: Record<string, unknown>[];
 }) {
   const repository = {
     create: jest.fn().mockImplementation((data) => Promise.resolve(data)),
@@ -80,6 +81,7 @@ function setup(options: {
     project: {
       findUnique: jest.fn().mockResolvedValue(options.project === false ? null : { id: PROJECT_ID }),
     },
+    hardware: { findMany: jest.fn().mockResolvedValue(options.hardware ?? []) },
     edgeBanding: {
       findMany: jest.fn().mockResolvedValue(
         (options.edges ?? [EDGE_ID, OTHER_EDGE_ID]).map((id) => ({
@@ -237,6 +239,7 @@ describe('FurnitureService', () => {
       },
       shelves: { frontSetback: 0.03, widthClearance: 0.002 },
       fronts: { gap: 0.004 },
+      drawers: { heightReduction: 0.06 },
     };
 
     it('create sin construction guarda la de por defecto y hasBackPanel true', async () => {
@@ -424,12 +427,12 @@ describe('FurnitureService', () => {
       ...(hinge ? { hinge } : {}),
     });
 
-    it('create sin fronts guarda {} y schemaVersion 3', async () => {
+    it('create sin fronts guarda {} y schemaVersion 4', async () => {
       const { service, repository } = setup({});
       await service.create(buildDto());
       const saved = repository.create.mock.calls[0][0];
       expect(saved.fronts).toEqual({});
-      expect(saved.schemaVersion).toBe(3);
+      expect(saved.schemaVersion).toBe(4);
     });
 
     it('create guarda los frentes normalizados como objeto plano', async () => {
@@ -498,7 +501,7 @@ describe('FurnitureService', () => {
       const data = repository.update.mock.calls[0][1];
       expect(data.fronts.c2[0]).toEqual({ id: 'z2', height: 0.8, kind: 'door', hinge: 'right' });
       expect(Object.keys(data.fronts)).toEqual(['c1', 'c2']);
-      expect(data.schemaVersion).toBe(3);
+      expect(data.schemaVersion).toBe(4);
     });
 
     it('update con fronts los reemplaza', async () => {
@@ -547,6 +550,109 @@ describe('FurnitureService', () => {
     });
   });
 
+  describe('herrajes', () => {
+    const HINGE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const OTHER_HINGE_ID = 'abababab-abab-4bab-8bab-abababababab';
+    const HANDLE_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const SLIDE_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const hw = (
+      id: string,
+      kind: string,
+      extra: Record<string, unknown> = {},
+    ): Record<string, unknown> => ({
+      id,
+      name: `H ${id}`,
+      kind,
+      price: '100',
+      unit: kind === 'slide' ? 'pair' : 'unit',
+      lengthM: null,
+      family: null,
+      sideClearanceM: null,
+      ...extra,
+    });
+    const hardware = [
+      hw(HINGE_ID, 'hinge'),
+      hw(OTHER_HINGE_ID, 'hinge'),
+      hw(HANDLE_ID, 'handle'),
+      hw(SLIDE_ID, 'slide', { lengthM: 0.5, family: 'telescopica 45', sideClearanceM: 0.0125 }),
+    ];
+
+    it('create guarda el hardwareConfig elegido y schemaVersion 4', async () => {
+      const { service, repository } = setup({ hardware });
+      await service.create({
+        ...buildDto(),
+        hardwareConfig: { hingeId: OTHER_HINGE_ID, slideFamily: null, handleId: HANDLE_ID },
+      });
+      const saved = repository.create.mock.calls[0][0];
+      expect(saved.hardwareConfig).toEqual({
+        hingeId: OTHER_HINGE_ID,
+        slideFamily: null,
+        handleId: HANDLE_ID,
+      });
+      expect(saved.schemaVersion).toBe(4);
+    });
+
+    it('create sin hardwareConfig guarda los herrajes por defecto del catálogo', async () => {
+      const { service, repository } = setup({ hardware });
+      await service.create(buildDto());
+      expect(repository.create.mock.calls[0][0].hardwareConfig).toEqual({
+        hingeId: expect.any(String),
+        slideFamily: 'telescopica 45',
+        handleId: HANDLE_ID,
+      });
+    });
+
+    it('responde 400 si la bisagra no existe o no es una bisagra (create y update)', async () => {
+      const { service, repository } = setup({ hardware });
+      const missing = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+      await expect(
+        service.create({
+          ...buildDto(),
+          hardwareConfig: { hingeId: missing },
+        }),
+      ).rejects.toThrow(new BadRequestException(`Hardware with id ${missing} not found`));
+      await expect(
+        service.create({ ...buildDto(), hardwareConfig: { hingeId: HANDLE_ID } }),
+      ).rejects.toThrow(new BadRequestException(`Hardware with id ${HANDLE_ID} is not a hinge`));
+      expect(repository.create).not.toHaveBeenCalled();
+      const other = setup({ existing: true, hardware });
+      await expect(
+        other.service.update(FURNITURE_ID, { hardwareConfig: { hingeId: SLIDE_ID } }),
+      ).rejects.toThrow(new BadRequestException(`Hardware with id ${SLIDE_ID} is not a hinge`));
+    });
+
+    it('responde 400 si la manija no es una manija', async () => {
+      const { service } = setup({ hardware });
+      await expect(
+        service.create({ ...buildDto(), hardwareConfig: { handleId: HINGE_ID } }),
+      ).rejects.toThrow(new BadRequestException(`Hardware with id ${HINGE_ID} is not a handle`));
+    });
+
+    it('responde 400 si ninguna corredera tiene la familia', async () => {
+      const { service } = setup({ hardware });
+      await expect(
+        service.create({ ...buildDto(), hardwareConfig: { slideFamily: 'oculta' } }),
+      ).rejects.toThrow(new BadRequestException('No slides with family oculta'));
+    });
+
+    it('update con hardwareConfig lo reemplaza; sin él conserva el guardado', async () => {
+      const stored = { hingeId: OTHER_HINGE_ID, slideFamily: null, handleId: null };
+      const { service, repository } = setup({ existing: true, hardware });
+      repository.findById.mockResolvedValue(existingRow({ hardwareConfig: stored }));
+      await service.update(FURNITURE_ID, { posX: 2 });
+      expect(repository.update.mock.calls[0][1].hardwareConfig).toEqual(stored);
+      expect(repository.update.mock.calls[0][1].schemaVersion).toBe(4);
+      await service.update(FURNITURE_ID, {
+        hardwareConfig: { hingeId: HINGE_ID, slideFamily: 'telescopica 45', handleId: null },
+      });
+      expect(repository.update.mock.calls[1][1].hardwareConfig).toEqual({
+        hingeId: HINGE_ID,
+        slideFamily: 'telescopica 45',
+        handleId: null,
+      });
+    });
+  });
+
   it('getCutList devuelve las piezas del mueble', async () => {
     const { service } = setup({ existing: true });
     const pieces = await service.getCutList(FURNITURE_ID);
@@ -580,10 +686,38 @@ describe('FurnitureService', () => {
       expect(summary.materials.length).toBeGreaterThan(0);
     });
 
+    it('suma los herrajes de todos los muebles del proyecto', async () => {
+      const { service, repository } = setup({
+        hardware: [
+          {
+            id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            name: 'Bisagra',
+            kind: 'hinge',
+            price: '100',
+            unit: 'unit',
+            lengthM: null,
+            family: null,
+            sideClearanceM: null,
+          },
+        ],
+      });
+      const door = { c1: [{ id: 'z1', height: 0.8, kind: 'door', hinge: 'left' }] };
+      const other = '77777777-7777-4777-8777-777777777777';
+      repository.findAllByProject.mockResolvedValue([
+        existingRow({ fronts: door }),
+        existingRow({ id: other, fronts: door }),
+      ]);
+      const { hardware } = await service.getProjectCutList(PROJECT_ID);
+      const hinges = hardware.find((h) => h.kind === 'hinge');
+      expect(hinges?.qty).toBeGreaterThanOrEqual(4);
+      expect(hinges?.qty! % 2).toBe(0);
+    });
+
     it('un proyecto sin muebles devuelve filas vacías y totales en cero', async () => {
       const { service } = setup({});
-      const { rows, summary } = await service.getProjectCutList(PROJECT_ID);
+      const { rows, summary, hardware } = await service.getProjectCutList(PROJECT_ID);
       expect(rows).toEqual([]);
+      expect(hardware).toEqual([]);
       expect(summary.totalAreaM2).toBe(0);
       expect(summary.totalEdgeMeters).toBe(0);
     });
