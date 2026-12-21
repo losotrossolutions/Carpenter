@@ -203,7 +203,7 @@ describe('caja de cajón', () => {
       expect(p.materialId).toBe('mel');
     }
     expect(frente.role).toBe('drawerBox');
-    expect(frente.label).toBe('Frente de caja');
+    expect(frente.label).toBe('Frente interior');
     expect(trasera.label).toBe('Contrafrente');
     for (const p of [frente, trasera]) {
       expect(p.finishedLengthM).toBe(0.403);

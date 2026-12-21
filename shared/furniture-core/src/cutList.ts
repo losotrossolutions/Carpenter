@@ -66,7 +66,7 @@ export function labelForPanel(p: PanelSpec): string {
     case 'drawerSide':
       return 'Lateral de cajón';
     case 'drawerBox':
-      return p.id.endsWith('-back') ? 'Contrafrente' : 'Frente de caja';
+      return p.id.endsWith('-back') ? 'Contrafrente' : 'Frente interior';
     case 'drawerBottom':
       return 'Fondo de cajón';
     default:
