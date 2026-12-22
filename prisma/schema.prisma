@@ -14,6 +14,10 @@ model Project {
   rooms     Room[]
   quotes    Quote[]
   furniture Furniture[]
+  /// Espesor de la sierra (m): se deja entre piezas.
+  sawKerfM   Float @default(0.004)
+  /// Refilado (m): franja que se descarta en cada borde de la placa.
+  boardTrimM Float @default(0.01)
 }
 
 /// Mueble paramétrico del editor (taller virtual del proyecto).
@@ -93,9 +97,12 @@ model Material {
   color       String   @default("#d6d3d1")
   /// Espesor del tablero (m), p. ej. 0.018.
   thickness   Float    @default(0.018)
-  /// Medidas de la placa comercial (m), para el optimizador.
+  /// Medidas de la placa comercial (m). El largo de placa es la mayor de las dos y la veta corre
+  /// a lo largo.
   boardWidth  Float    @default(2.75)
   boardHeight Float    @default(1.83)
+  /// Si el tablero tiene veta (madera, enchapado, melamina con dibujo): las piezas no se giran.
+  hasGrain    Boolean  @default(false)
   modules     Module[]
 }
 
