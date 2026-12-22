@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -8,7 +9,12 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
+
+/** Limits (m) of each side of a commercial board. */
+const BOARD_SIDE_MIN_M = 0.3;
+const BOARD_SIDE_MAX_M = 4;
 
 export class CreateMaterialDto {
   @IsString()
@@ -38,15 +44,22 @@ export class CreateMaterialDto {
   @Max(1)
   thickness?: number;
 
-  @IsOptional()
+  /** Optional only when undefined: null is rejected (400), also in PATCH. */
+  @ValidateIf((_, value) => value !== undefined)
   @IsNumber()
-  @IsPositive()
-  @Max(10)
+  @Min(BOARD_SIDE_MIN_M)
+  @Max(BOARD_SIDE_MAX_M)
   boardWidth?: number;
 
-  @IsOptional()
+  /** Optional only when undefined: null is rejected (400), also in PATCH. */
+  @ValidateIf((_, value) => value !== undefined)
   @IsNumber()
-  @IsPositive()
-  @Max(10)
+  @Min(BOARD_SIDE_MIN_M)
+  @Max(BOARD_SIDE_MAX_M)
   boardHeight?: number;
+
+  /** Optional only when undefined: null is rejected (400), also in PATCH. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  hasGrain?: boolean;
 }

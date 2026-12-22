@@ -24,6 +24,9 @@ export function materialsToCatalog(materials: readonly Material[]): BoardMateria
     name: m.name,
     thickness: m.thickness,
     pricePerM2: Number(m.price),
+    boardLengthM: Math.max(m.boardWidth, m.boardHeight),
+    boardWidthM: Math.min(m.boardWidth, m.boardHeight),
+    hasGrain: m.hasGrain,
   }));
 }
 
@@ -73,7 +76,7 @@ export function furnitureToCoreModule(
   row: Furniture,
   catalog: FurnitureCatalog,
 ): FurnitureModule {
-  return normalizeFurnitureModule(
+  const normalized = normalizeFurnitureModule(
     {
       id: row.id,
       type: row.type as FurnitureBuilderType,
@@ -94,4 +97,6 @@ export function furnitureToCoreModule(
     },
     catalog,
   );
+  // La normalización no lleva el nombre: se agrega para rotular piezas (plan de corte).
+  return { ...normalized, name: row.name };
 }

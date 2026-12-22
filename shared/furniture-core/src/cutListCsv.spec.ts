@@ -11,8 +11,8 @@ import type { FurnitureCatalog, FurnitureModule } from './types';
 
 const CATALOG: FurnitureCatalog = {
   boards: [
-    { id: 'mat-a', name: 'Fibrofácil "blanco"; 18', thickness: 0.018, pricePerM2: 24_000 },
-    { id: 'mat-b', name: 'Melamina', thickness: 0.018, pricePerM2: 40_000 },
+    { id: 'mat-a', name: 'Fibrofácil "blanco"; 18', thickness: 0.018, pricePerM2: 24_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
+    { id: 'mat-b', name: 'Melamina', thickness: 0.018, pricePerM2: 40_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
   ],
   hardware: [],
   edges: [{ id: 'pvc-2', name: 'PVC 2 mm', thickness: 0.002, discount: true, pricePerMeter: 1_000 }],
@@ -109,7 +109,7 @@ describe('cutListToCsv', () => {
     const conMaterial = (name: string) => {
       const catalog: FurnitureCatalog = {
         ...CATALOG,
-        boards: [{ id: 'mat-x', name, thickness: 0.018, pricePerM2: 1 }],
+        boards: [{ id: 'mat-x', name, thickness: 0.018, pricePerM2: 1, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false }],
       };
       return cutListToCsv([fila({ materialId: 'mat-x' })], catalog).split('\r\n')[2];
     };

@@ -1,6 +1,6 @@
 # 004 · Optimizador de corte multi-placa
 
-- **Estado:** Lista para implementar
+- **Estado:** Parte A implementada
 - **Prioridad:** 4 (sin un plan de corte por placas el taller no puede usar el despiece para
   cortar, y el presupuesto no sabe cuántas placas se compran)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/004-plan-de-corte`):
@@ -236,27 +236,57 @@ en cada grupo, `materialName`, `pieces` (por `ref`: `moduleName`, `label`, medid
 Placa de 2,75 × 1,83, sierra 4 mm y refilado 10 mm (área útil 2,73 × 1,81), salvo que se diga otra
 cosa:
 
-- [ ] Dos piezas de 1,363 × 1,81 sin veta entran en 1 placa (1,363 + 0,004 + 1,363 = 2,730).
+- [x] Dos piezas de 1,363 × 1,81 sin veta entran en 1 placa (1,363 + 0,004 + 1,363 = 2,730).
       Con 1,364 hacen falta 2 placas. El aprovechamiento con 1,363 es 98,04 %.
-- [ ] Una pieza de 2,80 × 0,50 queda en `unplaced` con `'too-large'`.
-- [ ] Una pieza con `lengthM` 0,30, `widthM` 1,85 y `grain: 'length'` queda en `unplaced` con
+- [x] Una pieza de 2,80 × 0,50 queda en `unplaced` con `'too-large'`.
+- [x] Una pieza con `lengthM` 0,30, `widthM` 1,85 y `grain: 'length'` queda en `unplaced` con
       `'grain'`. La misma pieza sin veta se coloca girada (`rotated: true`).
-- [ ] 30 piezas de 0,60 × 0,40 sin veta ocupan 2 placas.
-- [ ] Invariantes, comprobados en esos casos y en el proyecto de referencia: ninguna pieza se
+- [x] 30 piezas de 0,60 × 0,40 sin veta ocupan 2 placas.
+- [x] Invariantes, comprobados en esos casos y en el proyecto de referencia: ninguna pieza se
       superpone con otra ni con la franja de refilado; entre dos piezas vecinas hay al menos
       la sierra; las piezas con veta nunca están giradas respecto de su veta; cada pieza aparece
       una sola vez, colocada o en `unplaced`.
-- [ ] Proyecto con el mueble bajo de referencia (0,60 × 0,80 × 0,50, melamina blanca 18 mm,
-      trasera clavada de 3 mm) y la cajonera de la spec 003: un grupo por material (melamina
-      blanca y fibrofácil de 3 mm), cada uno en 1 placa, y la placa del fibrofácil es de
-      2,60 × 1,83.
-- [ ] Una placa de melamina blanca (24.000 ARS/m²) cuesta 120.780,00 ARS en `sheetsCost`
+- [x] Proyecto con el mueble bajo de referencia (0,60 × 0,80 × 0,50, melamina blanca 18 mm,
+      trasera clavada de 3 mm, con sus dos puertas) y la cajonera de la spec 003: un grupo por
+      material (melamina blanca y fibrofácil de 3 mm); la melamina ocupa 2 placas (sus piezas
+      llenan el 98 % del área útil de una) y el fibrofácil 1 placa de 2,60 × 1,83.
+- [x] Una placa de melamina blanca (24.000 ARS/m²) cuesta 120.780,00 ARS en `sheetsCost`
       redondeado al centavo (2,75 × 1,83 × 24.000; en el motor, comparar con `toBeCloseTo`).
-- [ ] Dos llamadas con la misma entrada devuelven el mismo plan.
-- [ ] Laterales y puertas de roble tienen veta (`'length'` y `'width'`); las de melamina blanca,
+- [x] Dos llamadas con la misma entrada devuelven el mismo plan.
+- [x] Laterales y puertas de roble tienen veta (`'length'` y `'width'`); las de melamina blanca,
       `null`.
-- [ ] `GET /furniture/cut-layout?projectId=` responde 404 con un proyecto inexistente, y
+- [x] `GET /furniture/cut-layout?projectId=` responde 404 con un proyecto inexistente, y
       `PATCH /projects/:id` con `sawKerfM: 0.02` responde 400.
+
+### Notas de la implementación (A)
+
+- **Criterio del proyecto de referencia ajustado**: decía "cada material en 1 placa", pero no se
+  puede. Con las dos puertas del mueble bajo de referencia, las piezas de melamina suman 4,84 m²
+  contra 4,94 m² útiles de una placa (98 %). Sin puertas son 4,37 m² (88 %) y el algoritmo deja
+  una pieza en una segunda placa. El usuario eligió fijar lo que da: melamina en 2 placas y
+  fibrofácil en 1.
+- **Invariantes**: los comprueba `cutLayoutViolations` (`cutLayout.invariants.ts`) en los
+  criterios, en el proyecto de referencia, en 200 juegos aleatorios con y sin veta y en los bordes
+  de la partición (encaje exacto en X y en Y, sobrante menor que la sierra, sierra 0).
+- **Empates y orden**: el motor ordena las piezas, así que el orden de entrada no cambia el plan.
+  Dos candidatos que difieren en menos de `EPS` empatan y se desempata como dice el algoritmo;
+  `unplaced` va por `ref`. Una pieza cuadrada con veta tiene una sola orientación, sin girar.
+- **Numeración**: `pieceNumbers` sigue el orden de filas de `groupCutList` (exportado como
+  `sortedPieceGroups`) y desempata por `ref`.
+- **Grupos**: se ordenan por nombre de material (`localeCompare('es')`) y después por id. Un
+  material que no está en el catálogo se omite, porque no hay medidas de placa. El `thicknessM`
+  del grupo es el del tablero.
+- **Nombre del mueble**: `FurnitureModule` suma `name?`. Lo pone el mapper del backend desde la
+  fila, porque la normalización no lo lleva. `cutLayoutPieces` usa `name` o, si falta, el id.
+- **`sheetsCost` en la API**: se calcula en `Decimal` (`furniture/domain/sheets-cost.ts`) con el
+  precio del catálogo, y se redondea una sola vez al final.
+- **PATCH con `null`**: `UpdateMaterialDto` y `UpdateProjectDto` usan
+  `PartialType(…, { skipNullProperties: false })`, como `UpdateFurnitureDto`. Un `null` en
+  `sawKerfM`, `boardTrimM`, `hasGrain`, las medidas de placa o el nombre responde 400. `code: null`
+  sigue borrando el código.
+- **`hasGrain` no booleano**: la conversión implícita del `ValidationPipe` global convierte un
+  texto en `true`, igual que en el resto de los booleanos de la API.
+- **Optimizador del editor**: `lib/boardOptimization/` no cambia hasta la parte B.
 
 ## Parte B · Página del plan de corte
 

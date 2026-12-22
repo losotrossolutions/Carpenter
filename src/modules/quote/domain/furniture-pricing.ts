@@ -56,6 +56,10 @@ export type MaterialPriceInput = {
   name: string;
   thickness: number;
   price: Prisma.Decimal;
+  /** Medidas de la placa (m); el precio no las usa. Sin ellas, 2,75 × 1,83. */
+  boardWidth?: number;
+  boardHeight?: number;
+  hasGrain?: boolean;
 };
 
 /** Quote with its priced lines; the lines are computed on demand and not persisted. */
@@ -85,6 +89,9 @@ export function computeFurniturePricing(
       name: m.name,
       thickness: m.thickness,
       pricePerM2: Number(m.price),
+      boardLengthM: Math.max(m.boardWidth ?? 2.75, m.boardHeight ?? 1.83),
+      boardWidthM: Math.min(m.boardWidth ?? 2.75, m.boardHeight ?? 1.83),
+      hasGrain: m.hasGrain ?? false,
     })),
     edges: edgeBandingsToCatalog(edgeBandings),
     hardware: hardwareToCatalog(hardware),

@@ -11,8 +11,8 @@ import { DEFAULT_CONSTRUCTION } from './types';
 import type { BoardMaterialRef, EdgeConfig, FurnitureCatalog, FurnitureModule } from './types';
 
 const BOARDS: BoardMaterialRef[] = [
-  { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000 },
-  { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 },
+  { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
+  { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 40_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
 ];
 const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [], hardware: [] };
 
@@ -398,5 +398,38 @@ describe('tapacantos y medida de corte', () => {
     const grupos = edgeBandingMetersById(p);
     expect(grupos).toEqual({ [PVC2]: 0.83, [PVC04]: 0.527 });
     expect(edgeBandingMeters(p)).toBe(1.357);
+  });
+});
+
+describe('buildCutList: veta', () => {
+  const CON_VETA: FurnitureCatalog = {
+    // El roble va primero: es el material de la trasera (el primero del catálogo).
+    boards: [{ ...BOARDS[1], hasGrain: true }, BOARDS[0]],
+    edges: [],
+    hardware: [],
+  };
+  const conPuerta = (materialId: string): FurnitureModule =>
+    referencia({
+      materialConfig: {
+        defaultMaterialId: materialId,
+        overrides: { panels: {}, shelves: {}, compartments: {}, fronts: {} },
+      },
+      fronts: { c1: [{ id: 'z1', height: 0.8, kind: 'door', hinge: 'left' }] },
+    });
+
+  it('en roble los laterales llevan veta a lo largo y la puerta y la trasera a lo ancho', () => {
+    const piezas = buildCutList(conPuerta('mat-b'), CON_VETA);
+    const grain = (role: string) => piezas.filter((p) => p.role === role).map((p) => p.grain);
+    expect(grain('sideLeft')).toEqual(['length']);
+    expect(grain('sideRight')).toEqual(['length']);
+    expect(grain('bottom')).toEqual(['length']);
+    expect(grain('door')).toEqual(['width']);
+    expect(grain('back')).toEqual(['width']);
+  });
+
+  it('en melamina blanca sin veta, todas las piezas dan null', () => {
+    const piezas = buildCutList(conPuerta('mat-a'), CON_VETA);
+    expect(piezas.some((p) => p.role === 'door')).toBe(true);
+    expect(piezas.filter((p) => p.role !== 'back').every((p) => p.grain === null)).toBe(true);
   });
 });

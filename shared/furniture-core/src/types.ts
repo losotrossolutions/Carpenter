@@ -134,6 +134,8 @@ export const DEFAULT_EDGE_CONFIG: EdgeConfig = { defaultEdgeBandingId: null, ove
 
 export type FurnitureModule = {
   id: string;
+  /** Nombre del mueble para listados (plan de corte); el backend lo copia de la fila. */
+  name?: string | null;
   type: FurnitureBuilderType;
   width: number;
   height: number;
@@ -175,6 +177,12 @@ export type BoardMaterialRef = {
   thickness: number;
   /** Precio por m² de una cara de tablero. */
   pricePerM2: number;
+  /** Largo de la placa comercial (m): la mayor de las dos medidas; la veta corre a lo largo. */
+  boardLengthM: number;
+  /** Ancho de la placa comercial (m): la menor de las dos medidas. */
+  boardWidthM: number;
+  /** Si el tablero tiene veta: sus piezas no se giran en el plan de corte. */
+  hasGrain: boolean;
 };
 
 /** Tapacanto del catálogo, reducido a lo que necesita el motor. */

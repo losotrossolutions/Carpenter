@@ -22,6 +22,7 @@ export class MaterialService {
         thickness: dto.thickness,
         boardWidth: dto.boardWidth,
         boardHeight: dto.boardHeight,
+        hasGrain: dto.hasGrain,
       });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {

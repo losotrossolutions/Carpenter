@@ -14,9 +14,9 @@ import type {
 } from './types';
 
 const BOARDS: BoardMaterialRef[] = [
-  { id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000 },
-  { id: 'mel', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 10_000 },
-  { id: 'rob', name: 'Roble', thickness: 0.018, pricePerM2: 20_000 },
+  { id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
+  { id: 'mel', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 10_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
+  { id: 'rob', name: 'Roble', thickness: 0.018, pricePerM2: 20_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
 ];
 
 const HINGE: HardwareRef = {

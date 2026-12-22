@@ -2,12 +2,38 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
+/** Placa comercial por defecto (m): largo × ancho. */
+const BOARD = { boardWidth: 2.75, boardHeight: 1.83 };
+
 const MATERIALS = [
-  { code: 'melamine-white', name: 'Melamina blanca', color: '#f5f5f0', price: 24000 },
-  { code: 'melamine-black', name: 'Melamina negra', color: '#1c1917', price: 27000 },
-  { code: 'wood-oak', name: 'Roble', color: '#c4a574', price: 52000 },
-  { code: 'wood-walnut', name: 'Nogal', color: '#5c4033', price: 64000 },
-  { code: 'hdf-white-3', name: 'Fibrofácil blanco 3 mm', color: '#fafaf9', price: 9000, thickness: 0.003 },
+  {
+    code: 'melamine-white',
+    name: 'Melamina blanca',
+    color: '#f5f5f0',
+    price: 24000,
+    hasGrain: false,
+    ...BOARD,
+  },
+  {
+    code: 'melamine-black',
+    name: 'Melamina negra',
+    color: '#1c1917',
+    price: 27000,
+    hasGrain: false,
+    ...BOARD,
+  },
+  { code: 'wood-oak', name: 'Roble', color: '#c4a574', price: 52000, hasGrain: true, ...BOARD },
+  { code: 'wood-walnut', name: 'Nogal', color: '#5c4033', price: 64000, hasGrain: true, ...BOARD },
+  {
+    code: 'hdf-white-3',
+    name: 'Fibrofácil blanco 3 mm',
+    color: '#fafaf9',
+    price: 9000,
+    thickness: 0.003,
+    hasGrain: false,
+    boardWidth: 2.6,
+    boardHeight: 1.83,
+  },
 ];
 
 const EDGE_BANDINGS = [

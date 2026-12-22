@@ -15,8 +15,8 @@ import type {
 } from './types';
 
 const BOARDS: BoardMaterialRef[] = [
-  { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000 },
-  { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 },
+  { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
+  { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 40_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
 ];
 const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [], hardware: [] };
 const PVC2 = 'pvc-2';
@@ -115,7 +115,7 @@ describe('calculateFurnitureCost', () => {
 describe('costo de la trasera', () => {
   it('usa el precio del material de 3 mm para el fondo', () => {
     const catalog: FurnitureCatalog = {
-      boards: [{ id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000 }, ...BOARDS],
+      boards: [{ id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false }, ...BOARDS],
       edges: [],
       hardware: [],
     };

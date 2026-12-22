@@ -9,7 +9,11 @@ export class ProjectService {
   constructor(private readonly projectRepository: ProjectRepository) {}
 
   create(dto: CreateProjectDto): Promise<Project> {
-    return this.projectRepository.create({ name: dto.name });
+    return this.projectRepository.create({
+      name: dto.name,
+      sawKerfM: dto.sawKerfM,
+      boardTrimM: dto.boardTrimM,
+    });
   }
 
   findAll(): Promise<Project[]> {

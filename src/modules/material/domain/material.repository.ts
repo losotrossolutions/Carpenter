@@ -8,6 +8,7 @@ export type CreateMaterialData = {
   thickness?: number;
   boardWidth?: number;
   boardHeight?: number;
+  hasGrain?: boolean;
 };
 
 export type UpdateMaterialData = {
@@ -18,6 +19,7 @@ export type UpdateMaterialData = {
   thickness?: number;
   boardWidth?: number;
   boardHeight?: number;
+  hasGrain?: boolean;
 };
 
 export abstract class MaterialRepository {

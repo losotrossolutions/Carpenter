@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { Furniture, Prisma } from '@prisma/client';
 import { buildCutList, CutPiece } from '@core/cutList';
+import { buildCutLayout, cutLayoutPieces } from '@core/cutLayout';
+import type { CutLayoutGroup, CutLayoutSettings } from '@core/cutLayout';
 import { CutListRow, CutListSummary, cutListSummary, groupCutList } from '@core/cutListGroup';
 import { hardwareList, mergeHardwareLists } from '@core/hardware';
 import type { HardwareItem } from '@core/hardware';
@@ -25,6 +27,7 @@ import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { collectEdgeBandingIds } from '../domain/collect-edge-banding-ids';
 import { collectMaterialIds } from '../domain/collect-material-ids';
 import { furnitureToCoreModule, toFurnitureCatalog } from '../domain/furniture-core.mapper';
+import { sheetsCost } from '../domain/sheets-cost';
 import { FurnitureRepository, UpdateFurnitureData } from '../domain/furniture.repository';
 import {
   CreateFurnitureDto,
@@ -37,6 +40,16 @@ import { UpdateFurnitureDto } from '../dto/update-furniture.dto';
 
 /** Shape of the stored Json columns: 3 = with fronts, 4 = with hardwareConfig. */
 const SCHEMA_VERSION = 4;
+
+/** A cut layout group with the data the cut layout page needs; the cost is a 2-decimal string. */
+export type ProjectCutLayoutGroup = Omit<CutLayoutGroup, 'sheetsCost'> & {
+  materialName: string;
+  /** Pieces of the group by ref (`${moduleId}:${panelId}`). */
+  pieces: ReturnType<typeof cutLayoutPieces>;
+  sheetsCost: string;
+};
+
+export type ProjectCutLayout = { settings: CutLayoutSettings; groups: ProjectCutLayoutGroup[] };
 
 export type ProjectCutList = {
   rows: CutListRow[];
@@ -152,6 +165,43 @@ export class FurnitureService {
       summary: cutListSummary(rows, catalog),
       hardware: mergeHardwareLists(modules.map((m) => hardwareList(m, catalog))),
     };
+  }
+
+  /**
+   * Multi-board cut layout of all the furniture of a project, with the project's saw kerf and
+   * board trim. Each group adds the material name, the pieces by ref and the whole-boards cost
+   * (Decimal, rounded once); the engine's own cost is ignored.
+   */
+  async getProjectCutLayout(projectId: string): Promise<ProjectCutLayout> {
+    const project = await this.prisma.project.findUnique({ where: { id: projectId } });
+    if (!project) {
+      throw new NotFoundException(`Project with id ${projectId} not found`);
+    }
+    const [furniture, catalog] = await Promise.all([
+      this.furnitureRepository.findAllByProject(projectId),
+      this.loadCatalog(),
+    ]);
+    const modules = furniture.map((f) => furnitureToCoreModule(f, catalog));
+    const settings: CutLayoutSettings = {
+      sawKerfM: project.sawKerfM,
+      boardTrimM: project.boardTrimM,
+    };
+    const layout = buildCutLayout(modules, catalog, settings);
+    const allPieces = cutLayoutPieces(modules, catalog);
+    const groups = layout.groups.map((group): ProjectCutLayoutGroup => {
+      const board = catalog.boards.find((b) => b.id === group.materialId);
+      const pieces: ProjectCutLayoutGroup['pieces'] = {};
+      for (const ref of Object.keys(group.pieceNumbers)) {
+        if (allPieces[ref]) pieces[ref] = allPieces[ref];
+      }
+      return {
+        ...group,
+        materialName: board?.name ?? group.materialId,
+        pieces,
+        sheetsCost: sheetsCost(group.sheets.length, group.sheet, board?.pricePerM2 ?? 0),
+      };
+    });
+    return { settings: layout.settings, groups };
   }
 
   async update(id: string, dto: UpdateFurnitureDto): Promise<Furniture> {

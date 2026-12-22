@@ -5,7 +5,7 @@ import { defaultFrontsForTemplate, getFurnitureTemplate } from './templates';
 import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './types';
 
 const BOARDS: BoardMaterialRef[] = [
-  { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 10_000 },
+  { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 10_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
 ];
 const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [], hardware: [] };
 

@@ -4,8 +4,8 @@ import { DEFAULT_CONSTRUCTION } from './types';
 import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './types';
 
 const BOARDS: BoardMaterialRef[] = [
-  { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000 },
-  { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 },
+  { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
+  { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 40_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
 ];
 const PVC2 = 'pvc-2';
 const PVC04 = 'pvc-04';
@@ -58,6 +58,7 @@ function pieza(over: Partial<CutPiece> = {}): CutPiece {
     thicknessM: 0.018,
     materialId: 'mat-a',
     areaM2: 0.396,
+    grain: null,
     ...over,
   };
 }
@@ -198,6 +199,15 @@ describe('cutListSummary', () => {
     expect(r.edges.map((e) => e.meters)).toEqual([1.66, 1.66]);
     expect(r.totalAreaM2).toBeCloseTo(3 * 0.396, 4);
     expect(r.totalEdgeMeters).toBe(3.32);
+  });
+
+  it('separa en filas dos piezas iguales con distinta veta', () => {
+    const filas = groupCutList(
+      [pieza({ grain: 'length' }), pieza({ panelId: 'panel-right', grain: 'width' })],
+      CATALOG,
+    );
+    expect(filas).toHaveLength(2);
+    expect(filas.map((f) => f.qty)).toEqual([1, 1]);
   });
 
   it('sin filas devuelve todo en cero', () => {

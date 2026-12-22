@@ -13,6 +13,10 @@ export type Project = {
   id: string;
   name: string;
   createdAt: string;
+  /** Espesor de la sierra (m) del plan de corte. */
+  sawKerfM?: number;
+  /** Refilado (m) del plan de corte. */
+  boardTrimM?: number;
 };
 
 export type Room = {
@@ -34,6 +38,8 @@ export type Material = {
   /** Medidas de la placa comercial (m). */
   boardWidth: number;
   boardHeight: number;
+  /** Si el tablero tiene veta (las piezas no se giran en el plan de corte). */
+  hasGrain?: boolean;
 };
 
 /** Tapacanto del catálogo de la API (medidas en metros; el precio llega como string). */
