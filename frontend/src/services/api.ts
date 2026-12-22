@@ -1,8 +1,13 @@
 import { httpClient } from './client';
 import type { CutPiece } from '@core/cutList';
 import type {
+  BusinessProfile,
+  ClientQuotePreview,
   EdgeBanding,
   Furniture,
+  IssuedQuote,
+  IssuedQuoteSummary,
+  QuoteSettings,
   Hardware,
   Material,
   ModuleItem,
@@ -29,12 +34,78 @@ export async function getProject(id: string): Promise<Project> {
   return data;
 }
 
-/** Cambia la sierra y el refilado (m) del plan de corte del proyecto. */
-export async function updateProject(
-  id: string,
-  patch: Partial<{ sawKerfM: number; boardTrimM: number }>,
-): Promise<Project> {
+/** Parche del proyecto: plan de corte, datos del cliente y ajustes del presupuesto. */
+export type ProjectPatch = Partial<{
+  name: string;
+  sawKerfM: number;
+  boardTrimM: number;
+  clientName: string | null;
+  clientPhone: string | null;
+  clientEmail: string | null;
+  clientAddress: string | null;
+  /** Se reemplaza entero. */
+  quoteSettings: QuoteSettings;
+}>;
+
+/** Cambia el proyecto (sierra y refilado, datos del cliente y ajustes del presupuesto). */
+export async function updateProject(id: string, patch: ProjectPatch): Promise<Project> {
   const { data } = await httpClient.patch<Project>(`/projects/${id}`, patch);
+  return data;
+}
+
+// ——— Perfil del taller ———
+
+export async function getBusinessProfile(): Promise<BusinessProfile> {
+  const { data } = await httpClient.get<BusinessProfile>('/business-profile');
+  return data;
+}
+
+export type BusinessProfilePatch = Partial<
+  Omit<BusinessProfile, 'id' | 'laborRatePerHour' | 'marginPct' | 'vatRate'> & {
+    laborRatePerHour: number;
+    marginPct: number;
+    vatRate: number;
+  }
+>;
+
+export async function updateBusinessProfile(patch: BusinessProfilePatch): Promise<BusinessProfile> {
+  const { data } = await httpClient.patch<BusinessProfile>('/business-profile', patch);
+  return data;
+}
+
+// ——— Presupuesto para el cliente ———
+
+/** Documento y desglose interno calculados por el servidor con los datos guardados. */
+export async function getClientQuotePreview(projectId: string): Promise<ClientQuotePreview> {
+  const { data } = await httpClient.get<ClientQuotePreview>(
+    `/projects/${projectId}/client-quote`,
+  );
+  return data;
+}
+
+/** Emite el presupuesto: congela el documento con un número correlativo. */
+export async function issueClientQuote(projectId: string): Promise<IssuedQuote> {
+  const { data } = await httpClient.post<IssuedQuote>(
+    `/projects/${projectId}/client-quote/issue`,
+  );
+  return data;
+}
+
+export async function listIssuedQuotes(projectId: string): Promise<IssuedQuoteSummary[]> {
+  const { data } = await httpClient.get<IssuedQuoteSummary[]>('/issued-quotes', {
+    params: { projectId },
+  });
+  return data;
+}
+
+export async function getIssuedQuote(id: string): Promise<IssuedQuote> {
+  const { data } = await httpClient.get<IssuedQuote>(`/issued-quotes/${id}`);
+  return data;
+}
+
+/** Anula un emitido (no se borran). */
+export async function voidIssuedQuote(id: string): Promise<IssuedQuote> {
+  const { data } = await httpClient.post<IssuedQuote>(`/issued-quotes/${id}/void`);
   return data;
 }
 

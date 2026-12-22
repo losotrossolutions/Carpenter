@@ -1,6 +1,6 @@
 import { buildCutList, edgeBandingMeters } from './cutList';
 import { furnitureDisplayNames } from './cutLayout';
-import { roundMoney } from './cost';
+import { calculateFurnitureCost, roundMoney } from './cost';
 import { hardwareList } from './hardware';
 import type { FurnitureCatalog, FurnitureModule } from './types';
 
@@ -265,6 +265,115 @@ export type ClientQuoteDocument = {
     notes: string | null;
   };
 };
+
+/** Documento con los importes como strings con 2 decimales y las tasas como números. */
+export type ClientQuoteDocumentStrings = Omit<
+  ClientQuoteDocument,
+  'lines' | 'extras' | 'subtotal' | 'discount' | 'net' | 'vat' | 'total'
+> & {
+  lines: { furnitureId: string; description: string; detail: string; amount: string }[];
+  extras: { id: string; description: string; amount: string }[];
+  subtotal: string;
+  discount: string;
+  net: string;
+  vat: string;
+  total: string;
+};
+
+function money2(n: number): string {
+  return roundMoney(n).toFixed(2);
+}
+
+/** Pasa los importes del documento a strings con 2 decimales (como responde la API). */
+export function clientQuoteDocumentToStrings(doc: ClientQuoteDocument): ClientQuoteDocumentStrings {
+  return {
+    ...doc,
+    lines: doc.lines.map((l) => ({ ...l, amount: money2(l.amount) })),
+    extras: doc.extras.map((e) => ({ ...e, amount: money2(e.amount) })),
+    subtotal: money2(doc.subtotal),
+    discount: money2(doc.discount),
+    net: money2(doc.net),
+    vat: money2(doc.vat),
+    total: money2(doc.total),
+  };
+}
+
+/** Mano de obra de un mueble: la estimación, el override manual y los minutos usados. */
+export type FurnitureLabor = LaborEstimate & {
+  furnitureId: string;
+  description: string;
+  /** Minutos fijados a mano; null = se usa la estimación. */
+  override: number | null;
+};
+
+/** Misma forma que `GET /projects/:id/client-quote`. */
+export type ClientQuotePreview = {
+  document: ClientQuoteDocumentStrings;
+  /** Importes como strings con 2 decimales. */
+  internal: {
+    materialsCost: string;
+    laborCost: string;
+    laborMinutes: number;
+    profit: string;
+    marginOnPricePct: number;
+  };
+  labor: FurnitureLabor[];
+};
+
+/** Vista previa del presupuesto con los datos del cliente, sin pasar por la API. */
+export function buildClientQuotePreview(input: {
+  modules: readonly FurnitureModule[];
+  catalog: FurnitureCatalog;
+  business: ClientQuoteDocument['business'];
+  defaults: BusinessDefaults;
+  settings: QuoteSettings | null | undefined;
+  client: ClientQuoteDocument['client'];
+  projectName: string;
+  /** Minutos fijados a mano por id de mueble. */
+  overrides: Readonly<Record<string, number | null | undefined>>;
+  baseDate: Date;
+}): ClientQuotePreview {
+  const { modules, catalog, defaults } = input;
+  const settings = resolveQuoteSettings(input.settings, defaults);
+  const names = furnitureQuoteNames(modules);
+  const labor: FurnitureLabor[] = [];
+  const furniture = modules.map((mod) => {
+    const estimate = estimateLaborMinutes(mod, catalog, defaults);
+    const override = input.overrides[mod.id] ?? null;
+    labor.push({ ...estimate, furnitureId: mod.id, description: names[mod.id], override });
+    return {
+      id: mod.id,
+      description: names[mod.id],
+      detail: furnitureQuoteDetail(mod, catalog),
+      materialsCost: calculateFurnitureCost(mod, catalog).total,
+      laborMinutes: furnitureLaborMinutes(estimate, override),
+    };
+  });
+  const totals = computeClientQuote({ furniture, settings });
+  const document = buildClientQuoteDocument({
+    number: null,
+    issuedAt: null,
+    baseDate: input.baseDate,
+    business: input.business,
+    client: input.client,
+    projectName: input.projectName,
+    totals,
+    settings,
+  });
+  const { internal } = totals;
+  return {
+    document: clientQuoteDocumentToStrings(document),
+    internal: {
+      materialsCost: money2(internal.materialsCost),
+      laborCost: money2(internal.laborCost),
+      // Sin el ruido de coma flotante de la suma.
+      laborMinutes: Math.round(internal.laborMinutes * 1e6) / 1e6,
+      profit: money2(internal.profit),
+      marginOnPricePct: internal.marginOnPricePct,
+    },
+    labor,
+  };
+}
 
 /** Arma el documento. `baseDate` es la fecha de emisión (o la de hoy en la vista previa). */
 export function buildClientQuoteDocument(input: {
