@@ -4,6 +4,7 @@ import {
   cutLayoutPieces,
   CUT_LAYOUT_LIMITS,
   DEFAULT_CUT_LAYOUT_SETTINGS,
+  furnitureDisplayNames,
   guillotineLayout,
   type CutLayoutSettings,
   type LayoutPiece,
@@ -458,7 +459,29 @@ describe('cutLayoutPieces', () => {
       cut.widthM,
       cut.thicknessM,
     ]);
-    // Sin nombre, se rotula con el id.
-    expect(piezas['cajonera:panel-left'].moduleName).toBe('cajonera');
+    // Sin nombre, se rotula con la plantilla.
+    expect(piezas['cajonera:panel-left'].moduleName).toBe('Cajonera');
+  });
+});
+
+describe('furnitureDisplayNames', () => {
+  it('respeta el nombre explícito', () => {
+    expect(furnitureDisplayNames([bajo()])).toEqual({ bajo: 'Bajo cocina' });
+  });
+
+  it('un nombre en blanco toma la etiqueta de la plantilla, sin número si es único', () => {
+    const names = furnitureDisplayNames([{ ...bajo(), name: '  ' }, { ...cajonera(), name: null }]);
+    expect(names).toEqual({ bajo: 'Mueble bajo', cajonera: 'Cajonera' });
+  });
+
+  it('numera en orden los muebles sin nombre del mismo tipo', () => {
+    const a = { ...bajo(), id: 'a', name: '' };
+    const b = { ...bajo(), id: 'b', name: null };
+    const c = { ...bajo(), id: 'c', name: 'Mío' };
+    expect(furnitureDisplayNames([a, c, b])).toEqual({
+      a: 'Mueble bajo 1',
+      c: 'Mío',
+      b: 'Mueble bajo 2',
+    });
   });
 });
