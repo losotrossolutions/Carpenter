@@ -12,6 +12,7 @@ import {
 import { cutLayoutViolations } from './cutLayout.invariants';
 import { groupCutList } from './cutListGroup';
 import { normalizeFurnitureModule } from './structure';
+import { defaultFrontsForTemplate } from './templates';
 import type {
   BoardMaterialRef,
   FrontZone,
@@ -224,7 +225,12 @@ const CATALOG: FurnitureCatalog = {
 
 const cajon = (id: string, height: number): FrontZone => ({ id, height, kind: 'drawer' });
 
+/** Mueble bajo de referencia (spec 003): 0,60 × 0,80 × 0,50 con las puertas de su plantilla. */
 function bajo(over: Partial<FurnitureModule> = {}): FurnitureModule {
+  const compartments = [
+    { id: 'c1', width: 0.3, sections: [{ id: 's1', height: 0.8 }] },
+    { id: 'c2', width: 0.3, sections: [{ id: 's2', height: 0.8 }] },
+  ];
   const mod = normalizeFurnitureModule(
     {
       id: 'bajo',
@@ -233,10 +239,8 @@ function bajo(over: Partial<FurnitureModule> = {}): FurnitureModule {
       height: 0.8,
       depth: 0.5,
       thickness: 0.018,
-      compartments: [
-        { id: 'c1', width: 0.3, sections: [{ id: 's1', height: 0.8 }] },
-        { id: 'c2', width: 0.3, sections: [{ id: 's2', height: 0.8 }] },
-      ],
+      compartments,
+      fronts: defaultFrontsForTemplate('base_cabinet', compartments, 0.8),
       hasBackPanel: true,
       posX: 0,
       posZ: 0,
@@ -295,9 +299,16 @@ describe('buildCutLayout', () => {
     }
   });
 
-  // Con el algoritmo de la spec, el proyecto completo da 2 placas de melamina (4,30 m² de piezas
-  // en la primera y 1 pieza en la segunda): el criterio «cada grupo en 1 placa» no se cumple.
-  it.todo('el mueble bajo y la cajonera juntos entran en 1 placa de melamina');
+  // Las piezas de melamina (con las dos puertas) ocupan el 98 % del área útil de 2,73 × 1,81 de
+  // una placa: no caben en una sola y hacen falta 2.
+  it('el mueble bajo con sus dos puertas y la cajonera: melamina en 2 placas y fibrofácil en 1', () => {
+    expect(layout.groups.map((g) => g.materialId)).toEqual(['hdf', 'mel']);
+    expect(layout.groups.map((g) => g.sheets.length)).toEqual([1, 2]);
+    expect(layout.groups.every((g) => g.unplaced.length === 0)).toBe(true);
+    for (const g of layout.groups) {
+      expect(cutLayoutViolations(entradaDe(modules, g.materialId), g.sheet, SETTINGS, g)).toEqual([]);
+    }
+  });
 
   it('la placa del fibrofácil es de 2,60 × 1,83 y la melamina de 2,75 × 1,83', () => {
     const [hdf, mel] = layout.groups;
@@ -350,7 +361,7 @@ describe('buildCutLayout', () => {
   });
 
   it('una placa de melamina blanca a 24.000 ARS/m² cuesta 120.780 en sheetsCost', () => {
-    const mel = buildCutLayout([bajo()], CATALOG, SETTINGS).groups[1];
+    const mel = buildCutLayout([bajo({ fronts: {} })], CATALOG, SETTINGS).groups[1];
     expect(mel.sheets).toHaveLength(1);
     expect(mel.sheetsCost).toBeCloseTo(120_780, 2);
   });
@@ -385,6 +396,7 @@ describe('buildCutLayout', () => {
   it('en roble las piezas de veta no se giran y los grupos salen ordenados por nombre', () => {
     const roble = bajo({
       id: 'roble',
+      fronts: {},
       materialConfig: {
         defaultMaterialId: 'rob',
         overrides: { panels: {}, shelves: {}, compartments: {}, fronts: {} },
@@ -397,6 +409,19 @@ describe('buildCutLayout', () => {
     const entrada = entradaDe([roble], 'rob');
     expect(entrada.every((p) => p.grain === 'length')).toBe(true);
     expect(cutLayoutViolations(entrada, rob.sheet, SETTINGS, rob)).toEqual([]);
+  });
+
+  it('las puertas de roble del mueble bajo llevan la veta a lo ancho', () => {
+    const roble = bajo({
+      id: 'roble',
+      materialConfig: {
+        defaultMaterialId: 'rob',
+        overrides: { panels: {}, shelves: {}, compartments: {}, fronts: {} },
+      },
+    });
+    const puertas = buildCutList(roble, CATALOG).filter((p) => p.role === 'door');
+    expect(puertas).toHaveLength(2);
+    expect(puertas.every((p) => p.grain === 'width')).toBe(true);
   });
 
   it('usa un motor alternativo si se le pasa', () => {
