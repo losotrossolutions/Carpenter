@@ -1,6 +1,6 @@
 # 005 · Presupuesto para el cliente
 
-- **Estado:** Parte A implementada (la parte B, pantallas y documento, está pendiente)
+- **Estado:** Implementada (partes A y B)
 - **Prioridad:** 5 (Carpenter calcula el costo, pero no el precio de venta ni el documento que se
   le manda al cliente)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/005-presupuesto`):
@@ -321,13 +321,45 @@ capas de CLAUDE.md.
 
 ### Criterios de aceptación (B)
 
-- [ ] Cambiar el recargo, el descuento o un extra actualiza el documento al instante, y el total
+- [x] Cambiar el recargo, el descuento o un extra actualiza el documento al instante, y el total
       coincide con el de `GET /projects/:id/client-quote` cuando termina de guardar.
-- [ ] Pisar los minutos de un mueble cambia su línea, y borrar el campo vuelve a la estimación.
+- [x] Pisar los minutos de un mueble cambia su línea, y borrar el campo vuelve a la estimación.
 - [ ] El emitido se imprime en una hoja A4 con el logo, y no cambia si después se edita el
-      proyecto.
-- [ ] Un presupuesto anulado muestra la marca y no se puede volver a anular.
-- [ ] Con la tarifa en 0 se ve el aviso en el panel interno.
+      proyecto. *(Que no cambia está probado; falta imprimirlo una vez a mano: ver las notas B.)*
+- [x] Un presupuesto anulado muestra la marca y no se puede volver a anular.
+- [x] Con la tarifa en 0 se ve el aviso en el panel interno.
+
+### Notas de la implementación (B)
+
+- La vista previa sale de `buildClientQuotePreview` (motor), que devuelve la misma forma que
+  `GET /projects/:id/client-quote` (`{ document, internal, labor }`, importes como strings con
+  dos decimales); `ClientQuoteDocumentStrings` vive en el motor y el backend lo importa.
+- `laborMinutesOverride` no entra en `FurnitureModule`: el store guarda `furnitureLaborOverrides`
+  y lo manda en el PATCH del mueble por la misma `furnitureSaveQueue`.
+- Los datos del cliente y `quoteSettings` (objeto entero) y el perfil del taller se guardan con
+  `lib/debouncedSave.ts` (600 ms). Emitir y abrir la página esperan a esos guardadores y a la cola
+  de muebles (`flushQuoteSaves`).
+- Un extra con descripción vacía o importe no válido se marca incompleto y queda fuera del
+  guardado y de la vista previa, así la API no responde 400.
+- La lista de emitidos, la emisión y el emitido usan estado local de la página.
+- El IVA del proyecto es un selector: «Del taller (N %)» (guarda `null`), 0 %, 10,5 %, 21 % y
+  27 %; un valor pisado que no está en la lista (datos viejos) se agrega como opción para no
+  perderlo. Recargo, descuento y tarifa son campos numéricos con «Valor del taller» / «Volver al
+  del taller».
+- Emitir no se habilita si un guardado falló, y si después del último reintento quedan cambios sin
+  guardar no emite: el emitido tiene que ser el documento que se ve.
+- **Cómo se probó**: el frontend no tiene tests; la paridad vista previa/API está en
+  `clientQuote.spec.ts` y `client-quote.service.spec.ts`. Las pantallas se recorrieron en Chrome
+  con la API y Vite levantados (proyecto de prueba con un mueble bajo y una cajonera, sin herrajes
+  ni cantos en el catálogo local): guardado del taller al recargar; logo png aceptado y quitado,
+  gif y jpg de 400 KB rechazados sin pedido a la API; recargo 40 %, descuento 5 % y extra de
+  15.000 con el total igual al de `GET /projects/:id/client-quote` (48.141,44) al terminar de
+  guardar; override de 120 min y vuelta a la estimación; aviso con tarifa 0; IVA 10,5 % y vuelta
+  al del taller; emisión del N° 1, copia congelada después de subir el recargo, lista de emitidos
+  y anulación con la marca ANULADO y el botón deshabilitado. Las confirmaciones se aceptaron desde
+  JavaScript. **No se imprimió**: el diálogo de impresión no se puede manejar desde la prueba; se
+  comprobó solo que el CSS tiene `@page clientquote` (A4 vertical) y que el formulario y el panel
+  interno llevan `print:hidden`. Falta imprimir un emitido una vez a mano para cerrar ese criterio.
 
 ## Tests
 

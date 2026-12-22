@@ -1,5 +1,6 @@
 import {
   buildClientQuoteDocument,
+  buildClientQuotePreview,
   computeClientQuote,
   estimateLaborMinutes,
   furnitureLaborMinutes,
@@ -211,6 +212,56 @@ describe('computeClientQuote', () => {
     const q = computeClientQuote({ furniture: [], settings: resolveQuoteSettings({}, TALLER) });
     expect(q.internal.marginOnPricePct).toBe(0);
     expect(q.total).toBe(0);
+  });
+});
+
+describe('buildClientQuotePreview', () => {
+  const build = (overrides: Record<string, number | null> = {}) =>
+    buildClientQuotePreview({
+      modules: [bajo(), cajonera()],
+      catalog: CATALOG,
+      business: { name: 'Taller', taxId: null, phone: null, email: null, address: null, logoDataUrl: null },
+      defaults: TALLER,
+      settings: { discountPct: 0.05, extras: [{ id: 'e1', description: 'Flete', amount: 1_000 }] },
+      client: { name: 'Ana', phone: null, email: null, address: null },
+      projectName: 'Cocina',
+      overrides,
+      baseDate: new Date('2026-12-20T12:00:00.000Z'),
+    });
+
+  it('un override de 120 min cambia la línea y la mano de obra; null vuelve a la estimación', () => {
+    const base = build();
+    const over = build({ m1: 120 });
+    const est = estimateLaborMinutes(bajo(), CATALOG, RATES);
+    const mat = calculateFurnitureCost(bajo(), CATALOG).total;
+    expect(base.labor[0].override).toBeNull();
+    expect(base.labor[0].minutes).toBeCloseTo(est.minutes, 9);
+    expect(over.labor[0].override).toBe(120);
+    expect(over.document.lines[0].amount).toBe(roundMoney((mat + 24_000) * 1.35).toFixed(2));
+    expect(over.document.lines[0].amount).not.toBe(base.document.lines[0].amount);
+    expect(over.internal.laborMinutes).toBeCloseTo(120 + base.labor[1].minutes, 9);
+    expect(build({ m1: null }).document.total).toBe(base.document.total);
+  });
+
+  it('labor trae pieces, edgeMeters, hardwareUnits, minutes y override por mueble', () => {
+    const { labor } = build();
+    expect(labor).toHaveLength(2);
+    expect(labor[0]).toEqual(
+      expect.objectContaining({ furnitureId: 'm1', pieces: 8, hardwareUnits: 6, override: null }),
+    );
+    expect(labor[0].edgeMeters).toBeCloseTo(8.258, 9);
+    expect(labor[1].pieces).toBe(23);
+    expect(typeof labor[0].description).toBe('string');
+  });
+
+  it('los importes son strings con dos decimales y la fecha va en la validez', () => {
+    const { document, internal } = build();
+    expect(document.number).toBeNull();
+    expect(document.total).toMatch(/^\d+\.\d{2}$/);
+    expect(document.extras[0].amount).toBe('1000.00');
+    expect(document.validUntil).toBe('2027-01-04T12:00:00.000Z');
+    expect(internal.materialsCost).toMatch(/^\d+\.\d{2}$/);
+    expect(internal.profit).toMatch(/^-?\d+\.\d{2}$/);
   });
 });
 

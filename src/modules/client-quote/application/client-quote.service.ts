@@ -13,7 +13,8 @@ import {
 } from '@core/clientQuote';
 import type {
   BusinessDefaults,
-  LaborEstimate,
+  ClientQuotePreview,
+  FurnitureLabor,
   LaborRates,
   QuoteSettings,
 } from '@core/clientQuote';
@@ -26,7 +27,6 @@ import {
 import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
 import {
   buildClientQuoteDocument,
-  ClientQuoteDocumentStrings,
   computeClientQuoteDecimal,
   laborMinutesDecimal,
 } from '../../quote/domain/client-quote';
@@ -39,26 +39,7 @@ import {
 /** Largest value of a Decimal(12,2) column. */
 const MAX_TOTAL = new Prisma.Decimal('9999999999.99');
 
-/** Labor of one furniture: the estimate, the manual override and the minutes used. */
-export type FurnitureLabor = LaborEstimate & {
-  furnitureId: string;
-  description: string;
-  /** Minutes set by hand; null = the estimate is used. */
-  override: number | null;
-};
-
-export type ClientQuotePreview = {
-  document: ClientQuoteDocumentStrings;
-  /** Money as strings with 2 decimals. */
-  internal: {
-    materialsCost: string;
-    laborCost: string;
-    laborMinutes: number;
-    profit: string;
-    marginOnPricePct: number;
-  };
-  labor: FurnitureLabor[];
-};
+export type { ClientQuotePreview, FurnitureLabor };
 
 @Injectable()
 export class ClientQuoteService {

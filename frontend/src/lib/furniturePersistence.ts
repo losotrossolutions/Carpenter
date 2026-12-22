@@ -9,7 +9,7 @@ export function furnitureToModule(
   f: Furniture,
   catalog: FurnitureCatalog,
 ): FurnitureModule {
-  return normalizeFurnitureModule(
+  const mod = normalizeFurnitureModule(
     {
       id: f.id,
       type: f.type as FurnitureModule['type'],
@@ -34,12 +34,21 @@ export function furnitureToModule(
     },
     catalog,
   );
+  // La normalización no lleva el nombre: las descripciones del presupuesto lo usan.
+  return f.name ? { ...mod, name: f.name } : mod;
 }
 
-/** Campos persistibles de un módulo (sin `shelves` legacy). */
-export function moduleToPatchPayload(mod: FurnitureModule): FurniturePatchPayload {
+/**
+ * Campos persistibles de un módulo (sin `shelves` legacy). `laborMinutesOverride`: un número o
+ * null se envía (null lo borra); undefined no lo toca.
+ */
+export function moduleToPatchPayload(
+  mod: FurnitureModule,
+  laborMinutesOverride?: number | null,
+): FurniturePatchPayload {
   const cfg = mod.materialConfig;
   return {
+    ...(laborMinutesOverride !== undefined ? { laborMinutesOverride } : {}),
     type: mod.type,
     width: mod.width,
     height: mod.height,

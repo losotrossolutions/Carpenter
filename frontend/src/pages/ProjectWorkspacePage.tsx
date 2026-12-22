@@ -171,6 +171,18 @@ export function ProjectWorkspacePage() {
             >
               Plan de corte
             </Link>
+            <Link
+              to={`/project/${projectId}/presupuesto`}
+              className="rounded-lg border border-surface-border bg-white px-4 py-2 text-sm font-medium text-ink transition hover:bg-surface"
+            >
+              Presupuesto
+            </Link>
+            <Link
+              to="/taller"
+              className="rounded-lg border border-surface-border bg-white px-4 py-2 text-sm font-medium text-ink transition hover:bg-surface"
+            >
+              Taller
+            </Link>
           </div>
           <div className="flex items-center gap-2 text-sm" role="status" aria-live="polite">
             {furnitureSave.status === 'saving' ? (

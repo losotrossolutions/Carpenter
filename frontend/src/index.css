@@ -31,6 +31,33 @@ body {
   margin: 10mm;
 }
 
+/* Presupuesto del cliente: una hoja A4 vertical. */
+@page clientquote {
+  size: A4 portrait;
+  margin: 15mm;
+}
+
+@media print {
+  .clientquote-page {
+    page: clientquote;
+    max-width: none;
+    padding: 0;
+    color: #000;
+    background: #fff;
+    font-size: 10pt;
+  }
+
+  .clientquote-page article {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .clientquote-page tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
 @media print {
   html,
   body,

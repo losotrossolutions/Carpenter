@@ -1,5 +1,10 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { buildClientQuotePreview } from '@core/clientQuote';
+import {
+  furnitureToCoreModule,
+  toFurnitureCatalog,
+} from '../../furniture/domain/furniture-core.mapper';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { BusinessProfileService } from '../../business-profile/application/business-profile.service';
 import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
@@ -37,12 +42,20 @@ function furnitureRow(laborMinutesOverride: number | null = null) {
 
 type SetupOptions = {
   projectExists?: boolean;
-  rows?: ReturnType<typeof furnitureRow>[];
+  rows?: Record<string, any>[];
   quoteSettings?: Record<string, unknown>;
+  edgeBandings?: Record<string, any>[];
+  hardware?: Record<string, any>[];
 };
 
 function setup(options: SetupOptions = {}) {
-  const { projectExists = true, rows = [furnitureRow()], quoteSettings = {} } = options;
+  const {
+    projectExists = true,
+    rows = [furnitureRow()],
+    quoteSettings = {},
+    edgeBandings = [],
+    hardware = [],
+  } = options;
   const issued: Record<string, unknown>[] = [];
   const issuedQuoteRepository = {
     create: jest.fn().mockImplementation((data: Record<string, any>) => {
@@ -99,8 +112,8 @@ function setup(options: SetupOptions = {}) {
         ),
       ),
     },
-    edgeBanding: { findMany: jest.fn().mockResolvedValue([]) },
-    hardware: { findMany: jest.fn().mockResolvedValue([]) },
+    edgeBanding: { findMany: jest.fn().mockResolvedValue(edgeBandings) },
+    hardware: { findMany: jest.fn().mockResolvedValue(hardware) },
     material: {
       findMany: jest.fn().mockImplementation(() =>
         Promise.resolve([
@@ -189,6 +202,134 @@ describe('ClientQuoteService.preview', () => {
     expect(result.document.vatRate).toBe(0.1);
     expect(result.document.discountPct).toBe(0.05);
     expect(result.document.discount).not.toBe('0.00');
+  });
+});
+
+describe('paridad con buildClientQuotePreview', () => {
+  const materials = [
+    {
+      id: MAT,
+      name: 'Melamina',
+      thickness: 0.018,
+      price: new Prisma.Decimal('24000'),
+      boardWidth: 2.75,
+      boardHeight: 1.83,
+      hasGrain: false,
+    },
+  ];
+  const edgeBandings = [
+    {
+      id: '55555555-5555-4555-8555-555555555555',
+      name: 'PVC 2 mm',
+      thickness: 0.002,
+      discount: true,
+      pricePerMeter: new Prisma.Decimal('1000'),
+    },
+  ];
+  const hardware = [
+    ['hinge', 'Bisagra', '850', 'unit', null, null, null],
+    ['handle', 'Manija', '1200', 'unit', null, null, null],
+    ['slide', 'Corredera 50', '5000', 'pair', 0.5, 'tele', 0.0125],
+  ].map(([kind, name, price, unit, lengthM, family, sideClearanceM], i) => ({
+    id: `66666666-6666-4666-8666-66666666666${i}`,
+    kind,
+    name,
+    price: new Prisma.Decimal(price as string),
+    unit,
+    lengthM,
+    family,
+    sideClearanceM,
+  }));
+  const bajo = {
+    ...furnitureRow(),
+    edgeConfig: { defaultEdgeBandingId: edgeBandings[0].id, overrides: {} },
+    fronts: {
+      c1: [{ id: 'a', height: 0.8, kind: 'door', hinge: 'left' }],
+      c2: [{ id: 'b', height: 0.8, kind: 'door', hinge: 'right' }],
+    },
+  };
+  const cajonera = {
+    ...furnitureRow(),
+    id: '77777777-7777-4777-8777-777777777777',
+    type: 'drawer_unit',
+    name: 'Cajonera',
+    width: 0.5,
+    height: 0.72,
+    depth: 0.56,
+    compartments: [{ id: 'c1', width: 0.5, sections: [{ id: 's1', height: 0.72 }] }],
+    fronts: {
+      c1: [0, 1, 2].map((i) => ({ id: `z${i}`, height: 0.24, kind: 'drawer' })),
+    },
+  };
+
+  afterEach(() => jest.useRealTimers());
+
+  it('la API y el motor dan el mismo documento y total', async () => {
+    const now = new Date('2026-12-20T12:00:00.000Z');
+    jest.useFakeTimers({
+      now,
+      doNotFake: [
+        'nextTick',
+        'setImmediate',
+        'clearImmediate',
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'queueMicrotask',
+        'hrtime',
+        'performance',
+      ],
+    });
+    const quoteSettings = {
+      marginPct: 0.5,
+      discountPct: 0.05,
+      extras: [EXTRA],
+    };
+    const rows = [bajo, cajonera];
+    const { service } = setup({ rows, quoteSettings, edgeBandings, hardware });
+    (service as any).prisma.material.findMany = jest.fn().mockResolvedValue(materials);
+    const api = await service.preview(PROJECT_ID);
+
+    const catalog = toFurnitureCatalog(materials as any, edgeBandings as any, hardware as any);
+    const modules = rows.map((r) => furnitureToCoreModule(r as any, catalog));
+    const preview = buildClientQuotePreview({
+      modules,
+      catalog,
+      business: {
+        name: 'Taller Sur',
+        taxId: '20-1',
+        phone: null,
+        email: null,
+        address: null,
+        logoDataUrl: null,
+      },
+      defaults: {
+        laborRatePerHour: 10_000,
+        minutesPerPiece: 6,
+        minutesPerEdgeMeter: 1.5,
+        minutesPerHardware: 5,
+        marginPct: 0.4,
+        vatRate: 0.21,
+        validityDays: 15,
+        paymentTerms: 'Contado',
+        deliveryTerms: null,
+      },
+      settings: quoteSettings,
+      client: { name: 'Ana', phone: null, email: null, address: null },
+      projectName: 'Cocina',
+      overrides: {},
+      baseDate: now,
+    });
+    expect(api.document.lines).toHaveLength(2);
+    expect(preview.document).toEqual(api.document);
+    expect(preview.document.total).toBe(api.document.total);
+    expect({ ...preview.internal, marginOnPricePct: 0 }).toEqual({
+      ...api.internal,
+      marginOnPricePct: 0,
+    });
+    expect(preview.internal.marginOnPricePct).toBeCloseTo(api.internal.marginOnPricePct, 9);
+    expect(preview.labor).toEqual(api.labor);
   });
 });
 

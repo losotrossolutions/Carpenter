@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { TextField } from '@/components/TextField';
@@ -31,6 +31,11 @@ export function ProjectCreatePage() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-4 py-16">
+      <header className="mb-6 flex justify-end">
+        <Link to="/taller" className="text-sm text-accent hover:text-accent-hover">
+          Taller
+        </Link>
+      </header>
       <div className="mb-10 text-center">
         <h1 className="text-2xl font-semibold tracking-tight text-ink">Nuevo proyecto</h1>
         <p className="mt-2 text-sm text-ink-muted">Asigna un nombre y abre el editor de espacios.</p>

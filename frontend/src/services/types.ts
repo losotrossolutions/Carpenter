@@ -3,6 +3,7 @@ import type {
   CutLayoutPieceInfo,
   CutLayoutSettings,
 } from '@core/cutLayout';
+import type { ClientQuoteDocumentStrings, QuoteSettings } from '@core/clientQuote';
 import type { CutListRow, CutListSummary } from '@core/cutListGroup';
 import type { HardwareItem } from '@core/hardware';
 import type {
@@ -13,6 +14,13 @@ import type {
 } from '@core/types';
 
 export type { CutListRow, CutListSummary };
+export type {
+  ClientQuoteDocumentStrings,
+  ClientQuotePreview,
+  FurnitureLabor,
+  QuoteExtra,
+  QuoteSettings,
+} from '@core/clientQuote';
 
 /** Grupo del plan de corte con lo que agrega la API (`GET /furniture/cut-layout`). */
 export type ProjectCutLayoutGroup = Omit<CutLayoutGroup, 'sheetsCost'> & {
@@ -36,7 +44,48 @@ export type Project = {
   sawKerfM?: number;
   /** Refilado (m) del plan de corte. */
   boardTrimM?: number;
+  /** Datos del cliente del presupuesto (null = sin dato). */
+  clientName?: string | null;
+  clientPhone?: string | null;
+  clientEmail?: string | null;
+  clientAddress?: string | null;
+  /** Ajustes del presupuesto; ausente o vacío = todo del taller. */
+  quoteSettings?: QuoteSettings;
 };
+
+/** Perfil del taller (los importes y tasas llegan como string desde Decimal). */
+export type BusinessProfile = {
+  id: string;
+  name: string;
+  taxId: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  logoDataUrl: string | null;
+  laborRatePerHour: string;
+  minutesPerPiece: number;
+  minutesPerEdgeMeter: number;
+  minutesPerHardware: number;
+  marginPct: string;
+  vatRate: string;
+  validityDays: number;
+  paymentTerms: string | null;
+  deliveryTerms: string | null;
+};
+
+/** Presupuesto emitido sin el documento congelado (listado). */
+export type IssuedQuoteSummary = {
+  id: string;
+  number: number;
+  projectId: string;
+  issuedAt: string;
+  validUntil: string;
+  total: string;
+  voidedAt: string | null;
+};
+
+/** Presupuesto emitido con su documento congelado. */
+export type IssuedQuote = IssuedQuoteSummary & { document: ClientQuoteDocumentStrings };
 
 export type Room = {
   id: string;
@@ -114,6 +163,8 @@ export type Furniture = {
   fronts?: FurnitureFronts;
   /** Herrajes elegidos; ausente en datos viejos. */
   hardwareConfig?: HardwareConfig;
+  /** Minutos de mano de obra fijados a mano; null o ausente = la estimación. */
+  laborMinutesOverride?: number | null;
   posX: number;
   posZ: number;
   frameColor: string;

@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type {
   ClientQuoteDocument,
+  ClientQuoteDocumentStrings,
   LaborEstimate,
   LaborRates,
   QuoteExtra,
@@ -106,20 +107,6 @@ export function computeClientQuoteDecimal(input: {
     },
   };
 }
-
-/** Document with the amounts as strings with 2 decimals and the rates as numbers. */
-export type ClientQuoteDocumentStrings = Omit<
-  ClientQuoteDocument,
-  'lines' | 'extras' | 'subtotal' | 'discount' | 'net' | 'vat' | 'total'
-> & {
-  lines: { furnitureId: string; description: string; detail: string; amount: string }[];
-  extras: { id: string; description: string; amount: string }[];
-  subtotal: string;
-  discount: string;
-  net: string;
-  vat: string;
-  total: string;
-};
 
 /** Builds the document; `baseDate` is the issue date (or today in the preview). */
 export function buildClientQuoteDocument(input: {

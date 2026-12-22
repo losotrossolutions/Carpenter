@@ -3,6 +3,7 @@ import { snapToGrid } from '@/lib/gridSnap';
 import { clampFurnitureOnFloor } from '@core/geometry';
 import { clampModuleOnFloor } from '@/lib/roomGeometry';
 import type {
+  BusinessProfile,
   EdgeBanding,
   Hardware,
   Material,
@@ -13,6 +14,7 @@ import type {
 } from '@/services/types';
 import * as api from '@/services/api';
 import { NO_MATERIALS_MESSAGE, selectFurnitureCatalog } from '@/lib/boardCatalog';
+import { errMessage } from '@/lib/errMessage';
 import { ApiError } from '@/services/errors';
 import type { FurnitureBuilderType, FurnitureModule } from '@core/types';
 import { defaultFrontsForTemplate, getFurnitureTemplate } from '@core/templates';
@@ -42,6 +44,7 @@ import {
   moduleToPatchPayload,
 } from '@/lib/furniturePersistence';
 import { createFurnitureSaveQueue, type FurnitureSaveState } from '@/lib/furnitureSaveQueue';
+import { createDebouncedSave, type DebouncedSaveState } from '@/lib/debouncedSave';
 
 export type { FurnitureModule, FurnitureBuilderType } from '@core/types';
 
@@ -71,6 +74,7 @@ export type LoadingKey =
   | 'removingFurniture'
   | 'updatingModule'
   | 'quote'
+  | 'businessProfile'
   | 'selectingRoom';
 
 export type LoadingState = Record<LoadingKey, boolean>;
@@ -85,6 +89,7 @@ const initialLoading = (): LoadingState => ({
   removingFurniture: false,
   updatingModule: false,
   quote: false,
+  businessProfile: false,
   selectingRoom: false,
 });
 
@@ -95,12 +100,6 @@ function trackLoading(key: LoadingKey, delta: 1 | -1): void {
   pendingOps[key] = Math.max(0, (pendingOps[key] ?? 0) + delta);
   const active = (pendingOps[key] ?? 0) > 0;
   useAppStore.setState((s) => ({ loading: { ...s.loading, [key]: active } }));
-}
-
-function errMessage(e: unknown): string {
-  if (e instanceof ApiError) return e.message;
-  if (e instanceof Error) return e.message;
-  return 'Error inesperado';
 }
 
 export type PlacementDraft = { posX: number; posZ: number };
@@ -257,6 +256,26 @@ type AppState = {
   furnitureSave: FurnitureSaveState;
   flushFurnitureSaves: () => Promise<void>;
   retryFurnitureSave: () => Promise<void>;
+  /** Perfil del taller (null hasta cargarlo). */
+  businessProfile: BusinessProfile | null;
+  /** Estado del guardado automático del perfil del taller. */
+  businessProfileSave: DebouncedSaveState;
+  /** Estado del guardado automático de los datos del cliente y los ajustes del presupuesto. */
+  projectSave: DebouncedSaveState;
+  /** Minutos de mano de obra fijados a mano por id de mueble (null = la estimación). */
+  furnitureLaborOverrides: Record<string, number | null>;
+  /** Fija (o con null borra) los minutos de mano de obra del mueble; se guarda con el mueble. */
+  setFurnitureLaborOverride: (moduleId: string, minutes: number | null) => void;
+  loadBusinessProfile: () => Promise<void>;
+  /** Cambio optimista del perfil del taller, guardado con debounce. */
+  updateBusinessProfile: (patch: api.BusinessProfilePatch) => void;
+  /** Cambio optimista de los datos del cliente o de quoteSettings (se reemplaza entero). */
+  updateProjectQuote: (patch: api.ProjectPatch) => void;
+  /** Envía ya los guardados del proyecto, del taller y de los muebles, y espera. */
+  flushQuoteSaves: () => Promise<void>;
+  /** Hay guardados del presupuesto sin enviar, en curso o fallidos. */
+  hasUnsavedQuoteSaves: () => boolean;
+  retryQuoteSaves: () => Promise<void>;
   /**
    * Descarta los guardados pendientes o fallidos de muebles y suelta el proyecto en memoria,
    * que tiene los cambios descartados; después hay que llamar a loadWorkspace.
@@ -319,6 +338,26 @@ const furnitureSaveQueue = createFurnitureSaveQueue({
     const projectId = furnitureProjectIds.get(id);
     if (projectId) scheduleQuoteRefresh(projectId);
   },
+});
+
+/** Proyecto al que va el parche pendiente de `projectSaver` (se fija al programarlo). */
+let projectSaverProjectId: string | null = null;
+
+/** Datos del cliente y quoteSettings del proyecto abierto (PATCH con debounce). */
+const projectSaver = createDebouncedSave<api.ProjectPatch>({
+  save: (patch) => {
+    if (!projectSaverProjectId) return Promise.resolve();
+    return api.updateProject(projectSaverProjectId, patch);
+  },
+  onState: (state) => useAppStore.setState({ projectSave: state }),
+  errorMessage: errMessage,
+});
+
+/** Perfil del taller (PATCH con debounce). */
+const businessProfileSaver = createDebouncedSave<api.BusinessProfilePatch>({
+  save: (patch) => api.updateBusinessProfile(patch),
+  onState: (state) => useAppStore.setState({ businessProfileSave: state }),
+  errorMessage: errMessage,
 });
 
 /** Solo la última carga del workspace puede escribir en el store. */
@@ -409,6 +448,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   furnitureModules: [],
   furnitureSave: { status: 'idle' },
+  businessProfile: null,
+  businessProfileSave: { status: 'idle' },
+  projectSave: { status: 'idle' },
+  furnitureLaborOverrides: {},
   sceneSelectedModuleId: null,
   workspaceMode: 'furniture',
   setWorkspaceMode: (mode) => set({ workspaceMode: mode }),
@@ -702,6 +745,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     const prev = get().furnitureModules[idx];
     let next: FurnitureModule = { ...prev, ...partial };
     next = normalizeFurnitureModule(next, selectFurnitureCatalog(get()));
+    // La normalización no lleva el nombre.
+    if (prev.name) next.name = prev.name;
 
     const c = clampFurnitureOnFloor(next.posX, next.posZ, next.width, next.depth);
     next.posX = snapToGrid(c.posX);
@@ -713,7 +758,19 @@ export const useAppStore = create<AppState>((set, get) => ({
       furnitureModules: s.furnitureModules.map((m) => (m.id === moduleId ? next : m)),
       quoteStatus: 'pending',
     }));
-    furnitureSaveQueue.schedule(moduleId, moduleToPatchPayload(next));
+    furnitureSaveQueue.schedule(
+      moduleId,
+      moduleToPatchPayload(next, get().furnitureLaborOverrides[moduleId]),
+    );
+  },
+
+  setFurnitureLaborOverride: (moduleId, minutes) => {
+    const mod = get().furnitureModules.find((m) => m.id === moduleId);
+    if (!mod) return;
+    const projectId = get().project?.id;
+    if (projectId) furnitureProjectIds.set(moduleId, projectId);
+    set((s) => ({ furnitureLaborOverrides: { ...s.furnitureLaborOverrides, [moduleId]: minutes } }));
+    furnitureSaveQueue.schedule(moduleId, moduleToPatchPayload(mod, minutes));
   },
 
   removeFurnitureModule: (moduleId) => {
@@ -768,10 +825,64 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   flushFurnitureSaves: () => furnitureSaveQueue.flush(),
   retryFurnitureSave: () => furnitureSaveQueue.retry(),
+  loadBusinessProfile: async () => {
+    trackLoading('businessProfile', 1);
+    try {
+      const profile = await api.getBusinessProfile();
+      // Si el usuario ya editó el perfil, no pisar sus cambios con la respuesta.
+      if (!businessProfileSaver.hasUnsaved()) set({ businessProfile: profile });
+    } catch (e) {
+      set({ error: errMessage(e) });
+    } finally {
+      trackLoading('businessProfile', -1);
+    }
+  },
+
+  updateBusinessProfile: (patch) => {
+    set((s) =>
+      s.businessProfile
+        ? { businessProfile: { ...s.businessProfile, ...patch } as BusinessProfile }
+        : {},
+    );
+    businessProfileSaver.schedule(patch);
+  },
+
+  updateProjectQuote: (patch) => {
+    const project = get().project;
+    if (!project) return;
+    // loadWorkspace envía lo pendiente antes de abrir otro proyecto, así que no se mezclan.
+    projectSaverProjectId = project.id;
+    set({ project: { ...project, ...patch } });
+    projectSaver.schedule(patch);
+  },
+
+  flushQuoteSaves: async () => {
+    await Promise.all([
+      projectSaver.flush(),
+      businessProfileSaver.flush(),
+      furnitureSaveQueue.flush(),
+    ]);
+  },
+
+  hasUnsavedQuoteSaves: () =>
+    projectSaver.hasUnsaved() ||
+    businessProfileSaver.hasUnsaved() ||
+    furnitureSaveQueue.hasUnsaved(),
+
+  retryQuoteSaves: async () => {
+    await Promise.all([
+      projectSaver.retry(),
+      businessProfileSaver.retry(),
+      furnitureSaveQueue.retry(),
+    ]);
+  },
+
   discardFurnitureSaves: () => {
     furnitureSaveQueue.reset();
+    projectSaver.reset();
     set({
       project: null,
+      furnitureLaborOverrides: {},
       furnitureModules: [],
       quote: null,
       quoteStatus: 'fresh',
@@ -862,9 +973,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       loading: { ...s.loading, workspace: true },
     }));
     try {
-      await furnitureSaveQueue.flush();
+      await Promise.all([furnitureSaveQueue.flush(), projectSaver.flush()]);
       if (seq !== workspaceLoadSeq) return;
-      if (furnitureSaveQueue.hasUnsaved()) {
+      if (furnitureSaveQueue.hasUnsaved() || projectSaver.hasUnsaved()) {
         set((s) => ({
           loadState: 'error',
           blockedProjectId: projectId,
@@ -875,6 +986,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         return;
       }
       furnitureSaveQueue.reset();
+      projectSaver.reset();
       const [project, roomsAll, modulesAll, materials, edgeBandings, hardware, furnitureAll] =
         await Promise.all([
           api.getProject(projectId),
@@ -888,6 +1000,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (seq !== workspaceLoadSeq) return;
       const catalog = selectFurnitureCatalog({ materials, edgeBandings, hardware });
       const furnitureModules = furnitureAll.map((f) => furnitureToModule(f, catalog));
+      const furnitureLaborOverrides: Record<string, number | null> = {};
+      for (const f of furnitureAll) {
+        if (typeof f.laborMinutesOverride === 'number') {
+          furnitureLaborOverrides[f.id] = f.laborMinutesOverride;
+        }
+      }
       const rooms = roomsAll.filter((r) => r.projectId === projectId);
       let activeRoomId = get().activeRoomId;
       if (activeRoomId && !rooms.some((r) => r.id === activeRoomId)) {
@@ -923,6 +1041,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         pendingPlacement: null,
         roomDimensionPreview: null,
         furnitureModules,
+        furnitureLaborOverrides,
         sceneSelectedModuleId: null,
         furniturePick: { moduleId: null, pick: null },
         loadState: 'idle',

@@ -1,6 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BusinessProfilePage } from '@/pages/BusinessProfilePage';
+import { IssuedQuotePage } from '@/pages/IssuedQuotePage';
 import { ProjectCreatePage } from '@/pages/ProjectCreatePage';
 import { ProjectCutLayoutPage } from '@/pages/ProjectCutLayoutPage';
+import { ProjectQuotePage } from '@/pages/ProjectQuotePage';
 import { ProjectCutListPage } from '@/pages/ProjectCutListPage';
 import { ProjectWorkspacePage } from '@/pages/ProjectWorkspacePage';
 
@@ -12,6 +15,9 @@ export function App() {
         <Route path="/project/:projectId" element={<ProjectWorkspacePage />} />
         <Route path="/project/:projectId/despiece" element={<ProjectCutListPage />} />
         <Route path="/project/:projectId/corte" element={<ProjectCutLayoutPage />} />
+        <Route path="/project/:projectId/presupuesto" element={<ProjectQuotePage />} />
+        <Route path="/presupuestos/:issuedQuoteId" element={<IssuedQuotePage />} />
+        <Route path="/taller" element={<BusinessProfilePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
