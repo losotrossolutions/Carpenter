@@ -79,7 +79,13 @@ function setup(options: {
   };
   const prisma = {
     project: {
-      findUnique: jest.fn().mockResolvedValue(options.project === false ? null : { id: PROJECT_ID }),
+      findUnique: jest
+        .fn()
+        .mockResolvedValue(
+          options.project === false
+            ? null
+            : { id: PROJECT_ID, sawKerfM: 0.004, boardTrimM: 0.01 },
+        ),
     },
     hardware: { findMany: jest.fn().mockResolvedValue(options.hardware ?? []) },
     edgeBanding: {
@@ -102,6 +108,9 @@ function setup(options: {
             name: `Mat ${id}`,
             thickness: 0.018,
             price: '24000',
+            boardWidth: 2.75,
+            boardHeight: 1.83,
+            hasGrain: false,
           })),
         ),
     },
@@ -720,6 +729,60 @@ describe('FurnitureService', () => {
       expect(hardware).toEqual([]);
       expect(summary.totalAreaM2).toBe(0);
       expect(summary.totalEdgeMeters).toBe(0);
+    });
+  });
+
+  describe('getProjectCutLayout', () => {
+    it('responde 404 si el proyecto no existe', async () => {
+      const { service } = setup({ project: false });
+      await expect(service.getProjectCutLayout(PROJECT_ID)).rejects.toThrow(
+        new NotFoundException(`Project with id ${PROJECT_ID} not found`),
+      );
+    });
+
+    it('un proyecto sin muebles devuelve los ajustes y ningún grupo', async () => {
+      const { service } = setup({});
+      await expect(service.getProjectCutLayout(PROJECT_ID)).resolves.toEqual({
+        settings: { sawKerfM: 0.004, boardTrimM: 0.01 },
+        groups: [],
+      });
+    });
+
+    it('arma un grupo por material con nombre, piezas por ref y costo en string', async () => {
+      const { service, repository } = setup({ materials: [MATERIAL_ID] });
+      repository.findAllByProject.mockResolvedValue([existingRow()]);
+      const { settings, groups } = await service.getProjectCutLayout(PROJECT_ID);
+      expect(settings).toEqual({ sawKerfM: 0.004, boardTrimM: 0.01 });
+      expect(groups).toHaveLength(1);
+      const [group] = groups;
+      expect(group.materialId).toBe(MATERIAL_ID);
+      expect(group.materialName).toBe(`Mat ${MATERIAL_ID}`);
+      expect(group.sheet).toEqual({ lengthM: 2.75, widthM: 1.83 });
+      expect(group.sheets).toHaveLength(1);
+      expect(group.sheetsCost).toBe('120780.00');
+      const refs = Object.keys(group.pieceNumbers);
+      expect(refs.length).toBeGreaterThan(0);
+      expect(Object.keys(group.pieces).sort()).toEqual([...refs].sort());
+      expect(group.pieces[refs[0]]).toEqual(
+        expect.objectContaining({
+          moduleId: FURNITURE_ID,
+          label: expect.any(String),
+          lengthM: expect.any(Number),
+          widthM: expect.any(Number),
+          grain: null,
+        }),
+      );
+    });
+
+    it('usa la sierra y el refilado del proyecto', async () => {
+      const { service, prisma } = setup({});
+      prisma.project.findUnique.mockResolvedValue({
+        id: PROJECT_ID,
+        sawKerfM: 0.002,
+        boardTrimM: 0.02,
+      });
+      const { settings } = await service.getProjectCutLayout(PROJECT_ID);
+      expect(settings).toEqual({ sawKerfM: 0.002, boardTrimM: 0.02 });
     });
   });
 });
