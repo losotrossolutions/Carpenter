@@ -1,7 +1,7 @@
 import { Project } from '@prisma/client';
 
-export type CreateProjectData = { name: string };
-export type UpdateProjectData = { name?: string };
+export type CreateProjectData = { name: string; sawKerfM?: number; boardTrimM?: number };
+export type UpdateProjectData = { name?: string; sawKerfM?: number; boardTrimM?: number };
 
 export abstract class ProjectRepository {
   abstract create(data: CreateProjectData): Promise<Project>;
