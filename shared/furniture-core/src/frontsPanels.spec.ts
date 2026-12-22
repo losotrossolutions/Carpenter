@@ -12,9 +12,9 @@ import type {
 } from './types';
 
 const BOARDS: BoardMaterialRef[] = [
-  { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 10_000 },
-  { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 20_000 },
-  { id: 'mat-g', name: 'Frente grueso', thickness: 0.019, pricePerM2: 30_000 },
+  { id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 10_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
+  { id: 'mat-b', name: 'Roble', thickness: 0.018, pricePerM2: 20_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
+  { id: 'mat-g', name: 'Frente grueso', thickness: 0.019, pricePerM2: 30_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false },
 ];
 const CATALOG: FurnitureCatalog = { boards: BOARDS, edges: [], hardware: [] };
 const PVC2 = 'pvc-2';

@@ -24,6 +24,9 @@ export function materialsToCatalog(materials: readonly Material[]): BoardMateria
     name: m.name,
     thickness: m.thickness,
     pricePerM2: Number(m.price),
+    boardLengthM: Math.max(m.boardWidth, m.boardHeight),
+    boardWidthM: Math.min(m.boardWidth, m.boardHeight),
+    hasGrain: m.hasGrain,
   }));
 }
 

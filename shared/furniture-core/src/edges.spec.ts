@@ -12,7 +12,7 @@ const PVC2 = 'edge-2';
 const PVC04 = 'edge-04';
 
 const CATALOG: FurnitureCatalog = {
-  boards: [{ id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000 }],
+  boards: [{ id: 'mat-a', name: 'Melamina blanca', thickness: 0.018, pricePerM2: 24_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false }],
   hardware: [],
   edges: [
     { id: PVC2, name: 'PVC 2 mm', thickness: 0.002, discount: true, pricePerMeter: 1_000 },

@@ -35,16 +35,33 @@ function row(): Furniture {
 describe('furniture-core.mapper', () => {
   it('convierte materiales a catálogo con precio numérico', () => {
     const catalog = materialsToCatalog([
-      { id: MAT_A, name: 'Melamina', thickness: 0.018, price: '24000.50' } as unknown as Material,
+      {
+        id: MAT_A,
+        name: 'Melamina',
+        thickness: 0.018,
+        price: '24000.50',
+        boardWidth: 1.83,
+        boardHeight: 2.75,
+        hasGrain: true,
+      } as unknown as Material,
     ]);
+    // Las medidas de placa se ordenan: largo ≥ ancho, aunque vengan invertidas.
     expect(catalog).toEqual([
-      { id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 24000.5 },
+      {
+        id: MAT_A,
+        name: 'Melamina',
+        thickness: 0.018,
+        pricePerM2: 24000.5,
+        boardLengthM: 2.75,
+        boardWidthM: 1.83,
+        hasGrain: true,
+      },
     ]);
   });
 
   it('una fila vieja sin construction recibe la de por defecto', () => {
     const catalog = {
-      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false }],
       edges: [],
 
       hardware: [],
@@ -56,7 +73,7 @@ describe('furniture-core.mapper', () => {
 
   it('una fila con trasera en ranura conserva su construction', () => {
     const catalog = {
-      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false }],
       edges: [],
 
       hardware: [],
@@ -74,7 +91,7 @@ describe('furniture-core.mapper', () => {
   it('una fila con edgeConfig la conserva y descarta lo que ya no existe', () => {
     const EDGE = '55555555-5555-4555-8555-555555555555';
     const catalog = {
-      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false }],
       edges: [{ id: EDGE, name: 'PVC', thickness: 0.001, discount: true, pricePerMeter: 1 }],
 
       hardware: [],
@@ -92,7 +109,7 @@ describe('furniture-core.mapper', () => {
 
   it('una fila vieja sin fronts queda sin frentes', () => {
     const catalog = {
-      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false }],
       edges: [],
 
       hardware: [],
@@ -102,7 +119,7 @@ describe('furniture-core.mapper', () => {
 
   it('una fila con fronts los conserva, reescala al alto y descarta vanos inexistentes', () => {
     const catalog = {
-      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false }],
       edges: [],
 
       hardware: [],
@@ -124,7 +141,7 @@ describe('furniture-core.mapper', () => {
 
   it('lee una fila sin normalizar como módulo coherente', () => {
     const catalog = {
-      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1 }],
+      boards: [{ id: MAT_A, name: 'Melamina', thickness: 0.018, pricePerM2: 1, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false }],
       edges: [],
 
       hardware: [],

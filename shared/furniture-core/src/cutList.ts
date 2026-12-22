@@ -34,6 +34,8 @@ export type CutPiece = {
   materialId: string;
   /** lengthM × widthM de corte (UNA cara): el tablero que se consume. */
   areaM2: number;
+  /** Lado de la pieza paralelo a la veta; null si el material no tiene veta. */
+  grain: 'length' | 'width' | null;
   /** Observaciones para el taller (ranuras). */
   notes?: string[];
 };
@@ -154,6 +156,8 @@ export function buildCutList(mod: FurnitureModule, catalog: FurnitureCatalog): C
         `Perforación bisagra Ø35 mm a 22 mm del canto (×${hingeCount(finishedWidthM)}), lado ${side}`,
       );
     }
+    const materialId = resolveBoardMaterialId(mod, p, catalog);
+    const hasGrain = catalog.boards.find((b) => b.id === materialId)?.hasGrain ?? false;
     pieces.push({
       moduleId: mod.id,
       panelId: p.id,
@@ -165,7 +169,9 @@ export function buildCutList(mod: FurnitureModule, catalog: FurnitureCatalog): C
       finishedWidthM,
       edges,
       thicknessM,
-      materialId: resolveBoardMaterialId(mod, p, catalog),
+      materialId,
+      // La veta corre a lo largo, salvo puertas y trasera: a lo ancho (vertical en el mueble).
+      grain: !hasGrain ? null : p.role === 'door' || p.role === 'back' ? 'width' : 'length',
       // Se redondea a 1e-10 para que el backend, al pasarlo a Decimal, obtenga el mismo importe.
       areaM2: Math.round(lengthM * widthM * 1e10) / 1e10,
       ...(notes.length > 0 ? { notes } : {}),

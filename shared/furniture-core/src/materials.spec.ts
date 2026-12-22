@@ -10,9 +10,9 @@ import {
 import { DEFAULT_CONSTRUCTION } from './types';
 import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './types';
 
-const HDF: BoardMaterialRef = { id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000 };
-const MEL: BoardMaterialRef = { id: 'mel', name: 'Melamina', thickness: 0.018, pricePerM2: 24_000 };
-const OTRO: BoardMaterialRef = { id: 'otro', name: 'Roble', thickness: 0.018, pricePerM2: 40_000 };
+const HDF: BoardMaterialRef = { id: 'hdf', name: 'Fibrofácil', thickness: 0.003, pricePerM2: 6_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false };
+const MEL: BoardMaterialRef = { id: 'mel', name: 'Melamina', thickness: 0.018, pricePerM2: 24_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false };
+const OTRO: BoardMaterialRef = { id: 'otro', name: 'Roble', thickness: 0.018, pricePerM2: 40_000, boardLengthM: 2.75, boardWidthM: 1.83, hasGrain: false };
 const catalogDe = (...boards: BoardMaterialRef[]): FurnitureCatalog => ({ boards, edges: [], hardware: [] });
 const CATALOG = catalogDe(HDF, MEL, OTRO);
 

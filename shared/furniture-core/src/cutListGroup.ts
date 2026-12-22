@@ -43,6 +43,7 @@ function groupKey(p: CutPiece): string {
     p.finishedLengthM,
     p.finishedWidthM,
     p.thicknessM,
+    p.grain,
     EDGE_SIDES.map((s) => p.edges[s]),
     p.notes ?? [],
   ]);
