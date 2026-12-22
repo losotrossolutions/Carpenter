@@ -2,6 +2,7 @@ import { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { buildCutLayout, DEFAULT_CUT_LAYOUT_SETTINGS } from '@core/cutLayout';
 import { roundMoney } from '@core/cost';
+import { resolveBoardMaterialId } from '@core/materials';
 import type { FurnitureModule } from '@core/types';
 import { selectFurnitureCatalog } from '@/lib/boardCatalog';
 import { formatArs } from '@/lib/formatMoney';
@@ -31,12 +32,15 @@ export const BoardLayoutView = memo(function BoardLayoutView({ modules, classNam
     [modules, catalog, sawKerfM, boardTrimM],
   );
 
-  /** Material del cuerpo del mueble seleccionado (si tiene grupo); si no, el primer grupo. */
+  /** Material del cuerpo resuelto del mueble seleccionado (si tiene grupo); si no, el primer grupo. */
   const defaultMaterialId = useMemo(() => {
-    const body = modules.find((m) => m.id === selectedId)?.materialConfig?.defaultMaterialId;
+    const mod = modules.find((m) => m.id === selectedId);
+    const body = mod
+      ? resolveBoardMaterialId(mod, { id: 'panel-left', role: 'sideLeft' }, catalog)
+      : undefined;
     const group = layout.groups.find((g) => g.materialId === body) ?? layout.groups[0];
     return group?.materialId ?? '';
-  }, [modules, selectedId, layout]);
+  }, [modules, selectedId, layout, catalog]);
 
   const [chosenMaterialId, setChosenMaterialId] = useState<string | null>(null);
   const [sheetIdx, setSheetIdx] = useState(0);
