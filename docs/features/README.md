@@ -26,4 +26,4 @@ Nombre de archivo: `NNN-titulo-en-kebab-case.md`, numerado en orden de creación
 | 002 | [Despiece completo y exportable](002-despiece-completo-y-exportable.md) | Implementada |
 | 003 | [Puertas, cajones y herrajes](003-puertas-cajones-y-herrajes.md) | Implementada |
 | 004 | [Optimizador de corte multi-placa](004-optimizador-de-corte-multi-placa.md) | Implementada |
-| 005 | [Presupuesto para el cliente](005-presupuesto-para-el-cliente.md) | Parte A implementada |
+| 005 | [Presupuesto para el cliente](005-presupuesto-para-el-cliente.md) | Implementada |
