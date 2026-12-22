@@ -50,39 +50,26 @@ function groupKey(p: CutPiece): string {
 }
 
 /**
- * Agrupa el despiece en filas con cantidad. El rol de la pieza no cuenta: un lateral y un tabique
- * con los mismos datos van juntos. Orden: material (por nombre), largo, ancho y espesor
- * descendentes; el desempate es determinista para que no dependa del orden de entrada.
+ * Piezas agrupadas como las filas del despiece (misma clave) y en el mismo orden: material (por
+ * nombre), largo, ancho y espesor descendentes; el desempate es determinista para que no dependa
+ * del orden de entrada. Dentro de cada grupo, las piezas conservan el orden de entrada.
  */
-export function groupCutList(pieces: readonly CutPiece[], catalog: FurnitureCatalog): CutListRow[] {
-  const groups = new Map<string, CutListRow>();
+export function sortedPieceGroups(
+  pieces: readonly CutPiece[],
+  catalog: FurnitureCatalog,
+): CutPiece[][] {
+  const groups = new Map<string, CutPiece[]>();
   for (const p of pieces) {
     const key = groupKey(p);
-    let row = groups.get(key);
-    if (!row) {
-      row = {
-        qty: 0,
-        labels: [],
-        materialId: p.materialId,
-        lengthM: p.lengthM,
-        widthM: p.widthM,
-        finishedLengthM: p.finishedLengthM,
-        finishedWidthM: p.finishedWidthM,
-        thicknessM: p.thicknessM,
-        edges: { ...p.edges },
-        notes: [...(p.notes ?? [])],
-        moduleIds: [],
-      };
-      groups.set(key, row);
-    }
-    row.qty += 1;
-    if (!row.labels.includes(p.label)) row.labels.push(p.label);
-    if (!row.moduleIds.includes(p.moduleId)) row.moduleIds.push(p.moduleId);
+    const list = groups.get(key);
+    if (list) list.push(p);
+    else groups.set(key, [p]);
   }
-
   const names = new Map(catalog.boards.map((b) => [b.id, b.name]));
-  const keyOf = new Map([...groups].map(([k, r]) => [r, k]));
-  return [...groups.values()].sort((a, b) => {
+  const keyOf = new Map([...groups].map(([k, g]) => [g, k]));
+  return [...groups.values()].sort((ga, gb) => {
+    const a = ga[0];
+    const b = gb[0];
     const na = names.get(a.materialId);
     const nb = names.get(b.materialId);
     if (na !== undefined && nb === undefined) return -1;
@@ -93,9 +80,38 @@ export function groupCutList(pieces: readonly CutPiece[], catalog: FurnitureCata
       b.lengthM - a.lengthM ||
       b.widthM - a.widthM ||
       b.thicknessM - a.thicknessM ||
-      compareEs(a.labels[0] ?? '', b.labels[0] ?? '') ||
-      compareEs(keyOf.get(a) ?? '', keyOf.get(b) ?? '')
+      compareEs(a.label, b.label) ||
+      compareEs(keyOf.get(ga) ?? '', keyOf.get(gb) ?? '')
     );
+  });
+}
+
+/**
+ * Agrupa el despiece en filas con cantidad. El rol de la pieza no cuenta: un lateral y un tabique
+ * con los mismos datos van juntos. El orden es el de `sortedPieceGroups`.
+ */
+export function groupCutList(pieces: readonly CutPiece[], catalog: FurnitureCatalog): CutListRow[] {
+  return sortedPieceGroups(pieces, catalog).map((group) => {
+    const p = group[0];
+    const row: CutListRow = {
+      qty: 0,
+      labels: [],
+      materialId: p.materialId,
+      lengthM: p.lengthM,
+      widthM: p.widthM,
+      finishedLengthM: p.finishedLengthM,
+      finishedWidthM: p.finishedWidthM,
+      thicknessM: p.thicknessM,
+      edges: { ...p.edges },
+      notes: [...(p.notes ?? [])],
+      moduleIds: [],
+    };
+    for (const q of group) {
+      row.qty += 1;
+      if (!row.labels.includes(q.label)) row.labels.push(q.label);
+      if (!row.moduleIds.includes(q.moduleId)) row.moduleIds.push(q.moduleId);
+    }
+    return row;
   });
 }
 

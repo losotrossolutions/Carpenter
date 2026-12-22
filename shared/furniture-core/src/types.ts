@@ -134,6 +134,8 @@ export const DEFAULT_EDGE_CONFIG: EdgeConfig = { defaultEdgeBandingId: null, ove
 
 export type FurnitureModule = {
   id: string;
+  /** Nombre del mueble para listados (plan de corte); el backend lo copia de la fila. */
+  name?: string | null;
   type: FurnitureBuilderType;
   width: number;
   height: number;

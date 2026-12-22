@@ -76,7 +76,7 @@ export function furnitureToCoreModule(
   row: Furniture,
   catalog: FurnitureCatalog,
 ): FurnitureModule {
-  return normalizeFurnitureModule(
+  const normalized = normalizeFurnitureModule(
     {
       id: row.id,
       type: row.type as FurnitureBuilderType,
@@ -97,4 +97,6 @@ export function furnitureToCoreModule(
     },
     catalog,
   );
+  // La normalización no lleva el nombre: se agrega para rotular piezas (plan de corte).
+  return { ...normalized, name: row.name };
 }
