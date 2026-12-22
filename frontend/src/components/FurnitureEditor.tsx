@@ -4,7 +4,6 @@ import { Furniture2DView } from '@/components/Furniture2DView';
 import { FurnitureViewport } from '@/components/FurnitureViewport';
 import { FurnitureBudgetPanel } from '@/components/FurnitureBudgetPanel';
 import { BoardLayoutView } from '@/components/BoardLayoutView';
-import { BoardOptimizationToolbar } from '@/components/BoardOptimizationToolbar';
 import { FurnitureConfigPanel } from '@/components/FurnitureConfigPanel';
 import { ViewFullscreenHost } from '@/components/ViewFullscreenHost';
 import { normalizeFurnitureModule } from '@core/structure';
@@ -17,22 +16,10 @@ const F3D_HTML_OVERLAY_CLASS = 'f3d-html-overlay';
 export function FurnitureEditor() {
   const furnitureModules = useAppStore((s) => s.furnitureModules);
   const sceneSelectedModuleId = useAppStore((s) => s.sceneSelectedModuleId);
-  const boardProjectMode = useAppStore((s) => s.boardProjectMode);
-  const boardSpec = useAppStore((s) => s.boardSpec);
-  const showBoardOptimizationView = useAppStore((s) => s.showBoardOptimizationView);
   const selected = furnitureModules.find((m) => m.id === sceneSelectedModuleId) ?? null;
 
   /** Pestaña activa del editor; la vista 2D es la principal por defecto. */
   const [activeView, setActiveView] = useState<FullscreenEditorView>('2D');
-  const boardTabAvailable =
-    boardProjectMode === 'board_optimized' && showBoardOptimizationView;
-
-  /** Si la pestaña de tablero deja de estar disponible, volver a la vista 2D. */
-  useEffect(() => {
-    if (activeView === 'BOARD' && !boardTabAvailable) {
-      setActiveView('2D');
-    }
-  }, [activeView, boardTabAvailable]);
 
   const selectView = useCallback((view: FullscreenEditorView) => {
     setActiveView(view);
@@ -53,9 +40,7 @@ export function FurnitureEditor() {
   const tabs: { id: FullscreenEditorView; label: string }[] = [
     { id: '2D', label: 'Vista 2D' },
     { id: '3D', label: 'Vista 3D' },
-    ...(boardTabAvailable
-      ? [{ id: 'BOARD' as FullscreenEditorView, label: 'Optimización de tablero' }]
-      : []),
+    { id: 'BOARD', label: 'Plan de corte' },
   ];
 
   useEffect(() => {
@@ -135,8 +120,6 @@ export function FurnitureEditor() {
 
   return (
     <div className="max-w-full min-w-0 overflow-x-hidden rounded-2xl bg-[#f3f3f3] p-4 shadow-sm">
-      <BoardOptimizationToolbar />
-
       {/* Barra de pestañas de vistas (2D principal, 3D y optimización de tablero). */}
       <div
         role="tablist"
@@ -202,16 +185,12 @@ export function FurnitureEditor() {
             <FurnitureViewport className="h-full min-h-0" />
           </ViewFullscreenHost>
 
-          {boardTabAvailable ? (
+          {activeView === 'BOARD' ? (
             <ViewFullscreenHost
               view="BOARD"
               className={`h-full min-h-[480px] w-full ${activeView === 'BOARD' ? '' : 'hidden'}`}
             >
-              <BoardLayoutView
-                modules={furnitureModules}
-                board={boardSpec}
-                className="h-full min-h-0"
-              />
+              <BoardLayoutView modules={furnitureModules} className="h-full min-h-0" />
             </ViewFullscreenHost>
           ) : null}
         </div>
