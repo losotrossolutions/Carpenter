@@ -116,6 +116,7 @@ export class FurnitureService {
         edgeConfig: toPlain(mod.edgeConfig),
         fronts: toPlain(mod.fronts),
         hardwareConfig: toPlain(mod.hardwareConfig),
+        laborMinutesOverride: dto.laborMinutesOverride,
         schemaVersion: SCHEMA_VERSION,
       });
     } catch (e) {
@@ -266,6 +267,7 @@ export class FurnitureService {
       edgeConfig: toPlain(mod.edgeConfig),
       fronts: toPlain(mod.fronts),
       hardwareConfig: toPlain(mod.hardwareConfig),
+      laborMinutesOverride: dto.laborMinutesOverride,
       schemaVersion: SCHEMA_VERSION,
     };
     try {

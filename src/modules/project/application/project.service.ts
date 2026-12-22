@@ -1,8 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Project } from '@prisma/client';
+import { Prisma, Project } from '@prisma/client';
 import { CreateProjectDto } from '../dto/create-project.dto';
 import { UpdateProjectDto } from '../dto/update-project.dto';
 import { ProjectRepository } from '../domain/project.repository';
+
+/** Plain JSON copy of a validated DTO (no class prototypes) for a Json column. */
+function toPlain(value: object): Prisma.InputJsonValue {
+  return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+}
 
 @Injectable()
 export class ProjectService {
@@ -13,6 +18,11 @@ export class ProjectService {
       name: dto.name,
       sawKerfM: dto.sawKerfM,
       boardTrimM: dto.boardTrimM,
+      clientName: dto.clientName,
+      clientPhone: dto.clientPhone,
+      clientEmail: dto.clientEmail,
+      clientAddress: dto.clientAddress,
+      quoteSettings: dto.quoteSettings ? toPlain(dto.quoteSettings) : undefined,
     });
   }
 
@@ -30,7 +40,11 @@ export class ProjectService {
 
   async update(id: string, dto: UpdateProjectDto): Promise<Project> {
     await this.ensureExists(id);
-    return this.projectRepository.update(id, dto);
+    const { quoteSettings, ...rest } = dto;
+    return this.projectRepository.update(id, {
+      ...rest,
+      quoteSettings: quoteSettings ? toPlain(quoteSettings) : undefined,
+    });
   }
 
   async remove(id: string): Promise<void> {

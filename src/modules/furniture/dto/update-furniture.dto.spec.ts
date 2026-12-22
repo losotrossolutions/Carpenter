@@ -61,6 +61,16 @@ describe('UpdateFurnitureDto', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('laborMinutesOverride acepta un número o null y rechaza fuera de rango', async () => {
+    await expect(run({ laborMinutesOverride: 120 })).resolves.toBeDefined();
+    await expect(run({ laborMinutesOverride: null })).resolves.toBeDefined();
+    await expect(run({ laborMinutesOverride: 0 })).resolves.toBeDefined();
+    await expect(run({ laborMinutesOverride: -1 })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(run({ laborMinutesOverride: 100_001 })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
   it('sigue aceptando name null', async () => {
     await expect(run({ name: null })).resolves.toBeDefined();
   });

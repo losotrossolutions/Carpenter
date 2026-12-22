@@ -22,6 +22,8 @@ export type CreateFurnitureData = {
   fronts?: Prisma.InputJsonValue;
   /** Optional: when omitted the column default (no hardware chosen) applies. */
   hardwareConfig?: Prisma.InputJsonValue;
+  /** Optional: when omitted the column is untouched; null = estimated minutes. */
+  laborMinutesOverride?: number | null;
   /** Shape of the Json columns: 4 = with hardwareConfig. */
   schemaVersion?: number;
 };

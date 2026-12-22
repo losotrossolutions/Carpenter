@@ -65,7 +65,12 @@ export type MaterialPriceInput = {
 /** Quote with its priced lines; the lines are computed on demand and not persisted. */
 export type QuoteWithLines = Quote & { lines: QuoteLine[] };
 
-export type FurniturePricing = { lines: QuoteLine[]; total: Prisma.Decimal };
+export type FurniturePricing = {
+  lines: QuoteLine[];
+  total: Prisma.Decimal;
+  /** Cost of each furniture by id, unrounded. */
+  byFurniture: Record<string, Prisma.Decimal>;
+};
 
 /**
  * Prices every piece of every furniture as one-face cut area × material price per m², plus
@@ -99,7 +104,9 @@ export function computeFurniturePricing(
   const hardwareById = new Map(hardware.map((h) => [h.id, h]));
   const lines: QuoteLine[] = [];
   let total = new Prisma.Decimal(0);
+  const byFurniture: Record<string, Prisma.Decimal> = {};
   for (const mod of modules) {
+    const totalBefore = total;
     for (const piece of buildCutList(mod, catalog)) {
       const material = byId.get(piece.materialId);
       const unitPrice = material?.price ?? new Prisma.Decimal(0);
@@ -151,6 +158,7 @@ export function computeFurniturePricing(
         cost: hardwareCost.toFixed(2),
       });
     }
+    byFurniture[mod.id] = total.sub(totalBefore);
   }
-  return { lines, total: total.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP) };
+  return { lines, total: total.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP), byFurniture };
 }

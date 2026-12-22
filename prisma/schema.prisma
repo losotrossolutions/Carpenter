@@ -18,6 +18,13 @@ model Project {
   sawKerfM   Float @default(0.004)
   /// Refilado (m): franja que se descarta en cada borde de la placa.
   boardTrimM Float @default(0.01)
+  clientName    String?
+  clientPhone   String?
+  clientEmail   String?
+  clientAddress String?
+  /// Ajustes del presupuesto (QuoteSettings de @core/clientQuote). {} = todo del taller.
+  quoteSettings Json          @default("{}")
+  issuedQuotes  IssuedQuote[]
 }
 
 /// Mueble paramétrico del editor (taller virtual del proyecto).
@@ -53,6 +60,8 @@ model Furniture {
   hardwareConfig Json     @default("{}")
   /// 4 = con hardwareConfig.
   schemaVersion  Int      @default(4)
+  /// Minutos de mano de obra puestos a mano; null = estimados.
+  laborMinutesOverride Float?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -145,4 +154,45 @@ model Quote {
   projectId  String   @unique
   project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   totalPrice Decimal  @db.Decimal(12, 2)
+}
+
+/// Datos del taller y valores por defecto del presupuesto. Una sola fila, id "default".
+model BusinessProfile {
+  id                  String  @id @default("default")
+  name                String  @default("Mi taller")
+  /// CUIT
+  taxId               String?
+  phone               String?
+  email               String?
+  address             String?
+  /// Logo como data URL (image/png o image/jpeg), hasta 300 KB.
+  logoDataUrl         String?
+  /// Tarifa de mano de obra (ARS por hora).
+  laborRatePerHour    Decimal @default(0) @db.Decimal(12, 2)
+  minutesPerPiece     Float   @default(6)
+  minutesPerEdgeMeter Float   @default(1.5)
+  minutesPerHardware  Float   @default(5)
+  /// Recargo sobre el costo (0,35 = 35 %).
+  marginPct           Decimal @default(0.35) @db.Decimal(6, 4)
+  vatRate             Decimal @default(0.21) @db.Decimal(6, 4)
+  validityDays        Int     @default(15)
+  paymentTerms        String?
+  deliveryTerms       String?
+}
+
+/// Presupuesto emitido: copia congelada del documento. No se borra; se anula.
+model IssuedQuote {
+  id         String    @id @default(uuid())
+  /// Número correlativo del taller.
+  number     Int       @unique @default(autoincrement())
+  projectId  String
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issuedAt   DateTime  @default(now())
+  validUntil DateTime
+  total      Decimal   @db.Decimal(12, 2)
+  /// ClientQuoteDocument congelado al emitir.
+  document   Json
+  voidedAt   DateTime?
+
+  @@index([projectId])
 }

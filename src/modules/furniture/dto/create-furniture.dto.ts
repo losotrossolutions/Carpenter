@@ -21,6 +21,7 @@ import {
   ValidateNested,
   ValidationOptions,
 } from 'class-validator';
+import { QUOTE_LIMITS } from '@core/clientQuote';
 import { CONSTRUCTION_LIMITS, EDGE_SIDES } from '@core/types';
 import type { EdgeSide, FrontZone } from '@core/types';
 
@@ -400,4 +401,11 @@ export class CreateFurnitureDto {
   @ValidateNested()
   @Type(() => FurnitureHardwareConfigDto)
   hardwareConfig?: FurnitureHardwareConfigDto;
+
+  /** Labor minutes set by hand; null = back to the estimate. Absent = untouched. */
+  @IsOptional()
+  @IsNumber()
+  @Min(QUOTE_LIMITS.laborMinutesOverride.min)
+  @Max(QUOTE_LIMITS.laborMinutesOverride.max)
+  laborMinutesOverride?: number | null;
 }
