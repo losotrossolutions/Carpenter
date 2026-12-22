@@ -1,6 +1,6 @@
 # 005 · Presupuesto para el cliente
 
-- **Estado:** Lista para implementar
+- **Estado:** Parte A implementada (la parte B, pantallas y documento, está pendiente)
 - **Prioridad:** 5 (Carpenter calcula el costo, pero no el precio de venta ni el documento que se
   le manda al cliente)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/005-presupuesto`):
@@ -232,26 +232,66 @@ capas de CLAUDE.md.
 
 ### Criterios de aceptación (A)
 
-- [ ] Un mueble con 100.000 de materiales y 120 min a 10.000 ARS/h, recargo 40 %, un extra de
+- [x] Un mueble con 100.000 de materiales y 120 min a 10.000 ARS/h, recargo 40 %, un extra de
       15.000 ("Colocación"), descuento 5 % e IVA 21 %: línea 168.000,00, subtotal 183.000,00,
       descuento 9.150,00, neto 173.850,00, IVA 36.508,50 y total 210.358,50.
-- [ ] El mueble bajo de referencia (0,60 × 0,80 × 0,50, 2 vanos con una puerta cada uno, trasera
+- [x] El mueble bajo de referencia (0,60 × 0,80 × 0,50, 2 vanos con una puerta cada uno, trasera
       clavada, PVC 2 mm en `L1` por defecto y los herrajes por defecto) estima 8 piezas, 8,258 m
       de canto y 6 herrajes (4 bisagras y 2 manijas): 90,387 min con 6 / 1,5 / 5. A 12.000 ARS/h
       son 18.077,40 de mano de obra.
-- [ ] Con `laborMinutesOverride` 120 el mismo mueble usa 120 min (24.000,00 a 12.000 ARS/h), y con
+- [x] Con `laborMinutesOverride` 120 el mismo mueble usa 120 min (24.000,00 a 12.000 ARS/h), y con
       `null` vuelve a la estimación.
-- [ ] Tres muebles con 1.000,01 de materiales cada uno, sin mano de obra y con 35 % de recargo:
+- [x] Tres muebles con 1.000,01 de materiales cada uno, sin mano de obra y con 35 % de recargo:
       tres líneas de 1.350,01 y subtotal 4.050,03 (no 4.050,04).
-- [ ] Sin `marginPct` en el proyecto se usa el 35 % del taller; con `vatRate: 0` en el proyecto no
+- [x] Sin `marginPct` en el proyecto se usa el 35 % del taller; con `vatRate: 0` en el proyecto no
       hay IVA y el total es el neto.
-- [ ] La vista previa del frontend (motor en `number`) y `GET /projects/:id/client-quote` dan el
+- [x] La vista previa del frontend (motor en `number`) y `GET /projects/:id/client-quote` dan el
       mismo total al centavo en el proyecto de referencia (mueble bajo y cajonera).
-- [ ] Dos emisiones seguidas dan números consecutivos. Si después se cambia el precio de la
+- [x] Dos emisiones seguidas dan números consecutivos. Si después se cambia el precio de la
       melamina, el emitido conserva su total y su documento, y la vista previa cambia.
-- [ ] Emitir un proyecto sin muebles ni extras responde 400; anular dos veces, 409.
-- [ ] `quoteSettings` con `marginPct: -0.1`, `discountPct: 1.5` o un extra con `amount` negativo
+- [x] Emitir un proyecto sin muebles ni extras responde 400; anular dos veces, 409.
+- [x] `quoteSettings` con `marginPct: -0.1`, `discountPct: 1.5` o un extra con `amount` negativo
       responde 400; un logo `image/gif` o de más de 300 KB, también.
+
+### Notas de la implementación (A)
+
+- **Dónde quedó**: motor en `shared/furniture-core/src/clientQuote.ts`; versión en `Decimal` en
+  `src/modules/quote/domain/client-quote.ts` (`computeClientQuoteDecimal`, `laborMinutesDecimal`,
+  `buildClientQuoteDocument`); módulos `business-profile` y `client-quote` (este con dos
+  controladores: `projects/:id/client-quote` e `issued-quotes`). Migración
+  `20261222200000_client_quote`.
+- **Costo por mueble en el backend**: `computeFurniturePricing` devuelve además `byFurniture`, el
+  costo de materiales sin redondear por mueble. `total` y `lines` no cambian, así que
+  `POST /quotes/project/:projectId/calculate` responde lo mismo que antes.
+- **Minutos en `Decimal`**: el backend no pasa a `Decimal` los minutos del motor (que son `number`):
+  los recalcula con `laborMinutesDecimal` a partir de piezas, metros de canto (ya a 0,1 mm) y
+  herrajes, para no arrastrar ruido de coma flotante a un medio centavo.
+- **Importes del documento**: en el backend (`IssuedQuote.document` y la vista previa de la API)
+  los importes van como strings con dos decimales y las tasas (`discountPct`, `vatRate`) como
+  `number`. En el motor, `buildClientQuoteDocument` los deja en `number`. La parte B tiene que
+  pasar la vista previa del frontend a strings con `toFixed(2)` (o hacer que
+  `ClientQuoteDocumentView` acepte las dos formas) antes de mostrarla con el mismo componente.
+- **Vencimiento**: `validUntil` es la fecha base + `validityDays` días de calendario en UTC.
+- **Número correlativo**: es global del taller (secuencia de `IssuedQuote.number`), no por
+  proyecto. `issue` crea la fila y escribe el número en `document.number` en la misma transacción.
+- **Lista de emitidos**: `GET /issued-quotes?projectId=` no trae `document` (llevaría el logo una
+  vez por emitido); el documento se lee con `GET /issued-quotes/:id`. Responde 404 si el proyecto
+  no existe, como el resto de las rutas por proyecto.
+- **Tope del total**: si el total de una emisión no entra en `Decimal(12,2)` (con tarifa y minutos
+  en el máximo de `QUOTE_LIMITS` puede pasar), `issue` responde 400 en vez de 500.
+- **Logo y body**: `QUOTE_LIMITS` no traía límite del logo; se agregó `logoBytes` (300 KB) para
+  que la parte B valide con el mismo número, y el DTO lo comprueba con un decorador propio (data
+  URL base64 `image/png` o `image/jpeg`, ≤ 300 KB decodificado). Express acepta por
+  defecto 100 KB de body y un logo de 300 KB ocupa ~400 KB en base64, así que `src/main.ts` crea la
+  app con `bodyParser: false` y registra JSON y urlencoded con `limit: '1mb'`.
+- **Textos**: `QUOTE_LIMITS` suma `extraDescription` (1 a 120) y `conditionsText` (2.000
+  caracteres para forma de pago, plazo de entrega y notas, en el taller y en el proyecto). Los mails
+  del cliente y del taller se validan solo como texto (≤ 255): el formulario de la parte B guarda
+  mientras se tipea y un mail a medio escribir no debe responder 400.
+- **Pruebas**: los criterios de emisión y anulación (números consecutivos, copia congelada tras
+  cambiar la melamina, 400 y 409) se prueban en `client-quote.service.spec.ts` con el repositorio
+  simulado, no contra PostgreSQL. La paridad motor/`Decimal` (mueble bajo y cajonera, con precios
+  con centavos) está en `quote/domain/client-quote.spec.ts`.
 
 ## Parte B · Pantallas y documento
 
