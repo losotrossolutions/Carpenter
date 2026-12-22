@@ -8,6 +8,8 @@ import { EdgeBandingModule } from './modules/edge-banding/edge-banding.module';
 import { HardwareModule } from './modules/hardware/hardware.module';
 import { QuoteModule } from './modules/quote/quote.module';
 import { FurnitureModule } from './modules/furniture/furniture.module';
+import { BusinessProfileModule } from './modules/business-profile/business-profile.module';
+import { ClientQuoteModule } from './modules/client-quote/client-quote.module';
 
 @Module({
   imports: [
@@ -20,6 +22,8 @@ import { FurnitureModule } from './modules/furniture/furniture.module';
     HardwareModule,
     QuoteModule,
     FurnitureModule,
+    BusinessProfileModule,
+    ClientQuoteModule,
   ],
 })
 export class AppModule {}

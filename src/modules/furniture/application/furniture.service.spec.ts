@@ -662,6 +662,24 @@ describe('FurnitureService', () => {
     });
   });
 
+  describe('laborMinutesOverride', () => {
+    it('update con 120 y con null lo pasa al repositorio; sin el campo no lo toca', async () => {
+      const { service, repository } = setup({ existing: true });
+      await service.update(FURNITURE_ID, { laborMinutesOverride: 120 });
+      expect(repository.update.mock.calls[0][1].laborMinutesOverride).toBe(120);
+      await service.update(FURNITURE_ID, { laborMinutesOverride: null });
+      expect(repository.update.mock.calls[1][1].laborMinutesOverride).toBeNull();
+      await service.update(FURNITURE_ID, { posX: 1 });
+      expect(repository.update.mock.calls[2][1].laborMinutesOverride).toBeUndefined();
+    });
+
+    it('create lo guarda si viene', async () => {
+      const { service, repository } = setup({});
+      await service.create({ ...buildDto(), laborMinutesOverride: 90 });
+      expect(repository.create.mock.calls[0][0].laborMinutesOverride).toBe(90);
+    });
+  });
+
   it('getCutList devuelve las piezas del mueble', async () => {
     const { service } = setup({ existing: true });
     const pieces = await service.getCutList(FURNITURE_ID);
