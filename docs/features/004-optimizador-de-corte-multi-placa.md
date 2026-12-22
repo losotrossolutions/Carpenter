@@ -1,6 +1,6 @@
 # 004 · Optimizador de corte multi-placa
 
-- **Estado:** Parte A implementada
+- **Estado:** Implementada
 - **Prioridad:** 4 (sin un plan de corte por placas el taller no puede usar el despiece para
   cortar, y el presupuesto no sabe cuántas placas se compran)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/004-plan-de-corte`):
@@ -313,13 +313,38 @@ cosa:
 
 ### Criterios de aceptación (B)
 
-- [ ] La página muestra una placa por bloque con piezas numeradas que coinciden con la lista, y la
+- [x] La página muestra una placa por bloque con piezas numeradas que coinciden con la lista, y la
       impresión sale con una placa por hoja.
-- [ ] Cambiar la sierra o el refilado guarda el proyecto y redibuja el plan.
-- [ ] El total de placas por material de la página coincide con el de la API (es el mismo
+- [x] Cambiar la sierra o el refilado guarda el proyecto y redibuja el plan.
+- [x] El total de placas por material de la página coincide con el de la API (es el mismo
       endpoint) y con la vista del editor.
-- [ ] Con una pieza más grande que la placa se ve el aviso con su nombre y el motivo.
-- [ ] El editor ya no usa la medida de placa fija del store.
+- [x] Con una pieza más grande que la placa se ve el aviso con su nombre y el motivo.
+- [x] El editor ya no usa la medida de placa fija del store.
+
+### Notas de la implementación (B)
+
+- **Impresión**: la página usa una página CSS con nombre (`@page cutlayout`, A4 apaisado), así
+  que el despiece sigue en A4 vertical. Cada placa va en su hoja, con el SVG a la izquierda y la
+  lista en letra chica a la derecha; entran unas 35 piezas por hoja, y con más la lista sigue en
+  la hoja siguiente. El resumen y el aviso van en la primera hoja.
+- **Ajustes**: sierra y refilado se guardan al salir del campo o con Enter, no en cada tecla. Un
+  valor fuera de rango muestra el error en el campo y no se guarda. Al guardar se actualiza
+  `store.project`, que es lo que usa el editor.
+- **Costo por m² de pieza**: área de corte de todas las piezas del grupo (colocadas y las que no
+  entran) × precio del material, redondeado una vez. Es lo mismo que cobra el presupuesto por esos
+  tableros. La página pide los materiales a la API, así que funciona aunque se abra directo.
+- **Nombres de los muebles**: los muebles creados desde la paleta no tienen nombre y el plan
+  mostraba su id. `furnitureDisplayNames` usa el nombre de la plantilla ("Mueble bajo", "Cajonera")
+  y numera los que se repiten, en el orden de creación.
+- **Editor**:
+  - La pestaña "Optimización de tablero" pasa a llamarse "Plan de corte" y siempre está
+    disponible.
+  - Se quitaron `boardSpec`, `boardProjectMode`, `showBoardOptimizationView` y
+    `BoardOptimizationToolbar`. El filtro por espesor era estado local de la vista.
+  - El dibujo de la placa del editor es más simple que `CutSheetSvg`: no lleva medidas en las
+    piezas.
+- **`lib/boardOptimization/`**: nadie lo importaba. Se borró la implementación del MVP y su
+  `index.ts` solo reexporta `@core/cutLayout`, marcado `@deprecated`.
 
 ## Tests
 
