@@ -7,6 +7,7 @@ import type {
   Material,
   ModuleItem,
   Project,
+  ProjectCutLayout,
   ProjectCutList,
   QuoteWithLines,
   Room,
@@ -25,6 +26,15 @@ export async function createProject(name: string): Promise<Project> {
 
 export async function getProject(id: string): Promise<Project> {
   const { data } = await httpClient.get<Project>(`/projects/${id}`);
+  return data;
+}
+
+/** Cambia la sierra y el refilado (m) del plan de corte del proyecto. */
+export async function updateProject(
+  id: string,
+  patch: Partial<{ sawKerfM: number; boardTrimM: number }>,
+): Promise<Project> {
+  const { data } = await httpClient.patch<Project>(`/projects/${id}`, patch);
   return data;
 }
 
@@ -170,6 +180,14 @@ export async function getFurnitureCutList(id: string): Promise<CutPiece[]> {
 /** Despiece agrupado de todos los muebles guardados del proyecto, con sus totales. */
 export async function getProjectCutList(projectId: string): Promise<ProjectCutList> {
   const { data } = await httpClient.get<ProjectCutList>('/furniture/cut-list', {
+    params: { projectId },
+  });
+  return data;
+}
+
+/** Plan de corte multi-placa de los muebles guardados del proyecto. */
+export async function getProjectCutLayout(projectId: string): Promise<ProjectCutLayout> {
+  const { data } = await httpClient.get<ProjectCutLayout>('/furniture/cut-layout', {
     params: { projectId },
   });
   return data;

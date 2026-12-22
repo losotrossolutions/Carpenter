@@ -17,6 +17,7 @@ import { ApiError } from '@/services/errors';
 import type { FurnitureBuilderType, FurnitureModule } from '@core/types';
 import { defaultFrontsForTemplate, getFurnitureTemplate } from '@core/templates';
 import { shelvesInsideFrontZone } from '@core/fronts';
+import type { CutLayoutSettings } from '@core/cutLayout';
 import {
   addCompartment as addCompartmentStruct,
   addShelfAtFloorY,
@@ -264,6 +265,11 @@ type AppState = {
   /** Estado del guardado automático del mueble. */
   furnitureSave: FurnitureSaveState;
   flushFurnitureSaves: () => Promise<void>;
+  /**
+   * Guarda la sierra y el refilado (m) del proyecto y deja el proyecto del store con los valores
+   * guardados. Lanza si el API rechaza el cambio.
+   */
+  saveProjectCutSettings: (projectId: string, settings: CutLayoutSettings) => Promise<void>;
   retryFurnitureSave: () => Promise<void>;
   /**
    * Descarta los guardados pendientes o fallidos de muebles y suelta el proyecto en memoria,
@@ -774,6 +780,21 @@ export const useAppStore = create<AppState>((set, get) => ({
             furniturePick: prevPick.moduleId === moduleId ? prevPick : s.furniturePick,
             error: errMessage(e),
           };
+  saveProjectCutSettings: async (projectId, settings) => {
+    const saved = await api.updateProject(projectId, settings);
+    set((s) =>
+      s.project?.id === projectId
+        ? {
+            project: {
+              ...s.project,
+              sawKerfM: saved.sawKerfM ?? settings.sawKerfM,
+              boardTrimM: saved.boardTrimM ?? settings.boardTrimM,
+            },
+          }
+        : {},
+    );
+  },
+
         });
       }
     })();
