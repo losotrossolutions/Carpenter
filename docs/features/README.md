@@ -27,3 +27,4 @@ Nombre de archivo: `NNN-titulo-en-kebab-case.md`, numerado en orden de creación
 | 003 | [Puertas, cajones y herrajes](003-puertas-cajones-y-herrajes.md) | Implementada |
 | 004 | [Optimizador de corte multi-placa](004-optimizador-de-corte-multi-placa.md) | Implementada |
 | 005 | [Presupuesto para el cliente](005-presupuesto-para-el-cliente.md) | Implementada |
+| 006 | [Editor de catálogo](006-editor-de-catalogo.md) | Lista para implementar |
