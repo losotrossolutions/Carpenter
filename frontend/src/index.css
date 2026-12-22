@@ -25,6 +25,12 @@ body {
   margin: 12mm;
 }
 
+/* Plan de corte: solo esta página se imprime en A4 apaisado (el despiece sigue en vertical). */
+@page cutlayout {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
 @media print {
   html,
   body,
@@ -71,5 +77,71 @@ body {
   .cutlist-page th,
   .cutlist-page td {
     border: 1px solid #000;
+  }
+
+  /* Plan de corte: una placa por hoja; el resumen y el aviso quedan en la primera. */
+  .cutlayout-page {
+    page: cutlayout;
+    max-width: none;
+    padding: 0;
+    color: #000;
+    background: #fff;
+    font-size: 9pt;
+  }
+
+  .cutlayout-page table {
+    width: 100%;
+  }
+
+  .cutlayout-page thead {
+    display: table-header-group;
+  }
+
+  .cutlayout-page tr,
+  .cutlayout-page .summary-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .cutlayout-page h2 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .cutlayout-page .cutlayout-sheet {
+    break-before: page;
+    page-break-before: always;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 0;
+  }
+
+  /* Hoja apaisada (190 mm útiles de alto): título arriba, plano a la izquierda y lista a la derecha. */
+  .cutlayout-page .cutlayout-sheet {
+    display: grid;
+    grid-template-columns: 60% 1fr;
+    column-gap: 4mm;
+    align-items: start;
+  }
+
+  .cutlayout-page .cutlayout-sheet h2 {
+    grid-column: 1 / -1;
+  }
+
+  .cutlayout-page .cutsheet-svg {
+    max-height: 165mm;
+    max-width: 100%;
+  }
+
+  .cutlayout-page .cutlayout-sheet table {
+    margin-top: 0;
+    font-size: 8pt;
+  }
+
+  .cutlayout-page th,
+  .cutlayout-page td {
+    border: 1px solid #000;
+    padding-top: 0;
+    padding-bottom: 0;
   }
 }

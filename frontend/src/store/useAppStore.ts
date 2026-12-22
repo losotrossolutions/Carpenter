@@ -17,6 +17,7 @@ import { ApiError } from '@/services/errors';
 import type { FurnitureBuilderType, FurnitureModule } from '@core/types';
 import { defaultFrontsForTemplate, getFurnitureTemplate } from '@core/templates';
 import { shelvesInsideFrontZone } from '@core/fronts';
+import type { CutLayoutSettings } from '@core/cutLayout';
 import {
   addCompartment as addCompartmentStruct,
   addShelfAtFloorY,
@@ -35,7 +36,6 @@ import {
   compartmentInnerClearM,
 } from '@core/structure';
 import { defaultMaterialConfig } from '@core/materials';
-import type { BoardProjectMode, BoardSpec } from '@/lib/boardOptimization';
 import {
   furnitureToModule,
   moduleToCreatePayload,
@@ -182,14 +182,6 @@ type AppState = {
   dimensionDisplayUnit: DimensionDisplayUnit;
   setDimensionDisplayUnit: (u: DimensionDisplayUnit) => void;
 
-  /** Modo consumo de tablero: libre vs optimización por placa estándar. */
-  boardProjectMode: BoardProjectMode;
-  boardSpec: BoardSpec;
-  showBoardOptimizationView: boolean;
-  setBoardProjectMode: (mode: BoardProjectMode) => void;
-  setBoardSpec: (partial: Partial<BoardSpec>) => void;
-  setShowBoardOptimizationView: (show: boolean) => void;
-
   /** Vista 3D del editor de mueble: posición y objetivo de órbita (persisten entre re-renders). */
   furnitureViewport3d: FurnitureViewport3dState | null;
   setFurnitureViewport3d: (state: FurnitureViewport3dState) => void;
@@ -273,6 +265,11 @@ type AppState = {
   /** Proyecto que no se pudo abrir por haber guardados pendientes o fallidos del anterior. */
   blockedProjectId: string | null;
   createProject: (name: string) => Promise<Project>;
+  /**
+   * Guarda la sierra y el refilado (m) del proyecto y deja el proyecto del store con los valores
+   * guardados. Lanza si el API rechaza el cambio.
+   */
+  saveProjectCutSettings: (projectId: string, settings: CutLayoutSettings) => Promise<void>;
   selectRoom: (id: string | null) => Promise<void>;
   loadWorkspace: (projectId: string) => Promise<void>;
   createRoom: (dims: { width: number; height: number; depth: number }) => Promise<void>;
@@ -417,16 +414,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   setWorkspaceMode: (mode) => set({ workspaceMode: mode }),
   dimensionDisplayUnit: 'm',
   setDimensionDisplayUnit: (u) => set({ dimensionDisplayUnit: u }),
-
-  boardProjectMode: 'free',
-  boardSpec: { width: 2.8, height: 2.07, thickness: 0.019 },
-  showBoardOptimizationView: false,
-  setBoardProjectMode: (mode) => set({ boardProjectMode: mode }),
-  setBoardSpec: (partial) =>
-    set((s) => ({
-      boardSpec: { ...s.boardSpec, ...partial },
-    })),
-  setShowBoardOptimizationView: (show) => set({ showBoardOptimizationView: show }),
 
   furnitureViewport3d: null,
   setFurnitureViewport3d: (state) => set({ furnitureViewport3d: state }),
@@ -793,6 +780,21 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
+  saveProjectCutSettings: async (projectId, settings) => {
+    const saved = await api.updateProject(projectId, settings);
+    set((s) =>
+      s.project?.id === projectId
+        ? {
+            project: {
+              ...s.project,
+              sawKerfM: saved.sawKerfM ?? settings.sawKerfM,
+              boardTrimM: saved.boardTrimM ?? settings.boardTrimM,
+            },
+          }
+        : {},
+    );
+  },
+
   createProject: async (name) => {
     set((s) => ({
       loading: { ...s.loading, creatingProject: true },
@@ -923,8 +925,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         furnitureModules,
         sceneSelectedModuleId: null,
         furniturePick: { moduleId: null, pick: null },
-        boardProjectMode: 'free',
-        showBoardOptimizationView: false,
         loadState: 'idle',
         loading: { ...s.loading, workspace: false },
       }));

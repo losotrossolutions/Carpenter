@@ -1,5 +1,6 @@
 import { buildCutList, type CutPiece } from './cutList';
 import { sortedPieceGroups } from './cutListGroup';
+import { getFurnitureTemplate } from './templates';
 import type { FurnitureCatalog, FurnitureModule } from './types';
 
 /** Ajustes del plan de corte (m): espesor de la sierra y refilado de cada borde de la placa. */
@@ -343,17 +344,45 @@ export type CutLayoutPieceInfo = {
   grain: 'length' | 'width' | null;
 };
 
+/**
+ * Nombre legible de cada mueble por id: el propio si lo tiene; si no, el de su plantilla
+ * (el mismo que muestra el editor), numerado en orden cuando hay varios sin nombre del mismo tipo.
+ */
+export function furnitureDisplayNames(
+  modules: readonly FurnitureModule[],
+): Record<string, string> {
+  const unnamedByType = new Map<string, number>();
+  for (const mod of modules) {
+    if (!mod.name?.trim()) unnamedByType.set(mod.type, (unnamedByType.get(mod.type) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  const out: Record<string, string> = {};
+  for (const mod of modules) {
+    const own = mod.name?.trim();
+    if (own) {
+      out[mod.id] = own;
+      continue;
+    }
+    const base = getFurnitureTemplate(mod.type).name;
+    const n = (seen.get(mod.type) ?? 0) + 1;
+    seen.set(mod.type, n);
+    out[mod.id] = unnamedByType.get(mod.type)! > 1 ? `${base} ${n}` : base;
+  }
+  return out;
+}
+
 /** Todas las piezas de todos los muebles por `ref`, con medidas de corte. */
 export function cutLayoutPieces(
   modules: readonly FurnitureModule[],
   catalog: FurnitureCatalog,
 ): Record<string, CutLayoutPieceInfo> {
   const out: Record<string, CutLayoutPieceInfo> = {};
+  const names = furnitureDisplayNames(modules);
   for (const mod of modules) {
     for (const p of buildCutList(mod, catalog)) {
       out[cutPieceRef(p)] = {
         moduleId: p.moduleId,
-        moduleName: mod.name || mod.id,
+        moduleName: names[mod.id],
         panelId: p.panelId,
         label: p.label,
         lengthM: p.lengthM,

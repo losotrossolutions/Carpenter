@@ -1,3 +1,8 @@
+import type {
+  CutLayoutGroup,
+  CutLayoutPieceInfo,
+  CutLayoutSettings,
+} from '@core/cutLayout';
 import type { CutListRow, CutListSummary } from '@core/cutListGroup';
 import type { HardwareItem } from '@core/hardware';
 import type {
@@ -8,6 +13,20 @@ import type {
 } from '@core/types';
 
 export type { CutListRow, CutListSummary };
+
+/** Grupo del plan de corte con lo que agrega la API (`GET /furniture/cut-layout`). */
+export type ProjectCutLayoutGroup = Omit<CutLayoutGroup, 'sheetsCost'> & {
+  materialName: string;
+  /** Piezas del material por `ref` (`${moduleId}:${panelId}`), con medidas de corte. */
+  pieces: Record<string, CutLayoutPieceInfo>;
+  /** Placas enteras × área × precio por m², con dos decimales. */
+  sheetsCost: string;
+};
+
+export type ProjectCutLayout = {
+  settings: CutLayoutSettings;
+  groups: ProjectCutLayoutGroup[];
+};
 
 export type Project = {
   id: string;
