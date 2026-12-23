@@ -85,31 +85,20 @@ const HARDWARE = [
   },
 ];
 
+/**
+ * Crea solo lo que falta por `code`: nunca actualiza una fila existente, así que no pisa los
+ * precios (ni ningún otro campo) editados.
+ */
 async function main(): Promise<void> {
-  for (const material of MATERIALS) {
-    const { code, ...data } = material;
-    await prisma.material.upsert({
-      where: { code },
-      update: data,
-      create: { code, ...data },
-    });
-  }
-  for (const edgeBanding of EDGE_BANDINGS) {
-    const { code, ...data } = edgeBanding;
-    await prisma.edgeBanding.upsert({
-      where: { code },
-      update: data,
-      create: { code, ...data },
-    });
-  }
-  for (const hardware of HARDWARE) {
-    const { code, ...data } = hardware;
-    await prisma.hardware.upsert({
-      where: { code },
-      update: data,
-      create: { code, ...data },
-    });
-  }
+  const materials = await prisma.material.createMany({ data: MATERIALS, skipDuplicates: true });
+  const edgeBandings = await prisma.edgeBanding.createMany({
+    data: EDGE_BANDINGS,
+    skipDuplicates: true,
+  });
+  const hardware = await prisma.hardware.createMany({ data: HARDWARE, skipDuplicates: true });
+  console.log(
+    `Seed: creados ${materials.count} materiales, ${edgeBandings.count} tapacantos y ${hardware.count} herrajes.`,
+  );
 }
 
 main()
