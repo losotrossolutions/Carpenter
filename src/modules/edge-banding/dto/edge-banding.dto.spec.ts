@@ -1,4 +1,5 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import { CATALOG_LIMITS } from '@core/catalogLimits';
 import { CreateEdgeBandingDto } from './create-edge-banding.dto';
 import { UpdateEdgeBandingDto } from './update-edge-banding.dto';
 
@@ -34,6 +35,28 @@ describe('CreateEdgeBandingDto', () => {
     await expect(create({ ...valid, pricePerMeter: 1.234 })).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+
+  it('acepta los límites exactos de espesor y alto', async () => {
+    const { edgeThicknessM, edgeHeightM } = CATALOG_LIMITS;
+    for (const thickness of [edgeThicknessM.min, edgeThicknessM.max]) {
+      await expect(create({ ...valid, thickness })).resolves.toBeDefined();
+    }
+    for (const height of [edgeHeightM.min, edgeHeightM.max]) {
+      await expect(create({ ...valid, height })).resolves.toBeDefined();
+    }
+  });
+
+  it('rechaza espesor y alto apenas fuera de los límites del catálogo', async () => {
+    const invalid = [
+      { thickness: 0.00005 },
+      { thickness: 0.011 },
+      { height: 0.004 },
+      { height: 0.11 },
+    ];
+    for (const patch of invalid) {
+      await expect(create({ ...valid, ...patch })).rejects.toBeInstanceOf(BadRequestException);
+    }
   });
 
   it('no convierte en silencio un texto en discount', async () => {

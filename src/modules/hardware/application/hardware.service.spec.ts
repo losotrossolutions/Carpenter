@@ -14,6 +14,13 @@ const SLIDE = {
   sideClearanceM: 0.0125,
 };
 
+const USED_BY = ['f1', 'f2'].map((furnitureId) => ({
+  projectId: 'p1',
+  projectName: 'Cocina',
+  furnitureId,
+  furnitureName: `Mueble ${furnitureId}`,
+}));
+
 function duplicatedCode() {
   return new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
     code: 'P2002',
@@ -38,6 +45,7 @@ function setup(options: {
   };
   const furnitureRepository = {
     countReferencingHardware: jest.fn().mockResolvedValue(options.references ?? 0),
+    findReferencingHardware: jest.fn().mockResolvedValue(USED_BY),
   };
   const service = new HardwareService(
     hardwareRepository as unknown as HardwareRepository,
@@ -59,6 +67,21 @@ describe('HardwareService.remove', () => {
     const { service, furnitureRepository } = setup({ references: 1 });
     await expect(service.remove(ID)).rejects.toBeInstanceOf(ConflictException);
     expect(furnitureRepository.countReferencingHardware).toHaveBeenCalledWith({
+      id: ID,
+      kind: 'slide',
+      family: 'telescopica-45',
+    });
+  });
+
+  it('el 409 informa el total y los muebles que usan el herraje', async () => {
+    const { service, furnitureRepository } = setup({ references: 2 });
+    const error = await service.remove(ID).catch((e: ConflictException) => e);
+    expect((error as ConflictException).getResponse()).toEqual({
+      message: `Hardware with id ${ID} is used by 2 furniture item(s)`,
+      total: 2,
+      usedBy: USED_BY,
+    });
+    expect(furnitureRepository.findReferencingHardware).toHaveBeenCalledWith({
       id: ID,
       kind: 'slide',
       family: 'telescopica-45',
@@ -151,5 +174,54 @@ describe('HardwareService corredera', () => {
     await expect(service.update(ID, { kind: 'slide' })).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+});
+
+describe('HardwareService campos de corredera en otros herrajes', () => {
+  const HANDLE = {
+    id: ID,
+    kind: 'handle',
+    family: null,
+    lengthM: null,
+    sideClearanceM: null,
+  };
+  const slideFields = [{ lengthM: 0.5 }, { family: 'telescopica-45' }, { sideClearanceM: 0 }];
+
+  it('create responde 400 si no es corredera y trae alguno de sus campos', async () => {
+    const { service, hardwareRepository } = setup({});
+    for (const field of slideFields) {
+      await expect(
+        service.create({ name: 'Manija', kind: 'handle', price: 10, ...field }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(hardwareRepository.create).not.toHaveBeenCalled();
+  });
+
+  it('update responde 400 al agregar un campo de corredera a una manija', async () => {
+    const { service, hardwareRepository } = setup({ stored: HANDLE });
+    for (const field of slideFields) {
+      await expect(service.update(ID, field)).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(hardwareRepository.update).not.toHaveBeenCalled();
+  });
+
+  it('update responde 400 al pasar una corredera a manija sin limpiar sus campos', async () => {
+    const { service, hardwareRepository } = setup({});
+    await expect(service.update(ID, { kind: 'handle' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(hardwareRepository.update).not.toHaveBeenCalled();
+  });
+
+  it('update permite pasar una corredera a manija limpiando sus campos con null', async () => {
+    const { service } = setup({});
+    // The DTO types do not admit null, but the PATCH body can carry it at runtime.
+    const patch = {
+      kind: 'handle',
+      lengthM: null,
+      family: null,
+      sideClearanceM: null,
+    } as unknown as { kind: string };
+    await expect(service.update(ID, patch)).resolves.toBeDefined();
   });
 });

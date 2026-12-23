@@ -28,7 +28,23 @@ export class PrismaHardwareRepository extends HardwareRepository {
   }
 
   update(id: string, data: UpdateHardwareData): Promise<Hardware> {
-    return this.prisma.hardware.update({ where: { id }, data });
+    return this.prisma.$transaction(async (tx) => {
+      // Locks the row so the old price cannot change between this read and the write.
+      await tx.$queryRaw`SELECT "id" FROM "Hardware" WHERE "id" = ${id} FOR UPDATE`;
+      const current = await tx.hardware.findUniqueOrThrow({ where: { id } });
+      const updated = await tx.hardware.update({ where: { id }, data });
+      if (data.price !== undefined && !updated.price.equals(current.price)) {
+        await tx.priceChange.create({
+          data: {
+            entity: 'hardware',
+            entityId: id,
+            oldPrice: current.price,
+            newPrice: updated.price,
+          },
+        });
+      }
+      return updated;
+    });
   }
 
   async delete(id: string): Promise<void> {

@@ -25,13 +25,21 @@ function setup(options: { exists?: boolean; references?: number; writeError?: Er
   };
   const furnitureRepository = {
     countReferencingEdgeBanding: jest.fn().mockResolvedValue(options.references ?? 0),
+    findReferencingEdgeBanding: jest.fn().mockResolvedValue(USED_BY),
   };
   const service = new EdgeBandingService(
     edgeBandingRepository as unknown as EdgeBandingRepository,
     furnitureRepository as unknown as FurnitureRepository,
   );
-  return { service, edgeBandingRepository };
+  return { service, edgeBandingRepository, furnitureRepository };
 }
+
+const USED_BY = ['f1', 'f2'].map((furnitureId) => ({
+  projectId: 'p1',
+  projectName: 'Cocina',
+  furnitureId,
+  furnitureName: `Mueble ${furnitureId}`,
+}));
 
 describe('EdgeBandingService.remove', () => {
   it('responde 409 y no borra si hay muebles que usan el tapacanto', async () => {
@@ -40,6 +48,17 @@ describe('EdgeBandingService.remove', () => {
       new ConflictException(`EdgeBanding with id ${EDGE_ID} is used by 3 furniture item(s)`),
     );
     expect(edgeBandingRepository.delete).not.toHaveBeenCalled();
+  });
+
+  it('el 409 informa el total y los muebles que usan el tapacanto', async () => {
+    const { service, furnitureRepository } = setup({ references: 2 });
+    const error = await service.remove(EDGE_ID).catch((e: ConflictException) => e);
+    expect((error as ConflictException).getResponse()).toEqual({
+      message: `EdgeBanding with id ${EDGE_ID} is used by 2 furniture item(s)`,
+      total: 2,
+      usedBy: USED_BY,
+    });
+    expect(furnitureRepository.findReferencingEdgeBanding).toHaveBeenCalledWith(EDGE_ID);
   });
 
   it('borra el tapacanto si ningún mueble lo usa', async () => {

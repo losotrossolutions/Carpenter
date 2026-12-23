@@ -26,7 +26,26 @@ export class PrismaEdgeBandingRepository extends EdgeBandingRepository {
   }
 
   update(id: string, data: UpdateEdgeBandingData): Promise<EdgeBanding> {
-    return this.prisma.edgeBanding.update({ where: { id }, data });
+    return this.prisma.$transaction(async (tx) => {
+      // Locks the row so the old price cannot change between this read and the write.
+      await tx.$queryRaw`SELECT "id" FROM "EdgeBanding" WHERE "id" = ${id} FOR UPDATE`;
+      const current = await tx.edgeBanding.findUniqueOrThrow({ where: { id } });
+      const updated = await tx.edgeBanding.update({ where: { id }, data });
+      if (
+        data.pricePerMeter !== undefined &&
+        !updated.pricePerMeter.equals(current.pricePerMeter)
+      ) {
+        await tx.priceChange.create({
+          data: {
+            entity: 'edgeBanding',
+            entityId: id,
+            oldPrice: current.pricePerMeter,
+            newPrice: updated.pricePerMeter,
+          },
+        });
+      }
+      return updated;
+    });
   }
 
   async delete(id: string): Promise<void> {

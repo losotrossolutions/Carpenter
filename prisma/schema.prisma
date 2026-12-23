@@ -149,8 +149,40 @@ model Hardware {
   sideClearanceM Float?
 }
 
+/// Ajuste masivo de precios del catálogo.
+model PriceAdjustment {
+  id        String        @id @default(uuid())
+  createdAt DateTime      @default(now())
+  /// Porcentaje, p. ej. 12.5 = +12,5 %; -10 = −10 %.
+  percent   Decimal       @db.Decimal(7, 3)
+  /// Paso de redondeo: 0.01, 1, 10 o 100.
+  roundTo   Decimal       @db.Decimal(12, 2)
+  /// Alcance pedido (CatalogTargets).
+  targets   Json
+  undoneAt  DateTime?
+  changes   PriceChange[]
+}
+
+/// Cambio de precio de un ítem del catálogo (de un ajuste o de una edición suelta).
+model PriceChange {
+  id           String           @id @default(uuid())
+  createdAt    DateTime         @default(now())
+  /// material | edgeBanding | hardware
+  entity       String
+  entityId     String
+  oldPrice     Decimal          @db.Decimal(12, 2)
+  newPrice     Decimal          @db.Decimal(12, 2)
+  adjustmentId String?
+  adjustment   PriceAdjustment? @relation(fields: [adjustmentId], references: [id], onDelete: SetNull)
+  /// true si este cambio deshace otro (al deshacer un ajuste).
+  isUndo       Boolean          @default(false)
+
+  @@index([entity, entityId, createdAt])
+  @@index([adjustmentId])
+}
+
 model Quote {
-  id         String   @id @default(uuid())
+  id        String   @id @default(uuid())
   projectId  String   @unique
   project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   totalPrice Decimal  @db.Decimal(12, 2)

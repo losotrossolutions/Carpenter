@@ -26,7 +26,23 @@ export class PrismaMaterialRepository extends MaterialRepository {
   }
 
   update(id: string, data: UpdateMaterialData): Promise<Material> {
-    return this.prisma.material.update({ where: { id }, data });
+    return this.prisma.$transaction(async (tx) => {
+      // Locks the row so the old price cannot change between this read and the write.
+      await tx.$queryRaw`SELECT "id" FROM "Material" WHERE "id" = ${id} FOR UPDATE`;
+      const current = await tx.material.findUniqueOrThrow({ where: { id } });
+      const updated = await tx.material.update({ where: { id }, data });
+      if (data.price !== undefined && !updated.price.equals(current.price)) {
+        await tx.priceChange.create({
+          data: {
+            entity: 'material',
+            entityId: id,
+            oldPrice: current.price,
+            newPrice: updated.price,
+          },
+        });
+      }
+      return updated;
+    });
   }
 
   async delete(id: string): Promise<void> {

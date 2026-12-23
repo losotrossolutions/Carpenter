@@ -10,6 +10,7 @@ import { QuoteModule } from './modules/quote/quote.module';
 import { FurnitureModule } from './modules/furniture/furniture.module';
 import { BusinessProfileModule } from './modules/business-profile/business-profile.module';
 import { ClientQuoteModule } from './modules/client-quote/client-quote.module';
+import { CatalogModule } from './modules/catalog/catalog.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { ClientQuoteModule } from './modules/client-quote/client-quote.module';
     FurnitureModule,
     BusinessProfileModule,
     ClientQuoteModule,
+    CatalogModule,
   ],
 })
 export class AppModule {}

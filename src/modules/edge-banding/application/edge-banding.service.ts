@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { EdgeBanding, Prisma } from '@prisma/client';
+import { inUseConflict } from '../../furniture/application/in-use-conflict';
 import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
 import { EdgeBandingRepository } from '../domain/edge-banding.repository';
 import { CreateEdgeBandingDto } from '../dto/create-edge-banding.dto';
@@ -55,7 +56,8 @@ export class EdgeBandingService {
     await this.ensureExists(id);
     const n = await this.furnitureRepository.countReferencingEdgeBanding(id);
     if (n > 0) {
-      throw new ConflictException(`EdgeBanding with id ${id} is used by ${n} furniture item(s)`);
+      const usedBy = await this.furnitureRepository.findReferencingEdgeBanding(id);
+      throw inUseConflict('EdgeBanding', id, n, usedBy);
     }
     await this.edgeBandingRepository.delete(id);
   }

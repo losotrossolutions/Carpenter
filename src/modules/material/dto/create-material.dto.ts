@@ -1,3 +1,4 @@
+import { CATALOG_LIMITS } from '@core/catalogLimits';
 import {
   IsBoolean,
   IsNotEmpty,
@@ -12,26 +13,22 @@ import {
   ValidateIf,
 } from 'class-validator';
 
-/** Limits (m) of each side of a commercial board. */
-const BOARD_SIDE_MIN_M = 0.3;
-const BOARD_SIDE_MAX_M = 4;
-
 export class CreateMaterialDto {
   @IsString()
   @IsNotEmpty()
-  @MaxLength(255)
+  @MaxLength(CATALOG_LIMITS.name.max)
   name: string;
 
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
-  @Min(0)
-  @Max(999_999_999.99)
+  @Min(CATALOG_LIMITS.price.min)
+  @Max(CATALOG_LIMITS.price.max)
   price: number;
 
   @IsOptional()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(100)
+  @MaxLength(CATALOG_LIMITS.code.max)
   code?: string;
 
   @IsOptional()
@@ -40,22 +37,22 @@ export class CreateMaterialDto {
 
   @IsOptional()
   @IsNumber()
-  @IsPositive()
-  @Max(1)
+  @Min(CATALOG_LIMITS.boardThicknessM.min)
+  @Max(CATALOG_LIMITS.boardThicknessM.max)
   thickness?: number;
 
   /** Optional only when undefined: null is rejected (400), also in PATCH. */
   @ValidateIf((_, value) => value !== undefined)
   @IsNumber()
-  @Min(BOARD_SIDE_MIN_M)
-  @Max(BOARD_SIDE_MAX_M)
+  @Min(CATALOG_LIMITS.boardSideM.min)
+  @Max(CATALOG_LIMITS.boardSideM.max)
   boardWidth?: number;
 
   /** Optional only when undefined: null is rejected (400), also in PATCH. */
   @ValidateIf((_, value) => value !== undefined)
   @IsNumber()
-  @Min(BOARD_SIDE_MIN_M)
-  @Max(BOARD_SIDE_MAX_M)
+  @Min(CATALOG_LIMITS.boardSideM.min)
+  @Max(CATALOG_LIMITS.boardSideM.max)
   boardHeight?: number;
 
   /** Optional only when undefined: null is rejected (400), also in PATCH. */

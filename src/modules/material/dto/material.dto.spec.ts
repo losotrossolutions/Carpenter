@@ -1,4 +1,5 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import { CATALOG_LIMITS } from '@core/catalogLimits';
 import { CreateMaterialDto } from './create-material.dto';
 import { UpdateMaterialDto } from './update-material.dto';
 
@@ -47,5 +48,40 @@ describe('CreateMaterialDto / UpdateMaterialDto: veta y placa', () => {
       await expect(update({ [field]: null })).rejects.toBeInstanceOf(BadRequestException);
     }
     await expect(update({ hasGrain: false })).resolves.toBeDefined();
+  });
+});
+
+describe('CreateMaterialDto: límites del catálogo', () => {
+  const { boardThicknessM, boardSideM, price, name, code } = CATALOG_LIMITS;
+
+  it('acepta los límites exactos', async () => {
+    for (const thickness of [boardThicknessM.min, boardThicknessM.max]) {
+      await expect(create({ ...BASE, thickness })).resolves.toBeDefined();
+    }
+    await expect(
+      create({
+        name: 'a'.repeat(name.max),
+        code: 'c'.repeat(code.max),
+        price: price.max,
+        boardWidth: boardSideM.min,
+        boardHeight: boardSideM.max,
+      }),
+    ).resolves.toBeDefined();
+  });
+
+  it('rechaza espesor, placa, precio, nombre y código fuera de rango', async () => {
+    const invalid = [
+      { thickness: 0.11 },
+      { thickness: 0.0005 },
+      { boardWidth: boardSideM.min - 0.01 },
+      { boardHeight: boardSideM.max + 0.01 },
+      { price: 0 },
+      { price: price.max + 1 },
+      { name: 'a'.repeat(name.max + 1) },
+      { code: 'c'.repeat(code.max + 1) },
+    ];
+    for (const patch of invalid) {
+      await expect(create({ ...BASE, ...patch })).rejects.toBeInstanceOf(BadRequestException);
+    }
   });
 });
