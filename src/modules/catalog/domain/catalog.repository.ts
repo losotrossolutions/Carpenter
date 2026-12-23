@@ -36,4 +36,6 @@ export abstract class CatalogRepository {
     entityId: string,
     limit: number,
   ): Promise<PriceChange[]>;
+  /** The newest change of each entity + entityId; items without history are missing. */
+  abstract findLatestPriceChanges(): Promise<PriceChange[]>;
 }

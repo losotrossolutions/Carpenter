@@ -29,3 +29,18 @@ describe('CatalogController: estado del ajuste', () => {
     expect(response.status).not.toHaveBeenCalled();
   });
 });
+
+describe('CatalogController: últimos cambios de precio', () => {
+  it('GET price-changes/latest delega en el servicio', async () => {
+    const changes = [{ id: 'c1' }];
+    const service = { findLatestPriceChanges: jest.fn().mockResolvedValue(changes) };
+    const controller = new CatalogController(service as unknown as CatalogService);
+
+    await expect(controller.findLatestPriceChanges()).resolves.toBe(changes);
+
+    expect(Reflect.getMetadata('path', CatalogController.prototype.findLatestPriceChanges)).toBe(
+      'price-changes/latest',
+    );
+    expect(service.findLatestPriceChanges).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,4 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
 import { MaterialRepository } from '../domain/material.repository';
 import { MaterialService } from './material.service';
@@ -16,6 +17,7 @@ function setup(options: { exists?: boolean; references?: number }) {
   const materialRepository = {
     findById: jest.fn().mockResolvedValue(options.exists === false ? null : { id: MATERIAL_ID }),
     delete: jest.fn().mockResolvedValue(undefined),
+    update: jest.fn(),
   };
   const furnitureRepository = {
     countReferencingMaterial: jest.fn().mockResolvedValue(options.references ?? 0),
@@ -27,6 +29,21 @@ function setup(options: { exists?: boolean; references?: number }) {
   );
   return { service, materialRepository, furnitureRepository };
 }
+
+describe('MaterialService.update', () => {
+  it('responde 409 si el código ya es de otro material', async () => {
+    const { service, materialRepository } = setup({});
+    materialRepository.update.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('duplicado', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    await expect(service.update(MATERIAL_ID, { code: 'mel-x' })).rejects.toThrow(
+      new ConflictException('Material with code mel-x already exists'),
+    );
+  });
+});
 
 describe('MaterialService.remove', () => {
   it('responde 409 y no borra si hay muebles que usan el material', async () => {

@@ -2,20 +2,30 @@ import { httpClient } from './client';
 import type { CutPiece } from '@core/cutList';
 import type {
   BusinessProfile,
+  CatalogEntity,
+  CatalogTargets,
   ClientQuotePreview,
   EdgeBanding,
+  EdgeBandingInput,
   Furniture,
+  HardwareInput,
   IssuedQuote,
   IssuedQuoteSummary,
   QuoteSettings,
   Hardware,
   Material,
+  MaterialInput,
   ModuleItem,
+  PriceAdjustment,
+  PriceAdjustmentChange,
+  PriceAdjustmentSummary,
+  PriceChange,
   Project,
   ProjectCutLayout,
   ProjectCutList,
   QuoteWithLines,
   Room,
+  UndoResult,
 } from './types';
 
 /**
@@ -187,15 +197,128 @@ export async function listMaterials(): Promise<Material[]> {
   return data;
 }
 
-// ——— Tapacantos ———
+export async function createMaterial(input: MaterialInput): Promise<Material> {
+  const { data } = await httpClient.post<Material>('/materials', input);
+  return data;
+}
+
+export async function updateMaterial(
+  id: string,
+  patch: Partial<MaterialInput>,
+): Promise<Material> {
+  const { data } = await httpClient.patch<Material>(`/materials/${id}`, patch);
+  return data;
+}
+
+/** 409 con {@link InUseConflict} si algún mueble lo usa. */
+export async function deleteMaterial(id: string): Promise<void> {
+  await httpClient.delete(`/materials/${id}`);
+}
+
+// ——— Herrajes ———
 
 export async function listHardware(): Promise<Hardware[]> {
   const { data } = await httpClient.get<Hardware[]>('/hardware');
   return data;
 }
 
+export async function createHardware(input: HardwareInput): Promise<Hardware> {
+  const { data } = await httpClient.post<Hardware>('/hardware', input);
+  return data;
+}
+
+export async function updateHardware(
+  id: string,
+  patch: Partial<HardwareInput>,
+): Promise<Hardware> {
+  const { data } = await httpClient.patch<Hardware>(`/hardware/${id}`, patch);
+  return data;
+}
+
+/** 409 con {@link InUseConflict} si algún mueble lo usa. */
+export async function deleteHardware(id: string): Promise<void> {
+  await httpClient.delete(`/hardware/${id}`);
+}
+
+// ——— Tapacantos ———
+
 export async function listEdgeBandings(): Promise<EdgeBanding[]> {
   const { data } = await httpClient.get<EdgeBanding[]>('/edge-bandings');
+  return data;
+}
+
+export async function createEdgeBanding(input: EdgeBandingInput): Promise<EdgeBanding> {
+  const { data } = await httpClient.post<EdgeBanding>('/edge-bandings', input);
+  return data;
+}
+
+export async function updateEdgeBanding(
+  id: string,
+  patch: Partial<EdgeBandingInput>,
+): Promise<EdgeBanding> {
+  const { data } = await httpClient.patch<EdgeBanding>(`/edge-bandings/${id}`, patch);
+  return data;
+}
+
+/** 409 con {@link InUseConflict} si algún mueble lo usa. */
+export async function deleteEdgeBanding(id: string): Promise<void> {
+  await httpClient.delete(`/edge-bandings/${id}`);
+}
+
+// ——— Ajustes masivos e historial de precios ———
+
+export type PriceAdjustmentRequest = {
+  percent: number;
+  roundTo: number;
+  targets: CatalogTargets;
+};
+
+/** Vista previa del ajuste: mismos cambios que el real, sin guardar nada. */
+export async function previewPriceAdjustment(
+  request: PriceAdjustmentRequest,
+): Promise<PriceAdjustmentChange[]> {
+  const { data } = await httpClient.post<{ changes: PriceAdjustmentChange[] }>(
+    '/catalog/price-adjustments',
+    { ...request, dryRun: true },
+  );
+  return data.changes;
+}
+
+export async function createPriceAdjustment(
+  request: PriceAdjustmentRequest,
+): Promise<{ adjustment: PriceAdjustment; changes: PriceAdjustmentChange[] }> {
+  const { data } = await httpClient.post<{
+    adjustment: PriceAdjustment;
+    changes: PriceAdjustmentChange[];
+  }>('/catalog/price-adjustments', request);
+  return data;
+}
+
+/** Los últimos 50 ajustes, del más nuevo al más viejo. */
+export async function listPriceAdjustments(): Promise<PriceAdjustmentSummary[]> {
+  const { data } = await httpClient.get<PriceAdjustmentSummary[]>('/catalog/price-adjustments');
+  return data;
+}
+
+export async function undoPriceAdjustment(id: string): Promise<UndoResult> {
+  const { data } = await httpClient.post<UndoResult>(`/catalog/price-adjustments/${id}/undo`);
+  return data;
+}
+
+/** Historial de un ítem, del más nuevo al más viejo. */
+export async function listPriceChanges(
+  entity: CatalogEntity,
+  entityId: string,
+): Promise<PriceChange[]> {
+  const { data } = await httpClient.get<PriceChange[]>('/catalog/price-changes', {
+    params: { entity, entityId },
+  });
+  return data;
+}
+
+/** El último cambio de cada ítem que tenga historial. */
+export async function listLatestPriceChanges(): Promise<PriceChange[]> {
+  const { data } = await httpClient.get<PriceChange[]>('/catalog/price-changes/latest');
   return data;
 }
 
@@ -233,7 +356,9 @@ export async function deleteFurniture(id: string): Promise<void> {
 
 /**
  * Calcula y persiste el presupuesto del proyecto: suma de los muebles por pieza
- * (área de una cara × precio/m²), con las líneas del detalle.
+ * (área de una cara × precio/m²), con las líneas del detalle. Es un
+ * `POST /quotes/project/:id/calculate`: lo usan `loadWorkspace` y cada recálculo, así el total
+ * nunca queda con precios viejos.
  */
 export async function getQuote(projectId: string): Promise<QuoteWithLines> {
   const { data } = await httpClient.post<QuoteWithLines>(

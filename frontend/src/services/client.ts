@@ -42,6 +42,7 @@ httpClient.interceptors.response.use(
   (error: AxiosError) => {
     const status = error.response?.status ?? 0;
     const message = extractMessage(error);
-    return Promise.reject(new ApiError(message, status, { cause: error }));
+    const data = error.response?.data;
+    return Promise.reject(new ApiError(message, status, { cause: error, data }));
   },
 );

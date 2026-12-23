@@ -26,9 +26,7 @@ export class MaterialService {
         hasGrain: dto.hasGrain,
       });
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        throw new ConflictException(`Material with code ${dto.code} already exists`);
-      }
+      this.rethrowDuplicatedCode(e, dto.code);
       throw e;
     }
   }
@@ -47,7 +45,12 @@ export class MaterialService {
 
   async update(id: string, dto: UpdateMaterialDto): Promise<Material> {
     await this.ensureExists(id);
-    return this.materialRepository.update(id, dto);
+    try {
+      return await this.materialRepository.update(id, dto);
+    } catch (e) {
+      this.rethrowDuplicatedCode(e, dto.code);
+      throw e;
+    }
   }
 
   async remove(id: string): Promise<void> {
@@ -58,6 +61,12 @@ export class MaterialService {
       throw inUseConflict('Material', id, n, usedBy);
     }
     await this.materialRepository.delete(id);
+  }
+
+  private rethrowDuplicatedCode(e: unknown, code: string | null | undefined): void {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      throw new ConflictException(`Material with code ${code} already exists`);
+    }
   }
 
   private async ensureExists(id: string): Promise<void> {

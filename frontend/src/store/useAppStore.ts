@@ -5,12 +5,17 @@ import { clampModuleOnFloor } from '@/lib/roomGeometry';
 import type {
   BusinessProfile,
   EdgeBanding,
+  EdgeBandingInput,
   Hardware,
+  HardwareInput,
   Material,
+  MaterialInput,
   ModuleItem,
+  PriceAdjustmentChange,
   Project,
   QuoteWithLines,
   Room,
+  UndoResult,
 } from '@/services/types';
 import * as api from '@/services/api';
 import { NO_MATERIALS_MESSAGE, selectFurnitureCatalog } from '@/lib/boardCatalog';
@@ -75,7 +80,8 @@ export type LoadingKey =
   | 'updatingModule'
   | 'quote'
   | 'businessProfile'
-  | 'selectingRoom';
+  | 'selectingRoom'
+  | 'catalog';
 
 export type LoadingState = Record<LoadingKey, boolean>;
 
@@ -91,6 +97,7 @@ const initialLoading = (): LoadingState => ({
   quote: false,
   businessProfile: false,
   selectingRoom: false,
+  catalog: false,
 });
 
 /** Operaciones en curso por clave: el flag es true mientras haya alguna. */
@@ -308,6 +315,27 @@ type AppState = {
   updateModulePosition: (moduleId: string, pos: PlacementDraft) => Promise<void>;
   removeModule: (moduleId: string) => Promise<void>;
   refreshQuote: () => Promise<void>;
+  /** Carga los tres catálogos (la pantalla del catálogo se abre también sin proyecto). */
+  loadCatalog: () => Promise<void>;
+  /**
+   * Relee los tres catálogos tras un cambio y recalcula el presupuesto del proyecto abierto. No
+   * lanza: el cambio ya se guardó y un fallo acá queda en `error`.
+   */
+  refreshCatalog: () => Promise<void>;
+  /** Las acciones del catálogo lanzan si el API rechaza el cambio. */
+  createMaterial: (input: MaterialInput) => Promise<void>;
+  updateMaterial: (id: string, patch: Partial<MaterialInput>) => Promise<void>;
+  deleteMaterial: (id: string) => Promise<void>;
+  createEdgeBanding: (input: EdgeBandingInput) => Promise<void>;
+  updateEdgeBanding: (id: string, patch: Partial<EdgeBandingInput>) => Promise<void>;
+  deleteEdgeBanding: (id: string) => Promise<void>;
+  createHardware: (input: HardwareInput) => Promise<void>;
+  updateHardware: (id: string, patch: Partial<HardwareInput>) => Promise<void>;
+  deleteHardware: (id: string) => Promise<void>;
+  applyPriceAdjustment: (
+    request: api.PriceAdjustmentRequest,
+  ) => Promise<PriceAdjustmentChange[]>;
+  undoPriceAdjustment: (id: string) => Promise<UndoResult>;
   clearError: () => void;
 };
 
@@ -362,6 +390,39 @@ const businessProfileSaver = createDebouncedSave<api.BusinessProfilePatch>({
 
 /** Solo la última carga del workspace puede escribir en el store. */
 let workspaceLoadSeq = 0;
+
+/** Secuencia de lecturas del catálogo: solo la más reciente escribe en el store. */
+let catalogReadSeq = 0;
+
+/** Veces que se escribió una relectura del catálogo (loadWorkspace no la pisa con datos viejos). */
+let catalogVersion = 0;
+
+/** Lee los tres catálogos y los deja en el store. */
+async function readCatalog(): Promise<void> {
+  const seq = ++catalogReadSeq;
+  trackLoading('catalog', 1);
+  try {
+    const [materials, edgeBandings, hardware] = await Promise.all([
+      api.listMaterials(),
+      api.listEdgeBandings(),
+      api.listHardware(),
+    ]);
+    if (seq !== catalogReadSeq) return;
+    catalogVersion += 1;
+    useAppStore.setState({ materials, edgeBandings, hardware });
+  } catch (e) {
+    if (seq === catalogReadSeq) useAppStore.setState({ error: errMessage(e) });
+  } finally {
+    trackLoading('catalog', -1);
+  }
+}
+
+/** Ejecuta un cambio del catálogo (lanza si falla) y después relee. */
+async function changeCatalog<T>(change: () => Promise<T>): Promise<T> {
+  const result = await change();
+  await useAppStore.getState().refreshCatalog();
+  return result;
+}
 
 /** Debounce del recálculo del presupuesto (ms). */
 const QUOTE_REFRESH_DEBOUNCE_MS = 300;
@@ -987,6 +1048,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
       furnitureSaveQueue.reset();
       projectSaver.reset();
+      const catalogVersionAtStart = catalogVersion;
       const [project, roomsAll, modulesAll, materials, edgeBandings, hardware, furnitureAll] =
         await Promise.all([
           api.getProject(projectId),
@@ -1034,9 +1096,10 @@ export const useAppStore = create<AppState>((set, get) => ({
         rooms,
         activeRoomId,
         modules,
-        materials,
-        edgeBandings,
-        hardware,
+        // Si mientras cargaba se releyó el catálogo, lo del store es más nuevo.
+        ...(catalogVersion === catalogVersionAtStart
+          ? { materials, edgeBandings, hardware }
+          : {}),
         quote,
         pendingPlacement: null,
         roomDimensionPreview: null,
@@ -1240,6 +1303,44 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ error: errMessage(failure.error) });
     }
   },
+
+  loadCatalog: () => readCatalog(),
+
+  refreshCatalog: async () => {
+    await readCatalog();
+    const projectId = get().project?.id;
+    if (!projectId) return;
+    set({ quoteStatus: 'pending' });
+    scheduleQuoteRefresh(projectId);
+  },
+
+  createMaterial: async (input) => {
+    await changeCatalog(() => api.createMaterial(input));
+  },
+  updateMaterial: async (id, patch) => {
+    await changeCatalog(() => api.updateMaterial(id, patch));
+  },
+  deleteMaterial: (id) => changeCatalog(() => api.deleteMaterial(id)),
+  createEdgeBanding: async (input) => {
+    await changeCatalog(() => api.createEdgeBanding(input));
+  },
+  updateEdgeBanding: async (id, patch) => {
+    await changeCatalog(() => api.updateEdgeBanding(id, patch));
+  },
+  deleteEdgeBanding: (id) => changeCatalog(() => api.deleteEdgeBanding(id)),
+  createHardware: async (input) => {
+    await changeCatalog(() => api.createHardware(input));
+  },
+  updateHardware: async (id, patch) => {
+    await changeCatalog(() => api.updateHardware(id, patch));
+  },
+  deleteHardware: (id) => changeCatalog(() => api.deleteHardware(id)),
+
+  applyPriceAdjustment: async (request) => {
+    const { changes } = await changeCatalog(() => api.createPriceAdjustment(request));
+    return changes;
+  },
+  undoPriceAdjustment: (id) => changeCatalog(() => api.undoPriceAdjustment(id)),
 
   clearError: () => set({ error: null }),
 }));

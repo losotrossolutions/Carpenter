@@ -45,4 +45,9 @@ export class CatalogController {
   findPriceChanges(@Query() query: PriceChangesQueryDto) {
     return this.catalogService.findPriceChanges(query);
   }
+
+  @Get('price-changes/latest')
+  findLatestPriceChanges() {
+    return this.catalogService.findLatestPriceChanges();
+  }
 }
