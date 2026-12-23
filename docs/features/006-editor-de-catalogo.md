@@ -1,6 +1,6 @@
 # 006 · Editor de catálogo
 
-- **Estado:** Parte A implementada (falta la parte B, la pantalla)
+- **Estado:** Implementada
 - **Prioridad:** 6 (hoy materiales, tapacantos, herrajes y precios solo se cargan por API o seed;
   con la inflación, los precios se actualizan todas las semanas)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/006-catalogo`): parte A
@@ -256,15 +256,50 @@ su plantilla (`furnitureDisplayNames`).
 
 ### Criterios de aceptación (B)
 
-- [ ] Cargar 120.780 en el precio por placa de un tablero de 2,75 × 1,83 guarda 24.000,00 por m² y
+- [x] Cargar 120.780 en el precio por placa de un tablero de 2,75 × 1,83 guarda 24.000,00 por m² y
       lo muestra en las dos columnas.
-- [ ] Un ajuste masivo con vista previa muestra los mismos importes que guarda, y "Deshacer" los
+- [x] Un ajuste masivo con vista previa muestra los mismos importes que guarda, y "Deshacer" los
       vuelve atrás y se deshabilita.
-- [ ] Borrar un material en uso muestra los muebles que lo usan, con enlace a su proyecto.
-- [ ] La serie de correderas 300 a 550 mm cada 50 crea 6 correderas de la familia, y el editor del
+- [x] Borrar un material en uso muestra los muebles que lo usan, con enlace a su proyecto.
+- [x] La serie de correderas 300 a 550 mm cada 50 crea 6 correderas de la familia, y el editor del
       mueble las usa sin recargar la página.
-- [ ] Después de subir los precios, el panel de presupuesto del proyecto abierto y el de un
+- [x] Después de subir los precios, el panel de presupuesto del proyecto abierto y el de un
       proyecto que se abre después muestran el total con los precios nuevos.
+
+### Notas de la implementación (B)
+
+- La columna "Último cambio" usa un endpoint nuevo, `GET /catalog/price-changes/latest`: el último
+  `PriceChange` de cada ítem con SQL `DISTINCT ON` (el `distinct` de Prisma se aplica en memoria),
+  con los importes como strings de 2 decimales.
+- `ApiError.data` conserva el cuerpo de la respuesta de error; de ahí salen `total` y `usedBy` del
+  409 de borrado.
+- La API recalcula el ajuste al aplicarlo y su 409 solo cubre un cambio ocurrido durante ese
+  pedido. Por eso "Aplicar" vuelve a pedir el `dryRun` y, si difiere de la vista previa mostrada, no
+  aplica y pide ver los cambios de nuevo (lo mismo ante un 409).
+- `prisma/seed.ts` ahora crea por `code` solo lo que falta: volver a correrlo no pisa los precios.
+- El aviso "No se puede borrar" se muestra en una fila completa debajo del ítem
+  (`CatalogConflictRow`), porque en la última columna quedaba tapado por el scroll horizontal de la
+  tabla. Los errores de la API se muestran en español con `catalogErrorText` (por ejemplo, un código
+  repetido: "ya existe un ítem con ese código"). El texto de un 400 de validación es el de la API.
+- Un tablero nuevo de 10 mm o más que quede primero por nombre pasa a ser el material por defecto del
+  cuerpo de los muebles que no eligieron uno (regla del motor, `isBodyBoard`), y entonces cuenta como
+  "en uso" para borrarlo. Es lo que la spec deja fuera de alcance al no archivar ítems.
+- **Cómo se probó**: el seed se corrió tres veces en una base temporal (crea 5/2/8, después 0/0/0 y no
+  pisa un precio editado). La pantalla se recorrió en Chrome con la API y Vite levantados sobre otra
+  base temporal con el seed y un proyecto de dos muebles:
+  - los dos enlaces "Catálogo" y las tres pestañas;
+  - 120.780 por placa guarda 24.000,00 por m²; 200 mm de espesor muestra el error y no guarda; la fila
+    "Nuevo" crea el tablero; el foco sigue al guardar con Tab;
+  - el 409 con los dos muebles y el enlace al proyecto, y el historial desde "Último cambio";
+  - la serie 300–550 cada 50 crea 6 correderas, informa creadas y fallidas, y el editor del mueble
+    ofrece la familia sin recargar;
+  - +12 % con redondeo a 100 sobre todo el catálogo: los 24 importes guardados son los de la vista
+    previa;
+  - deshacer salta el precio editado después ("el precio cambió") y el ítem borrado ("(borrado)") y se
+    deshabilita;
+  - un cambio de precio entre la vista previa y "Aplicar" no aplica nada y pide ver los cambios;
+  - el presupuesto del proyecto abierto se actualiza sin recargar, y al abrir el proyecto el total
+    guardado sale con un precio cambiado por fuera de la app.
 
 ## Tests
 
