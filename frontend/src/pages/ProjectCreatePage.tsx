@@ -31,9 +31,12 @@ export function ProjectCreatePage() {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-4 py-16">
-      <header className="mb-6 flex justify-end">
+      <header className="mb-6 flex justify-end gap-4">
         <Link to="/taller" className="text-sm text-accent hover:text-accent-hover">
           Taller
+        </Link>
+        <Link to="/catalogo" className="text-sm text-accent hover:text-accent-hover">
+          Catálogo
         </Link>
       </header>
       <div className="mb-10 text-center">

@@ -187,4 +187,13 @@ export class PrismaCatalogRepository extends CatalogRepository {
       take: limit,
     });
   }
+
+  // Raw SQL: Prisma's `distinct` reads the whole history and filters it in memory.
+  findLatestPriceChanges(): Promise<PriceChange[]> {
+    return this.prisma.$queryRaw<PriceChange[]>(
+      Prisma.sql`SELECT DISTINCT ON ("entity", "entityId") *
+        FROM "PriceChange"
+        ORDER BY "entity", "entityId", "createdAt" DESC, "id" DESC`,
+    );
+  }
 }

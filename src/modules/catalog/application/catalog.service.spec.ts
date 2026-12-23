@@ -39,6 +39,18 @@ function setup() {
         isUndo: false,
       },
     ]),
+    findLatestPriceChanges: jest.fn().mockResolvedValue([
+      {
+        id: 'c2',
+        createdAt: CREATED_AT,
+        entity: 'hardware',
+        entityId: 'h1',
+        oldPrice: dec('1800'),
+        newPrice: dec('2020.5'),
+        adjustmentId: 'a1',
+        isUndo: false,
+      },
+    ]),
   };
   const service = new CatalogService(repository as unknown as CatalogRepository);
   return { service, repository };
@@ -168,6 +180,25 @@ describe('CatalogService: listado e historial', () => {
         oldPrice: '24000.00',
         newPrice: '26880.00',
         adjustmentId: null,
+        isUndo: false,
+      },
+    ]);
+  });
+
+  it('devuelve el último cambio de cada ítem con importes de dos decimales', async () => {
+    const { service } = setup();
+
+    const result = await service.findLatestPriceChanges();
+
+    expect(result).toEqual([
+      {
+        id: 'c2',
+        createdAt: CREATED_AT,
+        entity: 'hardware',
+        entityId: 'h1',
+        oldPrice: '1800.00',
+        newPrice: '2020.50',
+        adjustmentId: 'a1',
         isUndo: false,
       },
     ]);

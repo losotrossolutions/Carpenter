@@ -45,6 +45,7 @@ function setup() {
     priceAdjustment: { create: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     priceChange: { createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)),
+    $queryRaw: jest.fn(),
   };
   const repository = new PrismaCatalogRepository(prisma as unknown as PrismaService);
   return { repository, prisma, tx };
@@ -146,6 +147,19 @@ describe('PrismaCatalogRepository: lecturas', () => {
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
+  });
+
+  it('lee el último cambio de cada ítem con DISTINCT ON y no con findMany', async () => {
+    const { repository, prisma } = setup();
+    const rows = [{ id: 'c1', entity: 'material', entityId: 'm1' }];
+    prisma.$queryRaw.mockResolvedValue(rows);
+
+    await expect(repository.findLatestPriceChanges()).resolves.toEqual(rows);
+
+    const [query] = prisma.$queryRaw.mock.calls[0];
+    expect(query.sql).toContain('DISTINCT ON ("entity", "entityId")');
+    expect(query.sql).toContain('ORDER BY "entity", "entityId", "createdAt" DESC, "id" DESC');
+    expect(prisma.priceChange.findMany).not.toHaveBeenCalled();
   });
 });
 

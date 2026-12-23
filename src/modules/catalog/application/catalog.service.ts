@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PriceAdjustment } from '@prisma/client';
+import { PriceAdjustment, PriceChange } from '@prisma/client';
 import { CATALOG_LIMITS, CatalogEntity, CatalogTargets } from '@core/catalogLimits';
 import { CatalogRepository } from '../domain/catalog.repository';
 import {
@@ -36,6 +36,14 @@ function toAdjustmentView({ id, createdAt, percent, roundTo, targets, undoneAt }
 
 function toChangeView({ entity, entityId, name, oldPrice, newPrice }: AdjustmentChange) {
   return { entity, entityId, name, oldPrice: oldPrice.toFixed(2), newPrice: newPrice.toFixed(2) };
+}
+
+function toPriceChangeView(change: PriceChange) {
+  return {
+    ...change,
+    oldPrice: change.oldPrice.toFixed(2),
+    newPrice: change.newPrice.toFixed(2),
+  };
 }
 
 @Injectable()
@@ -83,11 +91,12 @@ export class CatalogService {
 
   async findPriceChanges({ entity, entityId }: PriceChangesQueryDto) {
     const changes = await this.catalogRepository.findPriceChanges(entity, entityId, HISTORY_LIMIT);
-    return changes.map((change) => ({
-      ...change,
-      oldPrice: change.oldPrice.toFixed(2),
-      newPrice: change.newPrice.toFixed(2),
-    }));
+    return changes.map(toPriceChangeView);
+  }
+
+  async findLatestPriceChanges() {
+    const changes = await this.catalogRepository.findLatestPriceChanges();
+    return changes.map(toPriceChangeView);
   }
 
   private ensurePricesWithinLimit(changes: AdjustmentChange[]): void {

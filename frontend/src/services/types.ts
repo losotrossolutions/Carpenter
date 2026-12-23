@@ -11,7 +11,12 @@ import type {
   FurnitureConstruction,
   FurnitureFronts,
   HardwareConfig,
+  HardwareKind,
+  HardwareUnit,
 } from '@core/types';
+import type { CatalogEntity, CatalogTargets } from '@core/catalogLimits';
+
+export type { CatalogEntity, CatalogTargets };
 
 export type { CutListRow, CutListSummary };
 export type {
@@ -142,6 +147,102 @@ export type Hardware = {
   family: string | null;
   /** Solo correderas: holgura por lado entre caja y cuerpo (m). */
   sideClearanceM: number | null;
+};
+
+/** Alta de un tablero (el PATCH acepta cualquier subconjunto; `code: null` lo borra). */
+export type MaterialInput = {
+  name: string;
+  /** Precio por m² (ARS). */
+  price: number;
+  code?: string | null;
+  color?: string;
+  thickness?: number;
+  boardWidth?: number;
+  boardHeight?: number;
+  hasGrain?: boolean;
+};
+
+export type EdgeBandingInput = {
+  name: string;
+  thickness: number;
+  pricePerMeter: number;
+  code?: string | null;
+  height?: number;
+  color?: string;
+  discount?: boolean;
+};
+
+export type HardwareInput = {
+  name: string;
+  kind: HardwareKind;
+  price: number;
+  code?: string | null;
+  unit?: HardwareUnit;
+  /** Los tres, solo en correderas; `null` al pasar una corredera a otro tipo. */
+  lengthM?: number | null;
+  family?: string | null;
+  sideClearanceM?: number | null;
+};
+
+/** Cambio de precio calculado o aplicado por un ajuste masivo (importes con 2 decimales). */
+export type PriceAdjustmentChange = {
+  entity: CatalogEntity;
+  entityId: string;
+  name: string;
+  oldPrice: string;
+  newPrice: string;
+};
+
+export type PriceAdjustment = {
+  id: string;
+  createdAt: string;
+  percent: string;
+  roundTo: string;
+  targets: CatalogTargets;
+  undoneAt: string | null;
+};
+
+/** Ajuste del historial, con su cantidad de cambios. */
+export type PriceAdjustmentSummary = PriceAdjustment & { changeCount: number };
+
+/** Resultado de deshacer: lo restaurado y lo que se dejó como estaba. */
+export type UndoResult = {
+  restored: PriceAdjustmentChange[];
+  skipped: {
+    entity: CatalogEntity;
+    entityId: string;
+    /** null si el ítem se borró. */
+    name: string | null;
+    reason: 'changed' | 'deleted';
+  }[];
+};
+
+/** Cambio de precio del historial de un ítem (`GET /catalog/price-changes`). */
+export type PriceChange = {
+  id: string;
+  createdAt: string;
+  entity: CatalogEntity;
+  entityId: string;
+  oldPrice: string;
+  newPrice: string;
+  /** null en una edición suelta. */
+  adjustmentId: string | null;
+  isUndo: boolean;
+};
+
+/** Mueble que usa un ítem del catálogo. */
+export type UsedBy = {
+  projectId: string;
+  projectName: string;
+  furnitureId: string;
+  furnitureName: string;
+};
+
+/** Cuerpo del 409 al borrar un ítem en uso; `usedBy` trae hasta 20 muebles. */
+export type InUseConflict = {
+  message: string;
+  total: number;
+  usedBy: UsedBy[];
 };
 
 /** Mueble persistido en la API (medidas en metros). */
