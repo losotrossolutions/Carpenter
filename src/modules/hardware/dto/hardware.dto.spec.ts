@@ -1,4 +1,5 @@
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import { CATALOG_LIMITS } from '@core/catalogLimits';
 import { CreateHardwareDto } from './create-hardware.dto';
 import { UpdateHardwareDto } from './update-hardware.dto';
 
@@ -62,6 +63,13 @@ describe('CreateHardwareDto', () => {
       BadRequestException,
     );
     await expect(create({ ...valid, family: '' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('aplica los límites de largo de corredera del catálogo', async () => {
+    const { min, max } = CATALOG_LIMITS.slideLengthM;
+    await expect(create({ ...valid, lengthM: min })).resolves.toBeDefined();
+    await expect(create({ ...valid, lengthM: max })).resolves.toBeDefined();
+    await expect(create({ ...valid, lengthM: 0.05 })).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('rechaza campos desconocidos y un nombre vacío', async () => {

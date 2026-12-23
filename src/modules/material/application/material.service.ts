@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Material, Prisma } from '@prisma/client';
+import { inUseConflict } from '../../furniture/application/in-use-conflict';
 import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
 import { CreateMaterialDto } from '../dto/create-material.dto';
 import { UpdateMaterialDto } from '../dto/update-material.dto';
@@ -53,7 +54,8 @@ export class MaterialService {
     await this.ensureExists(id);
     const n = await this.furnitureRepository.countReferencingMaterial(id);
     if (n > 0) {
-      throw new ConflictException(`Material with id ${id} is used by ${n} furniture item(s)`);
+      const usedBy = await this.furnitureRepository.findReferencingMaterial(id);
+      throw inUseConflict('Material', id, n, usedBy);
     }
     await this.materialRepository.delete(id);
   }

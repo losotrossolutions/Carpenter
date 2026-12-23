@@ -1,6 +1,6 @@
 # 006 · Editor de catálogo
 
-- **Estado:** Lista para implementar
+- **Estado:** Parte A implementada (falta la parte B, la pantalla)
 - **Prioridad:** 6 (hoy materiales, tapacantos, herrajes y precios solo se cargan por API o seed;
   con la inflación, los precios se actualizan todas las semanas)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/006-catalogo`): parte A
@@ -169,27 +169,58 @@ su plantilla (`furnitureDisplayNames`).
 
 ### Criterios de aceptación (A)
 
-- [ ] +12 % con redondeo a 100 sobre la melamina blanca (24.000) da 26.900,00; con redondeo a 1,
+- [x] +12 % con redondeo a 100 sobre la melamina blanca (24.000) da 26.900,00; con redondeo a 1,
       26.880,00.
-- [ ] +12 % con redondeo a 10: bisagra 1.800 → 2.020,00, PVC 2 mm 1.200 → 1.340,00, PVC 0,4 mm
+- [x] +12 % con redondeo a 10: bisagra 1.800 → 2.020,00, PVC 2 mm 1.200 → 1.340,00, PVC 0,4 mm
       450 → 500,00.
-- [ ] +2 % con redondeo a 10 sobre 1.250 da 1.280,00 (1.275 sube por la mitad hacia arriba).
-- [ ] −10 % con redondeo a 100 sobre 27.000 da 24.300,00; y un precio de 0,04 con −90 % y redondeo
+- [x] +2 % con redondeo a 10 sobre 1.250 da 1.280,00 (1.275 sube por la mitad hacia arriba).
+- [x] −10 % con redondeo a 100 sobre 27.000 da 24.300,00; y un precio de 0,04 con −90 % y redondeo
       a 1 queda en 0,01.
-- [ ] `dryRun` devuelve los mismos cambios que el ajuste real y no modifica ningún precio ni crea
+- [x] `dryRun` devuelve los mismos cambios que el ajuste real y no modifica ningún precio ni crea
       registros.
-- [ ] Ajustar todo el catálogo del seed (+10 %, redondeo a 10) cambia los 5 tableros, los 2
+- [x] Ajustar todo el catálogo del seed (+10 %, redondeo a 10) cambia los 5 tableros, los 2
       tapacantos y los 8 herrajes en una sola transacción. Si falla un ítem, no cambia ninguno.
-- [ ] Deshacer ese ajuste vuelve todos los precios del seed. Si antes de deshacer se editó a mano
+- [x] Deshacer ese ajuste vuelve todos los precios del seed. Si antes de deshacer se editó a mano
       la bisagra, la bisagra queda como se editó y aparece en `skipped` con `'changed'`. Deshacer
       dos veces responde 409.
-- [ ] Un `PATCH` de precio de un material registra un `PriceChange` sin ajuste; un `PATCH` que no
+- [x] Un `PATCH` de precio de un material registra un `PriceChange` sin ajuste; un `PATCH` que no
       toca el precio no registra nada.
-- [ ] `pricePerM2FromBoard(120_780, 2.75, 1.83)` = 24.000,00 y `pricePerM2FromBoard(95_000, 2.75,
+- [x] `pricePerM2FromBoard(120_780, 2.75, 1.83)` = 24.000,00 y `pricePerM2FromBoard(95_000, 2.75,
       1.83)` = 18.877,30.
-- [ ] Borrar la melamina blanca usada por dos muebles de un proyecto responde 409 con `total: 2` y
+- [x] Borrar la melamina blanca usada por dos muebles de un proyecto responde 409 con `total: 2` y
       los dos muebles en `usedBy`, con el nombre del proyecto.
-- [ ] `percent: -95`, `roundTo: 5` o `targets: {}` responden 400.
+- [x] `percent: -95`, `roundTo: 5` o `targets: {}` responden 400.
+
+### Notas de la implementación (A)
+
+- El redondeo y el piso del ajuste son una función pura
+  (`src/modules/catalog/domain/price-adjustment.ts`), y la decisión de deshacer, otra
+  (`domain/undo-plan.ts`). Los criterios se prueban con Jest y repositorios simulados. Además se
+  recorrieron contra la API compilada y un PostgreSQL real, en una base temporal con el seed:
+  - los 400 (incluido un alcance en `null` y un id inexistente);
+  - el `dryRun` sin escritura, igual al ajuste real (15 cambios);
+  - el historial de la bisagra (PATCH sin ajuste y el ajuste) y un PATCH sin precio que no registra;
+  - el deshacer con la bisagra en `skipped` por `'changed'` y los demás precios del seed restaurados;
+  - el 409 al deshacer dos veces, el 404 y el 409 con `usedBy` en material, tapacanto y herraje (un
+    mueble sin nombre sale con el de su plantilla, "Mueble bajo").
+- El ajuste escribe cada precio solo si sigue siendo el que se usó para calcularlo; si no, la
+  transacción se revierte y responde 409 (lo mismo al deshacer). Si algún precio nuevo supera
+  `CATALOG_LIMITS.price.max`, responde 400, también con `dryRun`.
+- El `PATCH` de material, tapacanto y herraje bloquea la fila (`SELECT … FOR UPDATE`) antes de leer el
+  precio anterior, para que un ajuste simultáneo no deje un `oldPrice` viejo en el historial.
+- `boardPriceFromM2(pricePerM2FromBoard(x))` puede diferir de `x` en un centavo (95.000 → 18.877,30 →
+  95.000,01): se guarda el precio por m² redondeado, y el de placa es informativo.
+- Un herraje que no es corredera no acepta `lengthM`, `family` ni `sideClearanceM` (400), también en
+  el `PATCH` sobre lo guardado: para pasar una corredera a otro tipo hay que mandar esos tres campos en
+  `null`. La migración `price_change_index_and_hardware_cleanup` los pone en `NULL` en los herrajes
+  que no son correderas, porque antes se aceptaban, y suma el índice de `PriceChange.adjustmentId`.
+- En un deshecho, los saltados por `'deleted'` vienen con `name: null` porque el historial no guarda
+  el nombre (la pantalla puede mostrar "(borrado)"). La cantidad de cambios de
+  `GET /catalog/price-adjustments` no cuenta los `isUndo`.
+- `POST /catalog/price-adjustments/:id/undo` responde 200.
+- El material admite hasta 0,1 m de espesor, y el tapacanto, de 0,005 a 0,1 m de alto y desde
+  0,0001 m de espesor, como dice `CATALOG_LIMITS` (en algunos casos es más estricto que antes).
+- El 409 de borrado agrega `total` y `usedBy` y conserva el `message`.
 
 ## Parte B · Pantalla del catálogo
 

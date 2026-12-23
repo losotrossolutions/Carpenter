@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Hardware, Prisma } from '@prisma/client';
+import { inUseConflict } from '../../furniture/application/in-use-conflict';
 import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
 import { HardwareRepository } from '../domain/hardware.repository';
 import { CreateHardwareDto } from '../dto/create-hardware.dto';
@@ -75,20 +76,23 @@ export class HardwareService {
 
   async remove(id: string): Promise<void> {
     const hardware = await this.findOne(id);
-    const n = await this.furnitureRepository.countReferencingHardware({
-      id: hardware.id,
-      kind: hardware.kind,
-      family: hardware.family,
-    });
+    const usage = { id: hardware.id, kind: hardware.kind, family: hardware.family };
+    const n = await this.furnitureRepository.countReferencingHardware(usage);
     if (n > 0) {
-      throw new ConflictException(`Hardware with id ${id} is used by ${n} furniture item(s)`);
+      const usedBy = await this.furnitureRepository.findReferencingHardware(usage);
+      throw inUseConflict('Hardware', id, n, usedBy);
     }
     await this.hardwareRepository.delete(id);
   }
 
-  /** A slide needs its length, family and side clearance; other kinds may leave them empty. */
+  /** A slide needs its length, family and side clearance; other kinds must leave them empty. */
   private ensureSlideFields(fields: SlideFields): void {
-    if (fields.kind !== 'slide') return;
+    if (fields.kind !== 'slide') {
+      if (fields.lengthM != null || fields.family != null || fields.sideClearanceM != null) {
+        throw new BadRequestException('Only a slide can have lengthM, family or sideClearanceM');
+      }
+      return;
+    }
     if (
       fields.lengthM == null ||
       fields.family == null ||

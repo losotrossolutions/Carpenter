@@ -30,6 +30,15 @@ export type CreateFurnitureData = {
 
 export type UpdateFurnitureData = Partial<Omit<CreateFurnitureData, 'id' | 'projectId'>>;
 
+/** A furniture item that uses a catalog item. */
+export type UsedBy = {
+  projectId: string;
+  projectName: string;
+  furnitureId: string;
+  /** Its own name or, without one, the name of its template. */
+  furnitureName: string;
+};
+
 export abstract class FurnitureRepository {
   abstract create(data: CreateFurnitureData): Promise<Furniture>;
   abstract findAllByProject(projectId: string): Promise<Furniture[]>;
@@ -49,4 +58,14 @@ export abstract class FurnitureRepository {
     kind: string;
     family: string | null;
   }): Promise<number>;
+  /** The items counted by countReferencingMaterial, by project and age (at most 20). */
+  abstract findReferencingMaterial(materialId: string): Promise<UsedBy[]>;
+  /** The items counted by countReferencingEdgeBanding, by project and age (at most 20). */
+  abstract findReferencingEdgeBanding(edgeBandingId: string): Promise<UsedBy[]>;
+  /** The items counted by countReferencingHardware, by project and age (at most 20). */
+  abstract findReferencingHardware(hardware: {
+    id: string;
+    kind: string;
+    family: string | null;
+  }): Promise<UsedBy[]>;
 }

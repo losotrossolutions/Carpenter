@@ -1,9 +1,9 @@
+import { CATALOG_LIMITS } from '@core/catalogLimits';
 import {
   IsIn,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsPositive,
   IsString,
   Max,
   MaxLength,
@@ -17,7 +17,7 @@ export const HARDWARE_UNITS = ['unit', 'pair'] as const;
 export class CreateHardwareDto {
   @IsString()
   @IsNotEmpty()
-  @MaxLength(255)
+  @MaxLength(CATALOG_LIMITS.name.max)
   name: string;
 
   @IsIn(HARDWARE_KINDS)
@@ -25,14 +25,14 @@ export class CreateHardwareDto {
 
   /** Price per sale unit (ARS). */
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(999_999_999.99)
+  @Min(CATALOG_LIMITS.price.min)
+  @Max(CATALOG_LIMITS.price.max)
   price: number;
 
   @IsOptional()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(100)
+  @MaxLength(CATALOG_LIMITS.code.max)
   code?: string;
 
   /** Sale unit; a null is rejected in PATCH (it has a column default). */
@@ -43,8 +43,8 @@ export class CreateHardwareDto {
   /** Slides only: length (m). */
   @IsOptional()
   @IsNumber()
-  @IsPositive()
-  @Max(2)
+  @Min(CATALOG_LIMITS.slideLengthM.min)
+  @Max(CATALOG_LIMITS.slideLengthM.max)
   lengthM?: number;
 
   /** Slides only: family, e.g. "telescopica-45". */
@@ -57,7 +57,7 @@ export class CreateHardwareDto {
   /** Slides only: clearance per side between box and body (m). */
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  @Max(0.05)
+  @Min(CATALOG_LIMITS.sideClearanceM.min)
+  @Max(CATALOG_LIMITS.sideClearanceM.max)
   sideClearanceM?: number;
 }

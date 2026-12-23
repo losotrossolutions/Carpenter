@@ -1,10 +1,10 @@
+import { CATALOG_LIMITS } from '@core/catalogLimits';
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsPositive,
   IsString,
   Matches,
   Max,
@@ -16,32 +16,32 @@ import {
 export class CreateEdgeBandingDto {
   @IsString()
   @IsNotEmpty()
-  @MaxLength(255)
+  @MaxLength(CATALOG_LIMITS.name.max)
   name: string;
 
   /** Thickness (m). */
   @IsNumber()
-  @IsPositive()
-  @Max(0.01)
+  @Min(CATALOG_LIMITS.edgeThicknessM.min)
+  @Max(CATALOG_LIMITS.edgeThicknessM.max)
   thickness: number;
 
   /** Price per linear meter (ARS). */
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(999_999_999.99)
+  @Min(CATALOG_LIMITS.price.min)
+  @Max(CATALOG_LIMITS.price.max)
   pricePerMeter: number;
 
   @IsOptional()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(100)
+  @MaxLength(CATALOG_LIMITS.code.max)
   code?: string;
 
   /** Height (m). */
   @ValidateIf((_, value) => value !== undefined)
   @IsNumber()
-  @IsPositive()
-  @Max(0.2)
+  @Min(CATALOG_LIMITS.edgeHeightM.min)
+  @Max(CATALOG_LIMITS.edgeHeightM.max)
   height?: number;
 
   @ValidateIf((_, value) => value !== undefined)
