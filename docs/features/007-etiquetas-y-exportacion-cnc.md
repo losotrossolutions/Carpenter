@@ -1,6 +1,6 @@
 # 007 · Etiquetas y exportación a CNC
 
-- **Estado:** Lista para implementar
+- **Estado:** Parte A implementada (falta la parte B, mecanizados y DXF)
 - **Prioridad:** 7 (el plan de corte ya numera las piezas, pero en el taller no hay forma de saber
   qué pieza es cada una después de cortar, ni de mandar las perforaciones a una máquina)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/007-etiquetas-cnc`):
@@ -165,21 +165,44 @@ izquierda bisagra a la izquierda, la derecha a la derecha), trasera en ranura de
 profundidad, a 15 mm del canto), canto por defecto PVC 2 mm con `discount`, sierra y refilado por
 defecto. Catálogo: "Fibrofácil blanco 3 mm" (2,60 × 1,83) y "Melamina blanca" 18 mm (2,75 × 1,83).
 
-- [ ] El proyecto de referencia da 8 etiquetas: `1-1` (el fondo) y `2-1` a `2-7` (la melamina,
+- [x] El proyecto de referencia da 8 etiquetas: `1-1` (el fondo) y `2-1` a `2-7` (la melamina,
       todas en la placa 1 de 1).
-- [ ] La puerta izquierda es `2-7` y la derecha `2-6`, los mismos números que muestra la placa en
+- [x] La puerta izquierda es `2-7` y la derecha `2-6`, los mismos números que muestra la placa en
       `/corte`. Su medida de corte es 293 × 793 mm y la final 297 × 797 mm, con canto en los cuatro
       lados.
-- [ ] Los laterales (`2-1` y `2-2`) miden 800 × 498 mm de corte, llevan canto solo en `L1` y la
+- [x] Los laterales (`2-1` y `2-2`) miden 800 × 498 mm de corte, llevan canto solo en `L1` y la
       observación de la ranura.
-- [ ] Con A4 y posición inicial 20, salen 2 hojas: 5 etiquetas en las posiciones 20 a 24 de la
+- [x] Con A4 y posición inicial 20, salen 2 hojas: 5 etiquetas en las posiciones 20 a 24 de la
       primera y 3 en las posiciones 1 a 3 de la segunda. En rollo salen 8 páginas.
-- [ ] Una pieza que no entra en ninguna placa sale al final de su material con "Sin placa".
-- [ ] Con dos muebles sin nombre del mismo tipo, las etiquetas dicen "Mueble bajo 1" y
+- [x] Una pieza que no entra en ninguna placa sale al final de su material con "Sin placa".
+- [x] Con dos muebles sin nombre del mismo tipo, las etiquetas dicen "Mueble bajo 1" y
       "Mueble bajo 2", como el plan de corte.
 - [ ] Impresa en A4 a escala 100 %, cada etiqueta cae dentro de su recuadro de 70 × 37 mm (probarlo
       una vez en papel, o al menos en la vista previa de impresión del navegador).
-- [ ] `GET /furniture/labels` responde 404 con un proyecto inexistente y `labels: []` sin muebles.
+- [x] `GET /furniture/labels` responde 404 con un proyecto inexistente y `labels: []` sin muebles.
+
+### Notas de la implementación (A)
+
+- Las etiquetas siguen el orden de `layout.groups` (`groupIndex` desde 1) y, dentro de cada grupo,
+  placa ascendente (las sin placa al final) y número de pieza. `sheetCount` son las placas del
+  grupo.
+- Un tapacanto del despiece que no está en el catálogo sale como `{ id, name: id, thicknessM: 0 }`,
+  para no perder el canto. Sin canto, `null`.
+- `paginateLabels` sin etiquetas devuelve `[]` (0 hojas). Una posición inicial no entera o fuera de
+  1..columnas × filas se toma como 1. En el rollo cada etiqueta es una página.
+- Las observaciones abreviadas salen de `shortLabelNotes`, en `@core/labels`, para probarlas con
+  Jest. Una nota que no reconoce va completa.
+- El backend comparte la carga de proyecto, muebles, catálogo y plan entre `cut-layout` y `labels`.
+- El formato y la posición inicial se guardan en `localStorage` (`carpenter:label-settings`); un
+  valor inválido vuelve al defecto.
+- El criterio de la impresión en A4 queda sin marcar: falta probarlo en papel o en la vista previa
+  del navegador.
+- **Cómo se probó**: `GET /furniture/labels` se llamó contra una base temporal de Postgres con el
+  seed y el mueble de referencia: 8 etiquetas, `1-1` el fondo, puerta izquierda `2-7` y derecha
+  `2-6` (corte 293 × 793, final 297 × 797, PVC 2 mm en los cuatro lados), laterales 800 × 498 con
+  canto en `L1` y la nota de la ranura; `labels: []` sin muebles y 404 con un proyecto inexistente.
+  La página (`/etiquetas`, botones, filtros, `localStorage`, la vista de cada etiqueta) y la vista
+  previa de impresión en A4 y en rollo no se probaron en el navegador.
 
 ## Parte B · Mecanizados y exportación DXF
 
