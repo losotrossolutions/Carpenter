@@ -13,6 +13,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "prisma:seed": "prisma db seed",
+    "backfill:pin-defaults": "ts-node -r tsconfig-paths/register prisma/backfill-pin-defaults.ts",
     "test": "jest",
     "test:watch": "jest --watch"
   },

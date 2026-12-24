@@ -1,3 +1,4 @@
+import { calculateFurnitureCost } from './cost';
 import { normalizeFurnitureModule, sectionsTotalM } from './structure';
 import { DEFAULT_CONSTRUCTION } from './types';
 import type { BoardMaterialRef, FurnitureCatalog, FurnitureModule } from './types';
@@ -287,7 +288,10 @@ describe('normalizeFurnitureModule', () => {
 
   it('rellena construction en datos viejos y respeta que no tengan trasera', () => {
     const conFondo = normalizeFurnitureModule(baseModule(), CATALOG);
-    expect(conFondo.construction).toEqual(DEFAULT_CONSTRUCTION);
+    expect(conFondo.construction).toEqual({
+      ...DEFAULT_CONSTRUCTION,
+      back: { ...DEFAULT_CONSTRUCTION.back, materialId: 'mat-a' },
+    });
     expect(conFondo.hasBackPanel).toBe(true);
     const sinFondo = normalizeFurnitureModule(baseModule({ hasBackPanel: false }), CATALOG);
     expect(sinFondo.construction?.back.type).toBe('none');
@@ -318,7 +322,7 @@ describe('normalizeFurnitureModule', () => {
     expect(b.hasBackPanel).toBe(true);
   });
 
-  it('quita el back.materialId que no está en el catálogo y conserva el válido', () => {
+  it('reemplaza el back.materialId que no está en el catálogo y conserva el válido', () => {
     const conId = (materialId: string): FurnitureModule =>
       baseModule({
         construction: {
@@ -327,9 +331,42 @@ describe('normalizeFurnitureModule', () => {
         },
       });
     const fuera = normalizeFurnitureModule(conId('fantasma'), CATALOG);
-    expect('materialId' in (fuera.construction?.back ?? {})).toBe(false);
+    expect(fuera.construction?.back.materialId).toBe('mat-a');
     expect(normalizeFurnitureModule(conId('mat-b'), CATALOG).construction?.back.materialId).toBe(
       'mat-b',
     );
+  });
+});
+
+describe('normalizeFurnitureModule fija la trasera', () => {
+  const tablero3mm = (id: string, name: string): BoardMaterialRef => ({
+    ...BOARDS[0],
+    id,
+    name,
+    thickness: 0.003,
+    pricePerM2: 99_000,
+  });
+
+  it('fija el tablero de su espesor y es idempotente, también con trasera none', () => {
+    const catalog = { ...CATALOG, boards: [...BOARDS, tablero3mm('mat-3', 'Zócalo 3 mm')] };
+    for (const hasBackPanel of [true, false]) {
+      const once = normalizeFurnitureModule(baseModule({ hasBackPanel }), catalog);
+      expect(once.construction?.back.materialId).toBe('mat-3');
+      expect(normalizeFurnitureModule(once, catalog)).toEqual(once);
+    }
+  });
+
+  it('con catálogo de tableros vacío no fija nada', () => {
+    const out = normalizeFurnitureModule(baseModule(), { boards: [], edges: [], hardware: [] });
+    expect(out.construction?.back.materialId).toBeUndefined();
+  });
+
+  it('un tablero de 3 mm nuevo y primero por nombre no cambia la trasera ni el costo', () => {
+    const saved = normalizeFurnitureModule(baseModule(), CATALOG);
+    const before = calculateFurnitureCost(saved, CATALOG).total;
+    const catalog = { ...CATALOG, boards: [tablero3mm('mat-3', 'Aglomerado 3 mm'), ...BOARDS] };
+    const after = normalizeFurnitureModule(saved, catalog);
+    expect(after.construction?.back.materialId).toBe('mat-a');
+    expect(calculateFurnitureCost(after, catalog).total).toBe(before);
   });
 });

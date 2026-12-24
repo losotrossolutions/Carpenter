@@ -1,6 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Quote } from '@prisma/client';
 import {
+  EDGE_BANDING_ORDER,
+  HARDWARE_ORDER,
+  MATERIAL_ORDER,
+} from '../../furniture/domain/catalog-order';
+import {
   furnitureToCoreModule,
   toFurnitureCatalog,
 } from '../../furniture/domain/furniture-core.mapper';
@@ -28,9 +33,9 @@ export class QuoteService {
     await this.ensureProjectExists(projectId);
     const [rows, materials, edgeBandings, hardware] = await Promise.all([
       this.furnitureRepository.findAllByProject(projectId),
-      this.prisma.material.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
-      this.prisma.edgeBanding.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
-      this.prisma.hardware.findMany({ orderBy: [{ kind: 'asc' }, { name: 'asc' }, { id: 'asc' }] }),
+      this.prisma.material.findMany({ orderBy: MATERIAL_ORDER }),
+      this.prisma.edgeBanding.findMany({ orderBy: EDGE_BANDING_ORDER }),
+      this.prisma.hardware.findMany({ orderBy: HARDWARE_ORDER }),
     ]);
     const catalog = toFurnitureCatalog(materials, edgeBandings, hardware);
     const modules = rows.map((row) => furnitureToCoreModule(row, catalog));

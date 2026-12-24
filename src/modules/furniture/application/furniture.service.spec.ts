@@ -230,7 +230,10 @@ describe('FurnitureService', () => {
     expect(data.posX).toBe(2);
     // hasBackPanel y construction se guardan siempre juntos, derivados de la construcción
     expect(data.hasBackPanel).toBe(true);
-    expect(data.construction).toEqual(DEFAULT_CONSTRUCTION);
+    expect(data.construction).toEqual({
+      ...DEFAULT_CONSTRUCTION,
+      back: { ...DEFAULT_CONSTRUCTION.back, materialId: MATERIAL_ID },
+    });
     expect(data.frameColor).toBeUndefined();
     expect(data.type).toBeUndefined();
     expect(data.name).toBeUndefined();
@@ -255,7 +258,10 @@ describe('FurnitureService', () => {
       const { service, repository } = setup({});
       await service.create(buildDto());
       const saved = repository.create.mock.calls[0][0];
-      expect(saved.construction).toEqual(DEFAULT_CONSTRUCTION);
+      expect(saved.construction).toEqual({
+        ...DEFAULT_CONSTRUCTION,
+        back: { ...DEFAULT_CONSTRUCTION.back, materialId: MATERIAL_ID },
+      });
       expect(saved.hasBackPanel).toBe(true);
     });
 
