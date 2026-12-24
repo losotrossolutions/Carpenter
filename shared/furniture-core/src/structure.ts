@@ -9,7 +9,7 @@ import { resolveConstruction } from './construction';
 import { normalizeEdgeConfig } from './edges';
 import { normalizeFronts } from './fronts';
 import { normalizeHardwareConfig } from './hardwareCatalog';
-import { normalizeMaterialConfig } from './materials';
+import { normalizeMaterialConfig, resolveBoardMaterialId } from './materials';
 
 /** Mínimo ancho de vano (50 mm). Unidades siempre en metros. */
 export const MIN_COMPARTMENT_WIDTH_M = 0.05;
@@ -510,6 +510,17 @@ export function normalizeFurnitureModule(
   // Después de fijar alto y vanos: si cambió el alto, las zonas se reescalan.
   merged.fronts = normalizeFronts(merged, mod.fronts);
   merged.materialConfig = normalizeMaterialConfig(merged, mod.materialConfig, catalog);
+  /**
+   * La trasera queda fijada (aun con tipo `none`: la usa el fondo de cajón) para que un tablero
+   * nuevo en el catálogo no cambie muebles existentes.
+   */
+  if (construction.back.materialId === undefined && catalog.boards.length > 0) {
+    construction.back.materialId = resolveBoardMaterialId(
+      merged,
+      { id: 'panel-back', role: 'back' },
+      catalog,
+    );
+  }
   merged.edgeConfig = normalizeEdgeConfig(merged, mod.edgeConfig, catalog);
   merged.hardwareConfig = normalizeHardwareConfig(mod.hardwareConfig, catalog);
 

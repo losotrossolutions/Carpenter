@@ -24,6 +24,7 @@ import type {
   HardwareConfig,
 } from '@core/types';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
+import { EDGE_BANDING_ORDER, HARDWARE_ORDER, MATERIAL_ORDER } from '../domain/catalog-order';
 import { collectEdgeBandingIds } from '../domain/collect-edge-banding-ids';
 import { collectMaterialIds } from '../domain/collect-material-ids';
 import { furnitureToCoreModule, toFurnitureCatalog } from '../domain/furniture-core.mapper';
@@ -311,9 +312,9 @@ export class FurnitureService {
     hardwareConfig?: FurnitureHardwareConfigDto,
   ): Promise<FurnitureCatalog> {
     const [materials, edgeBandings, hardware] = await Promise.all([
-      this.prisma.material.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
-      this.prisma.edgeBanding.findMany({ orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
-      this.prisma.hardware.findMany({ orderBy: [{ kind: 'asc' }, { name: 'asc' }, { id: 'asc' }] }),
+      this.prisma.material.findMany({ orderBy: MATERIAL_ORDER }),
+      this.prisma.edgeBanding.findMany({ orderBy: EDGE_BANDING_ORDER }),
+      this.prisma.hardware.findMany({ orderBy: HARDWARE_ORDER }),
     ]);
     const ids = new Set<string>(config ? collectMaterialIds(config, construction) : []);
     if (!config) {

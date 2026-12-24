@@ -67,7 +67,10 @@ describe('furniture-core.mapper', () => {
       hardware: [],
     };
     const mod = furnitureToCoreModule(row(), catalog);
-    expect(mod.construction).toEqual(DEFAULT_CONSTRUCTION);
+    expect(mod.construction).toEqual({
+      ...DEFAULT_CONSTRUCTION,
+      back: { ...DEFAULT_CONSTRUCTION.back, materialId: MAT_A },
+    });
     expect(mod.hasBackPanel).toBe(true);
   });
 
@@ -85,7 +88,10 @@ describe('furniture-core.mapper', () => {
       drawers: { heightReduction: 0.06 },
     };
     const mod = furnitureToCoreModule({ ...row(), construction } as unknown as Furniture, catalog);
-    expect(mod.construction).toEqual(construction);
+    expect(mod.construction).toEqual({
+      ...construction,
+      back: { ...construction.back, materialId: MAT_A },
+    });
   });
 
   it('una fila con edgeConfig la conserva y descarta lo que ya no existe', () => {

@@ -125,10 +125,12 @@ function ConstructionFields({ module }: Props) {
     updateFurnitureModule(module.id, { construction: fn(resolveConstruction(current)) });
   };
 
+  /** Tableros de trasera, más el elegido si queda fuera de los límites. */
   const backMaterials = materials.filter(
     (m) =>
-      m.thickness >= CONSTRUCTION_LIMITS.backThickness.min - 1e-9 &&
-      m.thickness <= CONSTRUCTION_LIMITS.backThickness.max + 1e-9,
+      m.id === back.materialId ||
+      (m.thickness >= CONSTRUCTION_LIMITS.backThickness.min - 1e-9 &&
+        m.thickness <= CONSTRUCTION_LIMITS.backThickness.max + 1e-9),
   );
   const selectedBackMaterial = materials.find((m) => m.id === back.materialId);
 
@@ -194,38 +196,40 @@ function ConstructionFields({ module }: Props) {
         </select>
       </label>
 
-      {back.type !== 'none' ? (
-        <>
-          <LimitedField
-            label={`Espesor de trasera (${suffix})`}
-            value={back.thickness}
-            limits={CONSTRUCTION_LIMITS.backThickness}
-            unit={unit}
-            onCommit={setBackThickness}
+      {/* También sin trasera: el fondo de cajón usa este tablero, que queda fijado. */}
+      <LimitedField
+        label={`Espesor de trasera (${suffix})`}
+        value={back.thickness}
+        limits={CONSTRUCTION_LIMITS.backThickness}
+        unit={unit}
+        onCommit={setBackThickness}
+      />
+      <label className="block">
+        <span className={LABEL_CLASS}>Material de la trasera</span>
+        <select
+          className={CONTROL_CLASS}
+          value={back.materialId ?? ''}
+          onChange={(e) => setBackMaterial(e.target.value)}
+        >
+          {back.materialId ? null : <option value="">Predeterminado (según espesor)</option>}
+          {backMaterials.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name} — {formatArs(Number(m.price))}/m²
+            </option>
+          ))}
+        </select>
+        {back.type === 'none' ? (
+          <span className="mt-1 block text-xs text-ink-muted">
+            Sin trasera, este tablero lo usa el fondo de los cajones.
+          </span>
+        ) : null}
+        {selectedBackMaterial ? (
+          <span
+            className="mt-1 inline-block h-3 w-6 rounded border border-surface-border"
+            style={{ backgroundColor: selectedBackMaterial.color }}
           />
-          <label className="block">
-            <span className={LABEL_CLASS}>Material de la trasera</span>
-            <select
-              className={CONTROL_CLASS}
-              value={back.materialId ?? ''}
-              onChange={(e) => setBackMaterial(e.target.value)}
-            >
-              <option value="">Predeterminado (según espesor)</option>
-              {backMaterials.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} — {formatArs(Number(m.price))}/m²
-                </option>
-              ))}
-            </select>
-            {selectedBackMaterial ? (
-              <span
-                className="mt-1 inline-block h-3 w-6 rounded border border-surface-border"
-                style={{ backgroundColor: selectedBackMaterial.color }}
-              />
-            ) : null}
-          </label>
-        </>
-      ) : null}
+        ) : null}
+      </label>
 
       <LimitedField
         label={`Retranqueo de baldas (${suffix})`}
