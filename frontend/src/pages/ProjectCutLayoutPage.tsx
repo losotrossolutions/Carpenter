@@ -181,6 +181,12 @@ export function ProjectCutLayoutPage() {
         >
           Volver al editor
         </Link>
+        <Link
+          to={`/project/${projectId}/etiquetas`}
+          className="rounded-lg border border-surface-border bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-surface"
+        >
+          Etiquetas
+        </Link>
       </div>
 
       <header className="mb-3 border-b border-black pb-3">

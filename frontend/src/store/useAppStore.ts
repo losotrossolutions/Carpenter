@@ -296,6 +296,8 @@ type AppState = {
    * guardados. Lanza si el API rechaza el cambio.
    */
   saveProjectCutSettings: (projectId: string, settings: CutLayoutSettings) => Promise<void>;
+  /** Espera los guardados de sierra y refilado en curso; no lanza si fallan. */
+  flushCutSettingsSave: () => Promise<void>;
   selectRoom: (id: string | null) => Promise<void>;
   loadWorkspace: (projectId: string) => Promise<void>;
   createRoom: (dims: { width: number; height: number; depth: number }) => Promise<void>;
@@ -370,6 +372,8 @@ const furnitureSaveQueue = createFurnitureSaveQueue({
 
 /** Proyecto al que va el parche pendiente de `projectSaver` (se fija al programarlo). */
 let projectSaverProjectId: string | null = null;
+/** Guardados de sierra y refilado en curso; la página de corte puede desmontarse antes. */
+let cutSettingsSave: Promise<unknown> = Promise.resolve();
 
 /** Datos del cliente y quoteSettings del proyecto abierto (PATCH con debounce). */
 const projectSaver = createDebouncedSave<api.ProjectPatch>({
@@ -952,19 +956,28 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
-  saveProjectCutSettings: async (projectId, settings) => {
-    const saved = await api.updateProject(projectId, settings);
-    set((s) =>
-      s.project?.id === projectId
-        ? {
-            project: {
-              ...s.project,
-              sawKerfM: saved.sawKerfM ?? settings.sawKerfM,
-              boardTrimM: saved.boardTrimM ?? settings.boardTrimM,
-            },
-          }
-        : {},
-    );
+  saveProjectCutSettings: (projectId, settings) => {
+    const save = (async () => {
+      const saved = await api.updateProject(projectId, settings);
+      set((s) =>
+        s.project?.id === projectId
+          ? {
+              project: {
+                ...s.project,
+                sawKerfM: saved.sawKerfM ?? settings.sawKerfM,
+                boardTrimM: saved.boardTrimM ?? settings.boardTrimM,
+              },
+            }
+          : {},
+      );
+    })();
+    // El error lo recibe quien guarda; quien solo espera sigue con lo que haya en el servidor.
+    cutSettingsSave = Promise.allSettled([cutSettingsSave, save]);
+    return save;
+  },
+
+  flushCutSettingsSave: async () => {
+    await cutSettingsSave;
   },
 
   createProject: async (name) => {

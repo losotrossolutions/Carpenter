@@ -37,6 +37,61 @@ body {
   margin: 15mm;
 }
 
+/* Etiquetas: sin márgenes, para que cada una caiga en su recuadro (A4 o rollo térmico). */
+@page labels {
+  size: A4;
+  margin: 0;
+}
+
+@page labelroll {
+  size: 100mm 50mm;
+  margin: 0;
+}
+
+/* En pantalla se ve el recuadro de cada etiqueta; no se imprime. */
+.labels-cell {
+  outline: 1px dashed #bbb;
+  outline-offset: -1px;
+}
+
+@media print {
+  .labels-page {
+    max-width: none;
+    min-height: 0;
+    padding: 0;
+    color: #000;
+    background: #fff;
+  }
+
+  .labels-page .labels-sheets {
+    overflow: visible;
+  }
+
+  .labels-page .labels-sheet {
+    margin: 0;
+    box-shadow: none;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .labels-page .labels-sheet + .labels-sheet {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .labels-page .labels-sheet-a4-3x8 {
+    page: labels;
+  }
+
+  .labels-page .labels-sheet-roll-100x50 {
+    page: labelroll;
+  }
+
+  .labels-page .labels-cell {
+    outline: none;
+  }
+}
+
 @media print {
   .clientquote-page {
     page: clientquote;
