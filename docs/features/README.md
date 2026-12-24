@@ -28,4 +28,4 @@ Nombre de archivo: `NNN-titulo-en-kebab-case.md`, numerado en orden de creación
 | 004 | [Optimizador de corte multi-placa](004-optimizador-de-corte-multi-placa.md) | Implementada |
 | 005 | [Presupuesto para el cliente](005-presupuesto-para-el-cliente.md) | Implementada |
 | 006 | [Editor de catálogo](006-editor-de-catalogo.md) | Implementada |
-| 007 | [Etiquetas y exportación a CNC](007-etiquetas-y-exportacion-cnc.md) | Lista para implementar |
+| 007 | [Etiquetas y exportación a CNC](007-etiquetas-y-exportacion-cnc.md) | Parte A implementada (falta la parte B, mecanizados y DXF) |

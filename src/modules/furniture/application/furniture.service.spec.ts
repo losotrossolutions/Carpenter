@@ -84,7 +84,7 @@ function setup(options: {
         .mockResolvedValue(
           options.project === false
             ? null
-            : { id: PROJECT_ID, sawKerfM: 0.004, boardTrimM: 0.01 },
+            : { id: PROJECT_ID, name: 'Cocina', sawKerfM: 0.004, boardTrimM: 0.01 },
         ),
     },
     hardware: { findMany: jest.fn().mockResolvedValue(options.hardware ?? []) },
@@ -807,6 +807,41 @@ describe('FurnitureService', () => {
       });
       const { settings } = await service.getProjectCutLayout(PROJECT_ID);
       expect(settings).toEqual({ sawKerfM: 0.002, boardTrimM: 0.02 });
+    });
+  });
+
+  describe('getProjectLabels', () => {
+    it('responde 404 si el proyecto no existe', async () => {
+      const { service } = setup({ project: false });
+      await expect(service.getProjectLabels(PROJECT_ID)).rejects.toThrow(
+        new NotFoundException(`Project with id ${PROJECT_ID} not found`),
+      );
+    });
+
+    it('un proyecto sin muebles devuelve el nombre y ninguna etiqueta', async () => {
+      const { service } = setup({});
+      await expect(service.getProjectLabels(PROJECT_ID)).resolves.toEqual({
+        projectName: 'Cocina',
+        labels: [],
+      });
+    });
+
+    it('arma una etiqueta por pieza del plan, con su código', async () => {
+      const { service, repository } = setup({ materials: [MATERIAL_ID] });
+      repository.findAllByProject.mockResolvedValue([existingRow()]);
+      const { projectName, labels } = await service.getProjectLabels(PROJECT_ID);
+      const { groups } = await service.getProjectCutLayout(PROJECT_ID);
+      expect(projectName).toBe('Cocina');
+      expect(labels).toHaveLength(Object.keys(groups[0].pieceNumbers).length);
+      expect(labels[0]).toEqual(
+        expect.objectContaining({
+          code: `1-${labels[0].pieceNumber}`,
+          moduleId: FURNITURE_ID,
+          materialName: `Mat ${MATERIAL_ID}`,
+          sheetIndex: 1,
+          sheetCount: 1,
+        }),
+      );
     });
   });
 });

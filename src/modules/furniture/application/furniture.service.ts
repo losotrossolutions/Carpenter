@@ -11,6 +11,8 @@ import type { CutLayoutGroup, CutLayoutSettings } from '@core/cutLayout';
 import { CutListRow, CutListSummary, cutListSummary, groupCutList } from '@core/cutListGroup';
 import { hardwareList, mergeHardwareLists } from '@core/hardware';
 import type { HardwareItem } from '@core/hardware';
+import { buildPieceLabels } from '@core/labels';
+import type { PieceLabel } from '@core/labels';
 import { resolveConstruction, withBackPanel } from '@core/construction';
 import { normalizeFurnitureModule } from '@core/structure';
 import type {
@@ -51,6 +53,9 @@ export type ProjectCutLayoutGroup = Omit<CutLayoutGroup, 'sheetsCost'> & {
 };
 
 export type ProjectCutLayout = { settings: CutLayoutSettings; groups: ProjectCutLayoutGroup[] };
+
+/** One label per piece of the project's cut layout, in the layout order. */
+export type ProjectLabels = { projectName: string; labels: PieceLabel[] };
 
 export type ProjectCutList = {
   rows: CutListRow[];
@@ -175,20 +180,7 @@ export class FurnitureService {
    * (Decimal, rounded once); the engine's own cost is ignored.
    */
   async getProjectCutLayout(projectId: string): Promise<ProjectCutLayout> {
-    const project = await this.prisma.project.findUnique({ where: { id: projectId } });
-    if (!project) {
-      throw new NotFoundException(`Project with id ${projectId} not found`);
-    }
-    const [furniture, catalog] = await Promise.all([
-      this.furnitureRepository.findAllByProject(projectId),
-      this.loadCatalog(),
-    ]);
-    const modules = furniture.map((f) => furnitureToCoreModule(f, catalog));
-    const settings: CutLayoutSettings = {
-      sawKerfM: project.sawKerfM,
-      boardTrimM: project.boardTrimM,
-    };
-    const layout = buildCutLayout(modules, catalog, settings);
+    const { modules, catalog, layout } = await this.loadProjectLayout(projectId);
     const allPieces = cutLayoutPieces(modules, catalog);
     const groups = layout.groups.map((group): ProjectCutLayoutGroup => {
       const board = catalog.boards.find((b) => b.id === group.materialId);
@@ -204,6 +196,30 @@ export class FurnitureService {
       };
     });
     return { settings: layout.settings, groups };
+  }
+
+  /** Piece labels of all the furniture of a project, numbered like its cut layout. */
+  async getProjectLabels(projectId: string): Promise<ProjectLabels> {
+    const { project, modules, catalog, layout } = await this.loadProjectLayout(projectId);
+    return { projectName: project.name, labels: buildPieceLabels(modules, catalog, layout) };
+  }
+
+  /** Project (404 if missing), its modules, the catalog and the cut layout with its settings. */
+  private async loadProjectLayout(projectId: string) {
+    const project = await this.prisma.project.findUnique({ where: { id: projectId } });
+    if (!project) {
+      throw new NotFoundException(`Project with id ${projectId} not found`);
+    }
+    const [furniture, catalog] = await Promise.all([
+      this.furnitureRepository.findAllByProject(projectId),
+      this.loadCatalog(),
+    ]);
+    const modules = furniture.map((f) => furnitureToCoreModule(f, catalog));
+    const settings: CutLayoutSettings = {
+      sawKerfM: project.sawKerfM,
+      boardTrimM: project.boardTrimM,
+    };
+    return { project, modules, catalog, layout: buildCutLayout(modules, catalog, settings) };
   }
 
   async update(id: string, dto: UpdateFurnitureDto): Promise<Furniture> {

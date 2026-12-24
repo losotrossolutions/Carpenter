@@ -12,6 +12,7 @@ describe('FurnitureController (orden de rutas)', () => {
   const service = {
     getProjectCutList: jest.fn().mockResolvedValue({ rows: [], summary: {}, hardware: [] }),
     getProjectCutLayout: jest.fn().mockResolvedValue({ settings: {}, groups: [] }),
+    getProjectLabels: jest.fn().mockResolvedValue({ projectName: 'Cocina', labels: [] }),
     findOne: jest.fn(),
     findAllByProject: jest.fn().mockResolvedValue([]),
   };
@@ -51,6 +52,17 @@ describe('FurnitureController (orden de rutas)', () => {
     expect(service.getProjectCutLayout).toHaveBeenCalledWith(PROJECT_ID);
     expect(service.findOne).not.toHaveBeenCalled();
     expect((await fetch(`${baseUrl}/furniture/cut-layout?projectId=abc`)).status).toBe(400);
+  });
+
+  it('GET /furniture/labels llega a getProjectLabels y no a :id', async () => {
+    const res = await fetch(`${baseUrl}/furniture/labels?projectId=${PROJECT_ID}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ projectName: 'Cocina', labels: [] });
+    expect(service.getProjectLabels).toHaveBeenCalledWith(PROJECT_ID);
+    expect(service.findOne).not.toHaveBeenCalled();
+    expect((await fetch(`${baseUrl}/furniture/labels?projectId=abc`)).status).toBe(400);
+    expect((await fetch(`${baseUrl}/furniture/labels`)).status).toBe(400);
+    expect(service.getProjectLabels).toHaveBeenCalledTimes(1);
   });
 
   it('responde 400 si projectId no es un UUID o falta', async () => {

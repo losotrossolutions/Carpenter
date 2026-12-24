@@ -6,6 +6,7 @@ import type {
 import type { ClientQuoteDocumentStrings, QuoteSettings } from '@core/clientQuote';
 import type { CutListRow, CutListSummary } from '@core/cutListGroup';
 import type { HardwareItem } from '@core/hardware';
+import type { LabelFormatId, PieceLabel } from '@core/labels';
 import type {
   EdgeConfig,
   FurnitureConstruction,
@@ -26,6 +27,14 @@ export type {
   QuoteExtra,
   QuoteSettings,
 } from '@core/clientQuote';
+
+export type { LabelFormatId, PieceLabel };
+
+/** Etiquetas de las piezas del proyecto (`GET /furniture/labels`). */
+export type ProjectLabels = {
+  projectName: string;
+  labels: PieceLabel[];
+};
 
 /** Grupo del plan de corte con lo que agrega la API (`GET /furniture/cut-layout`). */
 export type ProjectCutLayoutGroup = Omit<CutLayoutGroup, 'sheetsCost'> & {

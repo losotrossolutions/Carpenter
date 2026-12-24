@@ -41,6 +41,12 @@ export class FurnitureController {
     return this.furnitureService.getProjectCutLayout(projectId);
   }
 
+  /** Declared before `:id`, like `cut-list`. */
+  @Get('labels')
+  getProjectLabels(@Query('projectId', ParseUUIDPipe) projectId: string) {
+    return this.furnitureService.getProjectLabels(projectId);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.furnitureService.findOne(id);

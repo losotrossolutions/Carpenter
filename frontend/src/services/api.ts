@@ -23,6 +23,7 @@ import type {
   Project,
   ProjectCutLayout,
   ProjectCutList,
+  ProjectLabels,
   QuoteWithLines,
   Room,
   UndoResult,
@@ -384,6 +385,14 @@ export async function getProjectCutList(projectId: string): Promise<ProjectCutLi
 /** Plan de corte multi-placa de los muebles guardados del proyecto. */
 export async function getProjectCutLayout(projectId: string): Promise<ProjectCutLayout> {
   const { data } = await httpClient.get<ProjectCutLayout>('/furniture/cut-layout', {
+    params: { projectId },
+  });
+  return data;
+}
+
+/** Una etiqueta por pieza de los muebles guardados, numerada como el plan de corte. */
+export async function getProjectLabels(projectId: string): Promise<ProjectLabels> {
+  const { data } = await httpClient.get<ProjectLabels>('/furniture/labels', {
     params: { projectId },
   });
   return data;
