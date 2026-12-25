@@ -8,7 +8,8 @@ import {
 } from './cutLayout';
 import { pieceToDxf, sheetToDxf } from './dxf';
 import { pieceMachining, type PieceMachining } from './machining';
-import { bajo, CATALOG } from './referenceCabinet.fixture';
+import { bajo, baldaDerecha, CATALOG, muebleA, muebleB } from './referenceCabinet.fixture';
+import type { FurnitureModule } from './types';
 
 // El paquete es UMD y exporta la clase como `module.exports`, aunque sus tipos declaren `default`.
 const DxfParser = require('dxf-parser') as typeof import('dxf-parser').DxfParser;
@@ -99,18 +100,23 @@ describe('pieceToDxf', () => {
   });
 
   it.each([
-    ['panel-left', 800, 'Lateral I'],
-    ['panel-right', 800, 'Lateral D'],
-    ['panel-top', 564, 'Tapa'],
-    ['panel-bottom', 564, 'Base'],
-  ])('%s: ranura cerrada de y 480 a 483 en la capa RANURA_A3_P8', (panelId, largo, nombre) => {
-    const d = leer(dxfDePieza(panelId, '2-1'));
-    expect(d.capas).toEqual(['CONTORNO', 'RANURA_A3_P8', 'TEXTO']);
-    expect(d.entities).toHaveLength(3);
-    expect(d.contornos('CONTORNO')).toEqual([rect(0, 0, largo, 498)]);
-    expect(d.contornos('RANURA_A3_P8')).toEqual([rect(0, 480, largo, 483)]);
-    expect(d.textos()).toEqual([[`2-1 ${nombre}`, 10, 10]]);
-  });
+    ['panel-left', 800, 'Lateral I', [714.5, 682.5, 117.5, 85.5]],
+    ['panel-right', 800, 'Lateral D', [85.5, 117.5, 682.5, 714.5]],
+    ['panel-top', 564, 'Tapa', []],
+    ['panel-bottom', 564, 'Base', []],
+  ])(
+    '%s: ranura cerrada de y 480 a 483 en la capa RANURA_A3_P8, con las placas en los laterales',
+    (panelId, largo, nombre, placas) => {
+      const d = leer(dxfDePieza(panelId, '2-1'));
+      const capasPlacas = placas.length ? ['TALADRO_D5_P12'] : [];
+      expect(d.capas).toEqual(['CONTORNO', ...capasPlacas, 'RANURA_A3_P8', 'TEXTO']);
+      expect(d.entities).toHaveLength(3 + placas.length);
+      expect(d.contornos('CONTORNO')).toEqual([rect(0, 0, largo, 498)]);
+      expect(d.contornos('RANURA_A3_P8')).toEqual([rect(0, 480, largo, 483)]);
+      expect(d.circulos()).toEqual(placas.map((x) => ['TALADRO_D5_P12', x, 35, 2.5]));
+      expect(d.textos()).toEqual([[`2-1 ${nombre}`, 10, 10]]);
+    },
+  );
 
   it('los números van a 0,1 mm con coma «p» en las capas y el rótulo sin tildes', () => {
     const p: CutPiece = { ...pieza('panel-back'), label: 'Frente de cajón' };
@@ -134,6 +140,61 @@ describe('pieceToDxf', () => {
   });
 });
 
+describe('pieceToDxf: perforaciones de herrajes (spec 008)', () => {
+  function piezaDe(m: FurnitureModule, panelId: string) {
+    const p = buildCutList(m, CATALOG).find((x) => x.panelId === panelId);
+    if (!p) throw new Error(`falta la pieza ${panelId}`);
+    return { p, machining: pieceMachining(m, p, CATALOG) };
+  }
+
+  it('mueble A: el lateral I trae las placas y los soportes de la balda', () => {
+    const { p, machining } = piezaDe(muebleA(), 'panel-left');
+    const d = leer(pieceToDxf(p, machining, '2-1'));
+    expect(d.circulos()).toEqual([
+      ...[714.5, 682.5, 117.5, 85.5].map((x) => ['TALADRO_D5_P12', x, 35, 2.5]),
+      ['TALADRO_D5_P10', 414, 35, 2.5],
+      ['TALADRO_D5_P10', 414, 443, 2.5],
+    ]);
+  });
+
+  it.each([
+    ['panel-right', [48.5, 270.5, 510.5]],
+    ['panel-left', [671.5, 449.5, 209.5]],
+  ])('mueble B, %s: nueve agujeros de corredera', (panelId, alturas) => {
+    const { p, machining } = piezaDe(muebleB(), panelId);
+    const d = leer(pieceToDxf(p, machining, '2-1'));
+    expect(d.circulos()).toEqual(
+      alturas.flatMap((x) => [35, 227, 451].map((y) => ['TALADRO_D5_P12', x, y, 2.5])),
+    );
+  });
+
+  it('la cara 2 del tabique: mismo contorno, sus taladros y el rótulo con «cara 2»', () => {
+    const { p, machining } = piezaDe(baldaDerecha(), 'separator-1');
+    const cara1 = leer(pieceToDxf(p, machining, '2-3'));
+    const cara2 = leer(pieceToDxf(p, machining, '2-3', 2));
+    expect(cara1.circulos()).toEqual([]);
+    expect(cara2.contornos('CONTORNO')).toEqual(cara1.contornos('CONTORNO'));
+    expect(cara2.circulos()).toEqual([
+      ['TALADRO_D5_P8', 396, 35, 2.5],
+      ['TALADRO_D5_P8', 396, 443, 2.5],
+    ]);
+    expect(cara1.textos()).toEqual([[`2-3 ${p.label}`, 10, 10]]);
+    expect(cara2.textos()).toEqual([[`2-3 ${p.label} cara 2`, 10, 10]]);
+  });
+
+  it('la placa solo lleva la cara 1', () => {
+    const m = baldaDerecha();
+    const layout = buildCutLayout([m], CATALOG, DEFAULT_CUT_LAYOUT_SETTINGS);
+    const grupo = layout.groups.find((g) => g.materialId === 'mel')!;
+    const byRef: Record<string, PieceMachining> = {};
+    for (const p of buildCutList(m, CATALOG)) byRef[cutPieceRef(p)] = pieceMachining(m, p, CATALOG);
+    expect(byRef['balda-derecha:separator-1'].face2).toBeDefined();
+    for (const sheet of grupo.sheets) {
+      expect(leer(sheetToDxf(grupo, sheet, byRef, {})).capas).not.toContain('TALADRO_D5_P8');
+    }
+  });
+});
+
 describe('sheetToDxf', () => {
   const layout = buildCutLayout([mod], CATALOG, DEFAULT_CUT_LAYOUT_SETTINGS);
   const grupo = layout.groups.find((g) => g.materialId === 'mel')!;
@@ -151,15 +212,21 @@ describe('sheetToDxf', () => {
     expect(d.header.$ACADVER).toBe('AC1009');
     expect(d.header.$INSUNITS).toBe(4);
     // La tabla lista las capas usadas; su orden no importa.
-    expect([...d.capas].sort()).toEqual(
-      ['CONTORNO', 'PLACA', 'RANURA_A3_P8', 'TALADRO_D35_P13', 'TEXTO'],
-    );
+    expect([...d.capas].sort()).toEqual([
+      'CONTORNO',
+      'PLACA',
+      'RANURA_A3_P8',
+      'TALADRO_D35_P13',
+      'TALADRO_D5_P12',
+      'TEXTO',
+    ]);
     expect(d.contornos('PLACA')).toEqual([rect(0, 0, 2750, 1830)]);
     expect(d.contornos('CONTORNO')).toHaveLength(7);
     expect(d.contornos('RANURA_A3_P8')).toHaveLength(4);
-    expect(d.de('CIRCLE')).toHaveLength(4);
+    // 4 cazoletas y 4 agujeros de placa en cada lateral.
+    expect(d.de('CIRCLE')).toHaveLength(12);
     expect(d.de('TEXT')).toHaveLength(7);
-    expect(d.entities).toHaveLength(1 + 7 + 4 + 4 + 7);
+    expect(d.entities).toHaveLength(1 + 7 + 4 + 12 + 7);
 
     expect(d.circulos()).toEqual(
       expect.arrayContaining([

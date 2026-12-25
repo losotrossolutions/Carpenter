@@ -13,7 +13,7 @@ const README = [
   '',
   'Unidades: mm.',
   'placas/  una por placa del plan de corte, con sus piezas en su posición.',
-  'piezas/  una por pieza, con el número de su etiqueta.',
+  'piezas/  una por pieza, con el número de su etiqueta; -cara2 es la segunda cara.',
   '',
   'Capas',
   '  PLACA            contorno de la placa entera (solo en placas/)',
@@ -22,10 +22,18 @@ const README = [
   '  RANURA_A*_P*     ranura: ancho y profundidad en mm (p = coma decimal)',
   '  TEXTO            código de la etiqueta y nombre de la pieza; no se mecaniza',
   '',
+  'Perforaciones de herrajes',
+  '  TALADRO_D5_P12   placas de bisagra y correderas en los laterales',
+  '  TALADRO_D5_P10   soportes de balda en los laterales',
+  '  TALADRO_D5_P8    herrajes en los tabiques: como mucho, medio espesor menos 1 mm',
+  '',
   'Cara mecanizada (la que mira hacia arriba en la máquina)',
   '  Puertas y lateral izquierdo: interior. Lateral derecho: interior.',
-  '  Tapa: inferior. Base: superior. Resto: sin mecanizados.',
+  '  Tapa: inferior. Base: superior. Fondo, baldas y demás: sin mecanizados.',
   '  Puertas, lateral izquierdo y tapa van reflejados respecto del despiece.',
+  '  Tabiques: el archivo de la pieza y la placa traen la cara 1 (la que mira al vano de la',
+  '  izquierda), sin reflejar. La cara 2 (vano de la derecha) va solo en su archivo -cara2,',
+  '  reflejada: después de la cara 1, dar vuelta la pieza y mecanizarla con ese archivo.',
   '',
   'Origen: esquina inferior izquierda de la placa (placas/) o de la pieza (piezas/).',
   'X corre a lo largo de la placa o de la pieza e Y a lo ancho.',
@@ -88,6 +96,9 @@ export function buildCncExport(
         slug(piece.label, 'pieza'),
       ].join('-');
       files[`piezas/${prefix}/${fileName}.dxf`] = pieceToDxf(piece, machining, code);
+      if (machining.face2) {
+        files[`piezas/${prefix}/${fileName}-cara2.dxf`] = pieceToDxf(piece, machining, code, 2);
+      }
     }
 
     for (const sheet of group.sheets) {
