@@ -1,4 +1,6 @@
+import { fileNameFromDisposition } from '@/lib/fileDownload';
 import { httpClient } from './client';
+import { ApiError } from './errors';
 import type { CutPiece } from '@core/cutList';
 import type {
   BusinessProfile,
@@ -396,6 +398,40 @@ export async function getProjectLabels(projectId: string): Promise<ProjectLabels
     params: { projectId },
   });
   return data;
+}
+
+/**
+ * ZIP con los DXF de los muebles guardados del proyecto. El nombre sale del header
+ * `Content-Disposition`. 400 sin muebles.
+ */
+export async function exportProjectCnc(
+  projectId: string,
+): Promise<{ blob: Blob; fileName: string }> {
+  try {
+    const { data, headers } = await httpClient.get<Blob>('/furniture/cnc-export', {
+      params: { projectId },
+      responseType: 'blob',
+    });
+    return {
+      blob: data,
+      fileName: fileNameFromDisposition(headers['content-disposition'], 'proyecto-cnc.zip'),
+    };
+  } catch (e) {
+    throw await withBlobMessage(e);
+  }
+}
+
+/** Con `responseType: 'blob'` el cuerpo del error también es un Blob: se lee su mensaje. */
+async function withBlobMessage(e: unknown): Promise<unknown> {
+  if (!(e instanceof ApiError) || !(e.data instanceof Blob)) return e;
+  try {
+    const body = JSON.parse(await e.data.text()) as { message?: string | string[] };
+    const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
+    if (!message) return e;
+    return new ApiError(message, e.status, { cause: e, data: body });
+  } catch {
+    return e;
+  }
 }
 
 /** @deprecated Usar {@link getQuote} */

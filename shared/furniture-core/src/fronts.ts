@@ -1,5 +1,6 @@
 import { interiorDepth, resolveConstruction } from './construction';
 import { normalizeHardwareConfig, slideForDepth } from './hardwareCatalog';
+import { HINGE_CUP } from './machining';
 import { boundaryFloorY, innerVerticalShelfBounds, newId } from './structure';
 import type {
   DoorHinge,
@@ -45,6 +46,24 @@ export function hingeCount(heightM: number): number {
 /** Id de la pieza de un frente: `front-{cid}-z{n}` y, en puerta doble, `-l` / `-r`. */
 export function frontPanelId(compartmentId: string, zoneIndex: number, leaf?: 'l' | 'r'): string {
   return `front-${compartmentId}-z${zoneIndex}${leaf ? `-${leaf}` : ''}`;
+}
+
+/**
+ * Lado de las bisagras de una puerta según su id de pieza: la hoja `-l` a la izquierda, la `-r` a
+ * la derecha y la puerta simple el de su zona.
+ */
+export function doorHingeSide(
+  mod: Pick<FurnitureModule, 'compartments' | 'fronts'>,
+  panelId: string,
+): 'left' | 'right' {
+  if (panelId.endsWith('-r')) return 'right';
+  if (panelId.endsWith('-l')) return 'left';
+  for (const c of mod.compartments) {
+    const zones = mod.fronts?.[c.id] ?? [];
+    const n = zones.findIndex((_, i) => frontPanelId(c.id, i) === panelId);
+    if (n >= 0) return zones[n].hinge === 'right' ? 'right' : 'left';
+  }
+  return 'left';
 }
 
 /** Piezas de la caja de un cajón: lateral izquierdo y derecho, frente interior, contrafrente y fondo. */
@@ -321,7 +340,7 @@ export function shelvesInsideFrontZone(
 
 /** Aviso del motor sobre el mueble (no impide guardar ni presupuestar). */
 export type FurnitureWarning = {
-  code: 'wide-door' | 'shelves-in-drawer' | 'no-slide' | 'no-slide-family';
+  code: 'wide-door' | 'short-door' | 'shelves-in-drawer' | 'no-slide' | 'no-slide-family';
   message: string;
   /** Pieza a la que se refiere, si aplica. */
   panelId?: string;
@@ -329,9 +348,10 @@ export type FurnitureWarning = {
 };
 
 /**
- * Avisos del mueble: puertas simples de más de 0,60 m de ancho y baldas dentro de zonas de
- * cajones. Con el catálogo, también los cajones sin corredera que entre o sin familia de
- * correderas elegida (no se arma la caja); sin catálogo esos dos avisos se omiten.
+ * Avisos del mueble: puertas simples de más de 0,60 m de ancho, puertas tan bajas que no llevan
+ * bisagras y baldas dentro de zonas de cajones. Con el catálogo, también los cajones sin corredera
+ * que entre o sin familia de correderas elegida (no se arma la caja); sin catálogo esos dos avisos
+ * se omiten.
  */
 export function furnitureWarnings(
   mod: FurnitureModule,
@@ -342,7 +362,16 @@ export function furnitureWarnings(
   mod.compartments.forEach((c, ci) => {
     const zones = mod.fronts?.[c.id] ?? [];
     zones.forEach((z, n) => {
-      if (z.kind !== 'door' || z.hinge === 'double') return;
+      if (z.kind !== 'door') return;
+      if (roundM(z.height - gap) < HINGE_CUP.minDoorHeightM - 1e-9) {
+        warnings.push({
+          code: 'short-door',
+          message: `La puerta mide menos de ${Math.round(HINGE_CUP.minDoorHeightM * 1000)} mm de alto: no lleva bisagras.`,
+          panelId: frontPanelId(c.id, n, z.hinge === 'double' ? 'l' : undefined),
+          compartmentId: c.id,
+        });
+      }
+      if (z.hinge === 'double') return;
       const widthM = roundM(c.width - gap);
       if (widthM > MAX_SINGLE_DOOR_WIDTH_M + 1e-9) {
         warnings.push({

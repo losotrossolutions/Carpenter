@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { FurnitureService } from '../application/furniture.service';
 import { CreateFurnitureDto } from '../dto/create-furniture.dto';
@@ -45,6 +46,16 @@ export class FurnitureController {
   @Get('labels')
   getProjectLabels(@Query('projectId', ParseUUIDPipe) projectId: string) {
     return this.furnitureService.getProjectLabels(projectId);
+  }
+
+  /** Declared before `:id`, like `cut-list`. */
+  @Get('cnc-export')
+  async getProjectCncExport(@Query('projectId', ParseUUIDPipe) projectId: string) {
+    const { fileName, data } = await this.furnitureService.getProjectCncExport(projectId);
+    return new StreamableFile(data, {
+      type: 'application/zip',
+      disposition: `attachment; filename="${fileName}"`,
+    });
   }
 
   @Get(':id')

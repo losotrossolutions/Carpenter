@@ -2,6 +2,7 @@ import { buildCutList } from '@core/cutList';
 import { cutListToCsv } from '@core/cutListCsv';
 import { groupCutList, type CutListRow } from '@core/cutListGroup';
 import type { FurnitureCatalog, FurnitureModule } from '@core/types';
+import { downloadBlob } from '@/lib/fileDownload';
 
 /** Fecha local como aaaa-mm-dd. */
 export function localIsoDate(date: Date): string {
@@ -34,16 +35,7 @@ export function projectCutListRows(
 
 /** Descarga un texto como archivo CSV (UTF-8) desde el navegador. */
 export function downloadCsv(fileName: string, content: string): void {
-  const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // Se revoca con demora: en algunos navegadores la descarga falla si la URL se libera al instante.
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  downloadBlob(fileName, new Blob([content], { type: 'text/csv;charset=utf-8' }));
 }
 
 /** Genera y descarga el CSV del despiece del proyecto. */

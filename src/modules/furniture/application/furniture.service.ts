@@ -27,6 +27,7 @@ import type {
 } from '@core/types';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { EDGE_BANDING_ORDER, HARDWARE_ORDER, MATERIAL_ORDER } from '../domain/catalog-order';
+import { buildCncExport, zipCncExport } from '../domain/cnc-export';
 import { collectEdgeBandingIds } from '../domain/collect-edge-banding-ids';
 import { collectMaterialIds } from '../domain/collect-material-ids';
 import { furnitureToCoreModule, toFurnitureCatalog } from '../domain/furniture-core.mapper';
@@ -202,6 +203,16 @@ export class FurnitureService {
   async getProjectLabels(projectId: string): Promise<ProjectLabels> {
     const { project, modules, catalog, layout } = await this.loadProjectLayout(projectId);
     return { projectName: project.name, labels: buildPieceLabels(modules, catalog, layout) };
+  }
+
+  /** ZIP with the DXF files of the project's cut layout (400 without furniture). */
+  async getProjectCncExport(projectId: string): Promise<{ fileName: string; data: Uint8Array }> {
+    const { project, modules, catalog, layout } = await this.loadProjectLayout(projectId);
+    if (modules.length === 0) {
+      throw new BadRequestException('Project has no furniture');
+    }
+    const { fileName, files } = buildCncExport(project.name, modules, catalog, layout);
+    return { fileName, data: zipCncExport(files) };
   }
 
   /** Project (404 if missing), its modules, the catalog and the cut layout with its settings. */
