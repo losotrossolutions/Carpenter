@@ -53,6 +53,8 @@ function referencia(
       posX: 0,
       posZ: 0,
       frameColor: '#8b7355',
+      // Con el catálogo de herrajes vacío se conserva: las puertas llevan la nota de bisagra.
+      hardwareConfig: { hingeId: 'bisagra', slideFamily: null, handleId: null },
       materialConfig: {
         defaultMaterialId: 'mat-a',
         overrides: { panels: {}, shelves: {}, compartments: {}, fronts: {} },

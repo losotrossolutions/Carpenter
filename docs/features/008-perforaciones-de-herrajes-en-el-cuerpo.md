@@ -160,23 +160,44 @@ y derecha, trasera en ranura, PVC 2 mm con `discount`) con una balda en el medio
 plantilla, correderas telescópicas 45 de 300 a 550 mm (holgura 12,5 mm), trasera en ranura igual
 que A y PVC 2 mm. Medidas en mm sobre la pieza cortada.
 
-- [ ] A, lateral I (reflejado): placas Ø5 × 12 en x 714,5; 682,5; 117,5 y 85,5, todas en y 35;
+- [x] A, lateral I (reflejado): placas Ø5 × 12 en x 714,5; 682,5; 117,5 y 85,5, todas en y 35;
       soportes Ø5 × 10 en (414; 35) y (414; 443). Sigue la ranura de la spec 007.
-- [ ] A, lateral D: placas en x 85,5; 117,5; 682,5 y 714,5, y 35. Sin soportes.
-- [ ] A, tabique 1: cara 1 con soportes Ø5 de 8 mm de profundidad en (368; 35) y (368; 443); sin
+- [x] A, lateral D: placas en x 85,5; 117,5; 682,5 y 714,5, y 35. Sin soportes.
+- [x] A, tabique 1: cara 1 con soportes Ø5 de 8 mm de profundidad en (368; 35) y (368; 443); sin
       cara 2 y sin archivo `-cara2`.
-- [ ] A, las cazoletas de las puertas no cambian: (273; 98) y (273; 695) en la izquierda.
-- [ ] B, corredera de 500 mm en los tres cajones (fondo interior 542 mm): agujeros a 37, 229 y 453
+- [x] A, las cazoletas de las puertas no cambian: (273; 98) y (273; 695) en la izquierda.
+- [x] B, corredera de 500 mm en los tres cajones (fondo interior 542 mm): agujeros a 37, 229 y 453
       mm del frente (y 35, 227 y 451). Lateral D en x 48,5; 270,5 y 510,5; lateral I (reflejado) en
       x 671,5; 449,5 y 209,5. Nueve agujeros por lateral.
-- [ ] Columna de 0,60 × 2,00 × 0,60 con 3 vanos (puertas izquierda, derecha y derecha): las placas
+- [x] Columna de 0,60 × 2,00 × 0,60 con 3 vanos (puertas izquierda, derecha y derecha): las placas
       de la puerta del vano 2 van en la cara 1 del tabique 2, en x 67,5 y 99,5; 666,5 y 698,5;
       1265,5 y 1297,5; 1864,5 y 1896,5, con 8 mm de profundidad. El tabique 1 no tiene placas.
-- [ ] Una balda en el vano 2 de un mueble de dos vanos pone sus soportes en la cara 2 del tabique,
+- [x] Una balda en el vano 2 de un mueble de dos vanos pone sus soportes en la cara 2 del tabique,
       que sale en su archivo `-cara2.dxf` y no en la placa.
-- [ ] Con `hingeId: null`, las puertas no tienen cazoletas ni nota de perforación y los laterales no
+- [x] Con `hingeId: null`, las puertas no tienen cazoletas ni nota de perforación y los laterales no
       tienen placas; un cajón sin caja no tiene agujeros de corredera.
-- [ ] Todos los DXF se leen con `dxf-parser` en los tests.
+- [x] Todos los DXF se leen con `dxf-parser` en los tests.
+
+### Notas de la implementación (A)
+
+- Hay bisagra si `normalizeHardwareConfig(mod.hardwareConfig, catalog).hingeId` no es `null` (el
+  mismo criterio que `hardwareList`). Con un catálogo sin bisagras tampoco hay cazoletas, placas ni
+  nota de perforación.
+- El alto mínimo de puerta con cazoletas es `MIN_HINGE_DOOR_HEIGHT_M` (0,1 m), que usa
+  `furnitureWarnings`. `HINGE_CUP` queda solo como alias `@deprecated`.
+- La regla de sistema 32 es `slideHolesFromFrontM(largo)`, calculada en décimas de milímetro. Una
+  corredera en la que no entra ni el primer agujero (menos de 57 mm) no lleva ninguno.
+- `pieceMachining` saca las posiciones de `buildFurniturePanels`: el borde inferior de la puerta,
+  el del lateral de la caja y la cara inferior de la balda.
+- Un agujero del cuerpo que cae fuera de la pieza se omite, sin aviso. Pasa con una puerta de 100 a
+  130 mm al pie o al tope de un tabique: la placa de bisagra queda por debajo de su borde.
+- `pieceToDxf` suma el parámetro `face` (1 por defecto). La cara 2 usa el mismo contorno y el
+  rótulo termina en "cara 2".
+- El fixture de referencia (`referenceCabinet.fixture.ts`) suma una bisagra y las telescópicas 45
+  al catálogo y exporta los muebles A y B. Las coordenadas de la spec 007 no cambian.
+- **Cómo se probó**: `npm test` (mecanizados, DXF leídos con `dxf-parser` y ZIP abierto con
+  `unzipSync`), `npm run build` en la raíz y en `frontend/`. Los DXF no se abrieron en un visor ni
+  en el CAM del taller.
 
 ## Parte B · Medidas de perforación en el catálogo
 

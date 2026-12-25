@@ -4,7 +4,7 @@ import {
   guillotineLayout,
   type SheetLayoutEngine,
 } from '@core/cutLayout';
-import { bajo, CATALOG } from '@core/referenceCabinet.fixture';
+import { bajo, baldaDerecha, CATALOG, muebleA } from '@core/referenceCabinet.fixture';
 import type { FurnitureModule } from '@core/types';
 import { strFromU8, unzipSync } from 'fflate';
 import { buildCncExport, zipCncExport } from './cnc-export';
@@ -45,6 +45,29 @@ describe('buildCncExport', () => {
     for (const text of ['CONTORNO', 'TALADRO_D', 'RANURA_A', 'Cara mecanizada', 'Origen', 'mm']) {
       expect(files['LEEME.txt']).toContain(text);
     }
+  });
+
+  it('un tabique con taladros en la cara 2 suma su archivo -cara2, que no va en la placa', () => {
+    const result = exportOf('Cocina', [baldaDerecha()]).files;
+    const cara2 = Object.keys(result).filter((n) => n.endsWith('-cara2.dxf'));
+    expect(cara2).toHaveLength(1);
+    expect(cara2[0]).toMatch(/^piezas\/2-melamina-blanca\/\d{3}-mueble-bajo-.+-cara2\.dxf$/);
+    expect(Object.keys(result)).toContain(cara2[0].replace('-cara2.dxf', '.dxf'));
+    expect(result[cara2[0]]).toContain('cara 2');
+    expect(result[cara2[0]]).toContain('TALADRO_D5_P8');
+    for (const name of Object.keys(result).filter((n) => n.startsWith('placas/'))) {
+      expect(result[name]).not.toContain('TALADRO_D5_P8');
+    }
+  });
+
+  it('el mueble A no tiene archivos de cara 2', () => {
+    const result = Object.keys(exportOf('Cocina', [muebleA()]).files);
+    expect(result.filter((n) => n.includes('cara2'))).toEqual([]);
+  });
+
+  it('el LEEME lista las capas de herrajes y explica la cara 2 de los tabiques', () => {
+    const texts = ['TALADRO_D5_P12', 'TALADRO_D5_P10', 'TALADRO_D5_P8', '-cara2', 'Tabiques'];
+    for (const text of texts) expect(files['LEEME.txt']).toContain(text);
   });
 
   it('una pieza sin placa tiene su archivo pero no aparece en ninguna', () => {

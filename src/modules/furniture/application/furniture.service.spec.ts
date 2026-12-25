@@ -557,7 +557,10 @@ describe('FurnitureService', () => {
     it('getCutList incluye los frentes del mueble guardado', async () => {
       const { service, repository } = setup({ existing: true });
       repository.findById.mockResolvedValue(
-        existingRow({ fronts: { c1: [door('z1', 0.8, 'left')] } }),
+        existingRow({
+          fronts: { c1: [door('z1', 0.8, 'left')] },
+          hardwareConfig: { hingeId: 'bisagra', slideFamily: null, handleId: null },
+        }),
       );
       const pieces = await service.getCutList(FURNITURE_ID);
       const front = pieces.find((p) => p.panelId === 'front-c1-z0');

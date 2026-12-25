@@ -1,7 +1,8 @@
 import { resolveConstruction } from './construction';
 import { doorHingeSide, hingeCount } from './fronts';
 import { buildFurniturePanels, type PanelRole, type PanelSpec } from './geometry';
-import { HINGE_CUP } from './machining';
+import { normalizeHardwareConfig } from './hardwareCatalog';
+import { DEFAULT_HINGE_DRILLING } from './machining';
 import { resolveBoardMaterialId } from './materials';
 import { resolvePanelEdges } from './edges';
 import { EDGE_SIDES, type EdgeSide, type FurnitureCatalog, type FurnitureModule } from './types';
@@ -121,6 +122,7 @@ export function buildCutList(mod: FurnitureModule, catalog: FurnitureCatalog): C
   const pieces: CutPiece[] = [];
   const { back } = resolveConstruction(mod);
   const grooveNote = `Ranura trasera ${mmText(back.grooveDepth)} mm a ${mmText(back.grooveOffset)} mm del canto`;
+  const hinged = normalizeHardwareConfig(mod.hardwareConfig, catalog).hingeId !== null;
   for (const p of buildFurniturePanels(mod, catalog)) {
     if (p.role === 'compartmentHit') continue;
     const [tAxis, lAxis, wAxis] = panelAxes(p.role);
@@ -138,11 +140,11 @@ export function buildCutList(mod: FurnitureModule, catalog: FurnitureCatalog): C
       back.type === 'grooved' &&
       (p.role === 'sideLeft' || p.role === 'sideRight' || p.role === 'top' || p.role === 'bottom');
     const notes = grooved ? [grooveNote] : [];
-    if (p.role === 'door') {
+    if (p.role === 'door' && hinged) {
       // Alto del frente = ancho de pieza (eje Y). La hoja -l bisagra a la izquierda y la -r a la derecha.
       const side = doorHingeSide(mod, p.id) === 'right' ? 'derecho' : 'izquierdo';
       notes.push(
-        `Perforación bisagra Ø${mmText(HINGE_CUP.diameterM)} mm a ${mmText(HINGE_CUP.edgeDistanceM)} mm del canto (×${hingeCount(finishedWidthM)}), lado ${side}`,
+        `Perforación bisagra Ø${mmText(DEFAULT_HINGE_DRILLING.cupDiameterM)} mm a ${mmText(DEFAULT_HINGE_DRILLING.cupEdgeDistanceM)} mm del canto (×${hingeCount(finishedWidthM)}), lado ${side}`,
       );
     }
     const materialId = resolveBoardMaterialId(mod, p, catalog);

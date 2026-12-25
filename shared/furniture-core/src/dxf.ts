@@ -105,17 +105,26 @@ function toDxf(shapes: readonly Shape[]): string {
   return `${groups.join('\r\n')}\r\n`;
 }
 
-/** Una pieza en su propio origen, vista desde la cara mecanizada. */
-export function pieceToDxf(piece: CutPiece, machining: PieceMachining, code: string): string {
+/**
+ * Una pieza en su propio origen, vista desde la cara mecanizada. La cara 2 (solo tabiques) lleva el
+ * mismo contorno, sus propias operaciones y «cara 2» en el rótulo.
+ */
+export function pieceToDxf(
+  piece: CutPiece,
+  machining: PieceMachining,
+  code: string,
+  face: 1 | 2 = 1,
+): string {
   const same: Transform = (p) => p;
+  const ops = face === 2 ? (machining.face2?.ops ?? []) : machining.ops;
   return toDxf([
     { kind: 'polyline', layer: 'CONTORNO', points: rectangle(0, 0, piece.lengthM, piece.widthM) },
-    ...machining.ops.map((op) => opShape(op, same)),
+    ...ops.map((op) => opShape(op, same)),
     {
       kind: 'text',
       layer: 'TEXTO',
       at: { x: TEXT_MARGIN_M, y: TEXT_MARGIN_M },
-      text: `${code} ${piece.label}`,
+      text: `${code} ${piece.label}${face === 2 ? ' cara 2' : ''}`,
     },
   ]);
 }

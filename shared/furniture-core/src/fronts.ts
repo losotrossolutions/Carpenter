@@ -1,6 +1,6 @@
 import { interiorDepth, resolveConstruction } from './construction';
 import { normalizeHardwareConfig, slideForDepth } from './hardwareCatalog';
-import { HINGE_CUP } from './machining';
+import { MIN_HINGE_DOOR_HEIGHT_M } from './machining';
 import { boundaryFloorY, innerVerticalShelfBounds, newId } from './structure';
 import type {
   DoorHinge,
@@ -363,10 +363,10 @@ export function furnitureWarnings(
     const zones = mod.fronts?.[c.id] ?? [];
     zones.forEach((z, n) => {
       if (z.kind !== 'door') return;
-      if (roundM(z.height - gap) < HINGE_CUP.minDoorHeightM - 1e-9) {
+      if (roundM(z.height - gap) < MIN_HINGE_DOOR_HEIGHT_M - 1e-9) {
         warnings.push({
           code: 'short-door',
-          message: `La puerta mide menos de ${Math.round(HINGE_CUP.minDoorHeightM * 1000)} mm de alto: no lleva bisagras.`,
+          message: `La puerta mide menos de ${Math.round(MIN_HINGE_DOOR_HEIGHT_M * 1000)} mm de alto: no lleva bisagras.`,
           panelId: frontPanelId(c.id, n, z.hinge === 'double' ? 'l' : undefined),
           compartmentId: c.id,
         });
