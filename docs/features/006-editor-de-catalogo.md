@@ -109,6 +109,12 @@ export const CATALOG_LIMITS = {
   code: { max: 100 },
   adjustmentPercent: { min: -90, max: 1000 },
   roundTo: [0.01, 1, 10, 100],
+  drilling: {                                        // perforación de bisagras y correderas (spec 008)
+    diameterM: { min: 0.002, max: 0.04 },
+    depthM: { min: 0.002, max: 0.03 },
+    distanceM: { min: 0, max: 0.2 },
+    maxHoles: 10,                                    // agujeros por corredera
+  },
 };
 
 /** Precio por m² a partir del de la placa entera, a 2 decimales con la mitad hacia arriba. */

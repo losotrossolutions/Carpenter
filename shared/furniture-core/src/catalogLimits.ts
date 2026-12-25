@@ -1,4 +1,5 @@
 import { roundMoney } from './cost';
+import type { HingeDrilling, SlideDrilling } from './types';
 
 /** Límites del catálogo (medidas en m, precios en ARS): los comparten los DTO y la UI. */
 export const CATALOG_LIMITS = {
@@ -15,7 +16,40 @@ export const CATALOG_LIMITS = {
   adjustmentPercent: { min: -90, max: 1000 },
   /** Pasos de redondeo de un ajuste masivo (ARS). */
   roundTo: [0.01, 1, 10, 100],
+  /** Medidas de perforación de bisagras y correderas; `maxHoles`, por corredera. */
+  drilling: {
+    diameterM: { min: 0.002, max: 0.04 },
+    depthM: { min: 0.002, max: 0.03 },
+    distanceM: { min: 0, max: 0.2 },
+    maxHoles: 10,
+  },
 } as const;
+
+/** Qué límite de `CATALOG_LIMITS.drilling` usa cada medida. */
+export type DrillingLimit = 'diameterM' | 'depthM' | 'distanceM';
+
+/** Medidas de perforación de cada tipo de herraje y su límite (`holesFromFrontM`: cada valor). */
+export const DRILLING_FIELD_LIMITS: {
+  hinge: Record<keyof HingeDrilling, DrillingLimit>;
+  slide: Record<keyof SlideDrilling, DrillingLimit>;
+} = {
+  hinge: {
+    cupDiameterM: 'diameterM',
+    cupDepthM: 'depthM',
+    cupEdgeDistanceM: 'distanceM',
+    endOffsetM: 'distanceM',
+    plateSetbackM: 'distanceM',
+    plateHoleSpacingM: 'distanceM',
+    plateHoleDiameterM: 'diameterM',
+    plateHoleDepthM: 'depthM',
+  },
+  slide: {
+    axisHeightM: 'distanceM',
+    holesFromFrontM: 'distanceM',
+    holeDiameterM: 'diameterM',
+    holeDepthM: 'depthM',
+  },
+};
 
 /** Catálogo al que pertenece un ítem. */
 export type CatalogEntity = 'material' | 'edgeBanding' | 'hardware';

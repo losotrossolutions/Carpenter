@@ -1,6 +1,6 @@
-import type { Furniture, Material } from '@prisma/client';
+import type { Furniture, Hardware, Material } from '@prisma/client';
 import { DEFAULT_CONSTRUCTION } from '@core/types';
-import { furnitureToCoreModule, materialsToCatalog } from './furniture-core.mapper';
+import { furnitureToCoreModule, hardwareToCatalog, materialsToCatalog } from './furniture-core.mapper';
 
 const MAT_A = '33333333-3333-4333-8333-333333333333';
 
@@ -157,5 +157,15 @@ describe('furniture-core.mapper', () => {
     expect(sum).toBeCloseTo(0.6, 6);
     expect(mod.id).toBe('22222222-2222-4222-8222-222222222222');
     expect(mod.materialConfig?.defaultMaterialId).toBe(MAT_A);
+  });
+});
+
+describe('hardwareToCatalog', () => {
+  it('pasa las medidas de perforación y null', () => {
+    const drilling = { plateSetbackM: 0.045 };
+    const rows = [{ drilling }, { drilling: null }].map(
+      (extra) => ({ id: 'h1', kind: 'hinge', price: 900, ...extra }) as unknown as Hardware,
+    );
+    expect(hardwareToCatalog(rows).map((h) => h.drilling)).toEqual([drilling, null]);
   });
 });

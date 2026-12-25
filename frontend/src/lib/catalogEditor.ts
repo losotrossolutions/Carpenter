@@ -1,5 +1,5 @@
 import { CATALOG_LIMITS } from '@core/catalogLimits';
-import type { HardwareKind, HardwareUnit } from '@core/types';
+import type { HardwareKind, HardwareUnit, HingeDrilling, SlideDrilling } from '@core/types';
 import { mmToM, mToMm } from '@/lib/cutLayoutSettings';
 import { ApiError } from '@/services/errors';
 import type {
@@ -20,6 +20,46 @@ export function inUseConflictOf(e: unknown): InUseConflict | null {
   return { message: data.message ?? e.message, total: data.total, usedBy: data.usedBy };
 }
 
+/** Rótulo de cada medida de perforación, por tipo de herraje y en el orden del diálogo. */
+export const DRILLING_LABELS: {
+  hinge: Record<keyof HingeDrilling, string>;
+  slide: Record<keyof SlideDrilling, string>;
+} = {
+  hinge: {
+    cupDiameterM: 'Diámetro de la cazoleta',
+    cupDepthM: 'Profundidad de la cazoleta',
+    cupEdgeDistanceM: 'Del canto de la puerta al centro de la cazoleta',
+    endOffsetM: 'De los extremos de la puerta a las cazoletas',
+    plateSetbackM: 'Del canto delantero a los agujeros de la placa',
+    plateHoleSpacingM: 'Entre los agujeros de la placa',
+    plateHoleDiameterM: 'Diámetro de los agujeros de la placa',
+    plateHoleDepthM: 'Profundidad de los agujeros de la placa',
+  },
+  slide: {
+    axisHeightM: 'Del borde inferior de la caja al eje',
+    holesFromFrontM: 'Agujeros desde el canto delantero',
+    holeDiameterM: 'Diámetro de los agujeros',
+    holeDepthM: 'Profundidad de los agujeros',
+  },
+};
+
+/** Traducción de un 400 de la API sobre `drilling`; null si el mensaje es de otra cosa. */
+function drillingErrorText(message: string): string | null {
+  if (/Only a hinge or a slide can have drilling/.test(message)) {
+    return 'solo las bisagras y las correderas llevan medidas de perforación';
+  }
+  if (/A (hinge|slide) drilling cannot have/.test(message)) {
+    return 'hay medidas de perforación que no son de este tipo de herraje';
+  }
+  if (/holesFromFrontM must be increasing and shorter than the slide length/.test(message)) {
+    return 'los agujeros tienen que ser crecientes y menores que el largo de la corredera';
+  }
+  if (!/drilling\./.test(message)) return null;
+  const labels: Record<string, string> = { ...DRILLING_LABELS.hinge, ...DRILLING_LABELS.slide };
+  const key = Object.keys(labels).find((k) => message.includes(k));
+  return key ? `valor no válido o fuera de límites: ${labels[key]}` : 'medidas de perforación no válidas';
+}
+
 /** Motivo, en español, de un alta o edición del catálogo que rechazó la API. */
 export function catalogErrorText(e: unknown): string {
   if (!(e instanceof ApiError)) return 'error del servidor';
@@ -28,6 +68,8 @@ export function catalogErrorText(e: unknown): string {
     return 'ya existe un ítem con ese código';
   }
   if (e.status === 400) {
+    const drilling = drillingErrorText(e.message);
+    if (drilling) return drilling;
     const data = e.data as { message?: unknown } | undefined;
     return data?.message ? e.message : 'datos no válidos';
   }

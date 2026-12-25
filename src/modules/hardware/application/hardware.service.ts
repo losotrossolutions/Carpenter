@@ -1,3 +1,5 @@
+import { DRILLING_FIELD_LIMITS } from '@core/catalogLimits';
+import type { HingeDrilling, SlideDrilling } from '@core/types';
 import {
   BadRequestException,
   ConflictException,
@@ -9,6 +11,7 @@ import { inUseConflict } from '../../furniture/application/in-use-conflict';
 import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
 import { HardwareRepository } from '../domain/hardware.repository';
 import { CreateHardwareDto } from '../dto/create-hardware.dto';
+import { HardwareDrillingDto } from '../dto/hardware-drilling.dto';
 import { UpdateHardwareDto } from '../dto/update-hardware.dto';
 
 type SlideFields = {
@@ -27,6 +30,8 @@ export class HardwareService {
 
   async create(dto: CreateHardwareDto): Promise<Hardware> {
     this.ensureSlideFields(dto);
+    const drilling = this.toDrilling(dto.drilling);
+    this.ensureDrilling(dto.kind, dto.lengthM, drilling);
     try {
       return await this.hardwareRepository.create({
         name: dto.name,
@@ -37,6 +42,7 @@ export class HardwareService {
         lengthM: dto.lengthM,
         family: dto.family,
         sideClearanceM: dto.sideClearanceM,
+        drilling,
       });
     } catch (e) {
       this.rethrowDuplicatedCode(e, dto.code);
@@ -59,15 +65,23 @@ export class HardwareService {
   async update(id: string, dto: UpdateHardwareDto): Promise<Hardware> {
     const stored = await this.findOne(id);
     // Cross-check on the row as it will be saved: the stored values with the patch on top.
+    const kind = dto.kind ?? stored.kind;
+    const lengthM = dto.lengthM === undefined ? stored.lengthM : dto.lengthM;
+    const drilling = this.toDrilling(dto.drilling);
     this.ensureSlideFields({
-      kind: dto.kind ?? stored.kind,
-      lengthM: dto.lengthM === undefined ? stored.lengthM : dto.lengthM,
+      kind,
+      lengthM,
       family: dto.family === undefined ? stored.family : dto.family,
       sideClearanceM:
         dto.sideClearanceM === undefined ? stored.sideClearanceM : dto.sideClearanceM,
     });
+    this.ensureDrilling(
+      kind,
+      lengthM,
+      drilling === undefined ? (stored.drilling as HingeDrilling | SlideDrilling | null) : drilling,
+    );
     try {
-      return await this.hardwareRepository.update(id, dto);
+      return await this.hardwareRepository.update(id, { ...dto, drilling });
     } catch (e) {
       this.rethrowDuplicatedCode(e, dto.code);
       throw e;
@@ -99,6 +113,39 @@ export class HardwareService {
       fields.sideClearanceM == null
     ) {
       throw new BadRequestException('A slide needs lengthM, family and sideClearanceM');
+    }
+  }
+
+  /** Plain object for the Json column (Prisma does not take the DTO instance). */
+  private toDrilling(
+    drilling: HardwareDrillingDto | null | undefined,
+  ): HingeDrilling | SlideDrilling | null | undefined {
+    return drilling ? { ...drilling } : drilling;
+  }
+
+  /**
+   * Only hinges and slides take drilling, each with its own fields; slide holes go from the front
+   * backwards and fall within the slide length.
+   */
+  private ensureDrilling(
+    kind: string,
+    lengthM: number | null | undefined,
+    drilling: HingeDrilling | SlideDrilling | null | undefined,
+  ): void {
+    if (drilling == null) return;
+    if (kind !== 'hinge' && kind !== 'slide') {
+      throw new BadRequestException('Only a hinge or a slide can have drilling');
+    }
+    const allowed = Object.keys(DRILLING_FIELD_LIMITS[kind]);
+    const foreign = Object.keys(drilling).filter((key) => !allowed.includes(key));
+    if (foreign.length > 0) {
+      throw new BadRequestException(`A ${kind} drilling cannot have ${foreign.join(', ')}`);
+    }
+    const holes = 'holesFromFrontM' in drilling ? drilling.holesFromFrontM : null;
+    if (holes?.some((hole, i) => (i > 0 && hole <= holes[i - 1]) || hole >= (lengthM ?? 0))) {
+      throw new BadRequestException(
+        'holesFromFrontM must be increasing and shorter than the slide length',
+      );
     }
   }
 

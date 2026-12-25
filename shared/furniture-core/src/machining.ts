@@ -2,12 +2,13 @@ import { interiorDepth, resolveConstruction } from './construction';
 import type { CutPiece } from './cutList';
 import { doorHingeSide, drawerPanelId, frontPanelId, hingeCount } from './fronts';
 import { buildFurniturePanels, type PanelRole, type PanelSpec } from './geometry';
-import { normalizeHardwareConfig } from './hardwareCatalog';
+import { normalizeHardwareConfig, slideForDepth } from './hardwareCatalog';
 import {
   shelfPanelFullId,
   type EdgeSide,
   type FurnitureCatalog,
   type FurnitureModule,
+  type HardwareRef,
 } from './types';
 
 /** Medidas de perforación de una bisagra de cazoleta y su placa de montaje (spec 008). */
@@ -59,6 +60,50 @@ export const HINGE_CUP = {
 };
 
 /**
+ * Los valores por defecto pisados por las medidas numéricas cargadas en el herraje; las claves que
+ * no son de ese tipo se ignoran.
+ */
+function withOwnNumbers<T extends object>(defaults: T, own: object | null | undefined): T {
+  const out = { ...defaults } as Record<string, unknown>;
+  for (const [key, value] of Object.entries(own ?? {})) {
+    if (key in out && typeof value === 'number' && Number.isFinite(value)) out[key] = value;
+  }
+  return out as T;
+}
+
+/** Medidas de una bisagra, completas: lo que no carga toma `DEFAULT_HINGE_DRILLING`. */
+export function resolveHingeDrilling(
+  ref: Pick<HardwareRef, 'drilling'> | null | undefined,
+): typeof DEFAULT_HINGE_DRILLING {
+  return withOwnNumbers(DEFAULT_HINGE_DRILLING, ref?.drilling);
+}
+
+/**
+ * Medidas de una corredera, completas: lo que no carga toma `DEFAULT_SLIDE_DRILLING`
+ * (`holesFromFrontM` null o ausente = regla de sistema 32).
+ */
+export function resolveSlideDrilling(
+  ref: Pick<HardwareRef, 'drilling'> | null | undefined,
+): typeof DEFAULT_SLIDE_DRILLING {
+  const own = ref?.drilling;
+  const holes = own && 'holesFromFrontM' in own ? own.holesFromFrontM : null;
+  return {
+    ...withOwnNumbers(DEFAULT_SLIDE_DRILLING, own),
+    holesFromFrontM: holes ? [...holes] : null,
+  };
+}
+
+/** Medidas de la bisagra elegida en el mueble; null si no lleva bisagra. */
+export function moduleHingeDrilling(
+  mod: FurnitureModule,
+  catalog: FurnitureCatalog,
+): typeof DEFAULT_HINGE_DRILLING | null {
+  const { hingeId } = normalizeHardwareConfig(mod.hardwareConfig, catalog);
+  if (hingeId === null) return null;
+  return resolveHingeDrilling(catalog.hardware.find((h) => h.id === hingeId));
+}
+
+/**
  * Distancias (m) desde el canto delantero a los agujeros de una corredera de largo `lengthM`:
  * las de `holesFromFrontM` o, si es null, la regla de sistema 32: el primero a 37 mm, el último
  * en el mayor `37 + 32·k ≤ L − 20 mm` y, desde 0,35 m, uno intermedio en `37 + 32·⌊k/2⌋`.
@@ -103,10 +148,10 @@ function roundM(n: number): number {
 }
 
 /** Alturas (m, desde el borde inferior de la puerta) de las cazoletas de una puerta de alto `h`. */
-function cupHeightsM(h: number): number[] {
+function cupHeightsM(h: number, endOffsetM: number): number[] {
   if (h < MIN_HINGE_DOOR_HEIGHT_M - 1e-9) return [];
   const n = hingeCount(h);
-  const end = Math.min(DEFAULT_HINGE_DRILLING.endOffsetM, h / 4);
+  const end = Math.min(endOffsetM, h / 4);
   return Array.from({ length: n }, (_, i) => end + (i * (h - 2 * end)) / (n - 1));
 }
 
@@ -143,15 +188,15 @@ function bayDrills(
   const zones = mod.fronts?.[compartment.id] ?? [];
   const drills: BodyDrill[] = [];
 
-  if (normalizeHardwareConfig(mod.hardwareConfig, catalog).hingeId !== null) {
-    const hinge = DEFAULT_HINGE_DRILLING;
+  const hinge = moduleHingeDrilling(mod, catalog);
+  if (hinge !== null) {
     zones.forEach((z, zi) => {
       if (z.kind !== 'door') return;
       const leaf = z.hinge === 'double' ? (side === 'left' ? 'l' : 'r') : undefined;
       const id = frontPanelId(compartment.id, zi, leaf);
       const door = panels.get(id);
       if (!door || doorHingeSide(mod, id) !== side) return;
-      for (const cup of cupHeightsM(door.size[1])) {
+      for (const cup of cupHeightsM(door.size[1], hinge.endOffsetM)) {
         for (const sign of [-1, 1]) {
           drills.push({
             heightM: bottomOf(door) + cup + (sign * hinge.plateHoleSpacingM) / 2,
@@ -164,12 +209,16 @@ function bayDrills(
     });
   }
 
-  const slide = DEFAULT_SLIDE_DRILLING;
+  // La misma corredera con la que la geometría arma las cajas.
+  const { slideFamily } = normalizeHardwareConfig(mod.hardwareConfig, catalog);
+  const slide = resolveSlideDrilling(
+    slideFamily === null ? null : slideForDepth(catalog, slideFamily, interiorDepth(mod)),
+  );
   zones.forEach((z, zi) => {
     if (z.kind !== 'drawer') return;
     const box = panels.get(drawerPanelId(compartment.id, zi, 'side-l'));
     if (!box) return;
-    for (const fromFrontM of slideHolesFromFrontM(box.size[2])) {
+    for (const fromFrontM of slideHolesFromFrontM(box.size[2], slide)) {
       drills.push({
         heightM: bottomOf(box) + slide.axisHeightM,
         fromFrontM,
@@ -242,14 +291,13 @@ export function pieceMachining(
   const ops: MachiningOp[] = [];
 
   const h = piece.finishedWidthM;
-  const hinged = normalizeHardwareConfig(mod.hardwareConfig, catalog).hingeId !== null;
-  if (piece.role === 'door' && hinged) {
-    const hinge = DEFAULT_HINGE_DRILLING;
+  const hinge = moduleHingeDrilling(mod, catalog);
+  if (piece.role === 'door' && hinge !== null) {
     const right = doorHingeSide(mod, piece.panelId) === 'right';
     const fromEdge = hinge.cupEdgeDistanceM - taken(right ? 'A2' : 'A1');
     const standardX = right ? piece.lengthM - fromEdge : fromEdge;
     const x = roundM(mirrored ? piece.lengthM - standardX : standardX);
-    for (const cup of cupHeightsM(h)) {
+    for (const cup of cupHeightsM(h, hinge.endOffsetM)) {
       const y = roundM(cup - taken('L1'));
       ops.push({ kind: 'drill', x, y, diameterM: hinge.cupDiameterM, depthM: hinge.cupDepthM });
     }

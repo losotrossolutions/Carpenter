@@ -4,6 +4,8 @@ import {
   DEFAULT_SLIDE_DRILLING,
   HINGE_CUP,
   pieceMachining,
+  resolveHingeDrilling,
+  resolveSlideDrilling,
   SHELF_PIN,
   slideHolesFromFrontM,
   type MachiningOp,
@@ -11,7 +13,13 @@ import {
 import { bajo, CATALOG, muebleA, muebleB } from './referenceCabinet.fixture';
 import { normalizeFurnitureModule } from './structure';
 import { defaultFrontsForTemplate } from './templates';
-import type { FrontZone, FurnitureCatalog, FurnitureModule } from './types';
+import type {
+  FrontZone,
+  FurnitureCatalog,
+  FurnitureModule,
+  HingeDrilling,
+  SlideDrilling,
+} from './types';
 
 const mm = (m: number): number => Math.round(m * 1e4) / 10;
 
@@ -211,6 +219,87 @@ describe('slideHolesFromFrontM: sistema 32', () => {
     expect(
       slideHolesFromFrontM(0.5, { ...DEFAULT_SLIDE_DRILLING, holesFromFrontM: [0.037, 0.261] }),
     ).toEqual([0.037, 0.261]);
+  });
+});
+
+/** Catálogo de referencia con medidas de perforación cargadas en un herraje. */
+function conDrilling(id: string, drilling: HingeDrilling | SlideDrilling): FurnitureCatalog {
+  return {
+    ...CATALOG,
+    hardware: CATALOG.hardware.map((h) => (h.id === id ? { ...h, drilling } : h)),
+  };
+}
+
+describe('resolveHingeDrilling y resolveSlideDrilling', () => {
+  it.each([
+    ['sin herraje', undefined],
+    ['con el herraje en null', null],
+    ['sin drilling', {}],
+    ['con drilling null', { drilling: null }],
+  ])('%s: los valores por defecto', (_caso, ref) => {
+    expect(resolveHingeDrilling(ref)).toEqual(DEFAULT_HINGE_DRILLING);
+    expect(resolveSlideDrilling(ref)).toEqual(DEFAULT_SLIDE_DRILLING);
+  });
+
+  it('completa una bisagra parcial', () => {
+    expect(resolveHingeDrilling({ drilling: { plateSetbackM: 0.045, endOffsetM: 0 } })).toEqual({
+      ...DEFAULT_HINGE_DRILLING,
+      plateSetbackM: 0.045,
+      endOffsetM: 0,
+    });
+  });
+
+  it('completa una corredera parcial; holesFromFrontM ausente o null es sistema 32', () => {
+    for (const drilling of [{ axisHeightM: 0.03 }, { axisHeightM: 0.03, holesFromFrontM: null }]) {
+      expect(resolveSlideDrilling({ drilling })).toEqual({
+        ...DEFAULT_SLIDE_DRILLING,
+        axisHeightM: 0.03,
+      });
+    }
+    expect(resolveSlideDrilling({ drilling: { holesFromFrontM: [0.037] } }).holesFromFrontM).toEqual(
+      [0.037],
+    );
+  });
+});
+
+describe('medidas de perforación del herraje', () => {
+  const bisagra = conDrilling('bisagra', { plateSetbackM: 0.045, cupEdgeDistanceM: 0.0225 });
+
+  it('bisagra 45 / 22,5: placas del mueble A en y 43 y cazoletas en x 272,5', () => {
+    expect(mecanizado(muebleA(), 'front-c1-z0', bisagra).ops).toEqual([
+      cazoleta(272.5, 98),
+      cazoleta(272.5, 695),
+    ]);
+    expect(mecanizado(muebleA(), 'panel-left', bisagra).ops).toEqual([
+      agujero(714.5, 43),
+      agujero(682.5, 43),
+      agujero(117.5, 43),
+      agujero(85.5, 43),
+      soporte(414, 35),
+      soporte(414, 443),
+      ranura(800),
+    ]);
+    expect(mecanizado(muebleA(), 'panel-right', bisagra).ops).toEqual([
+      agujero(85.5, 43),
+      agujero(117.5, 43),
+      agujero(682.5, 43),
+      agujero(714.5, 43),
+      ranura(800),
+    ]);
+    expect(mecanizado(muebleA(), 'separator-1', bisagra).ops).toEqual(
+      mecanizado(muebleA(), 'separator-1').ops,
+    );
+  });
+
+  it('corredera [37, 261]: dos agujeros por cajón en el mueble B, en y 35 y 259', () => {
+    const corredera = conDrilling('corredera-500', { holesFromFrontM: [0.037, 0.261] });
+    for (const [panelId, alturas] of [
+      ['panel-left', [671.5, 449.5, 209.5]],
+      ['panel-right', [48.5, 270.5, 510.5]],
+    ] as const) {
+      const ops = mecanizado(muebleB(), panelId, corredera).ops.filter((op) => 'd' in op);
+      expect(ops).toEqual(alturas.flatMap((x) => [35, 259].map((y) => agujero(x, y))));
+    }
   });
 });
 

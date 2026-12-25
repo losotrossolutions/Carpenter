@@ -14,6 +14,8 @@ import type {
   HardwareConfig,
   HardwareKind,
   HardwareUnit,
+  HingeDrilling,
+  SlideDrilling,
 } from '@core/types';
 import type { CatalogEntity, CatalogTargets } from '@core/catalogLimits';
 
@@ -156,6 +158,8 @@ export type Hardware = {
   family: string | null;
   /** Solo correderas: holgura por lado entre caja y cuerpo (m). */
   sideClearanceM: number | null;
+  /** Solo bisagras y correderas: medidas de perforación; null = las del motor. */
+  drilling: HingeDrilling | SlideDrilling | null;
 };
 
 /** Alta de un tablero (el PATCH acepta cualquier subconjunto; `code: null` lo borra). */
@@ -191,6 +195,8 @@ export type HardwareInput = {
   lengthM?: number | null;
   family?: string | null;
   sideClearanceM?: number | null;
+  /** Solo bisagras y correderas; reemplaza el objeto entero y `null` vuelve a las del motor. */
+  drilling?: HingeDrilling | SlideDrilling | null;
 };
 
 /** Cambio de precio calculado o aplicado por un ajuste masivo (importes con 2 decimales). */

@@ -7,6 +7,7 @@ import { CatalogConflictRow } from '@/components/CatalogConflictRow';
 import { CatalogDeleteButton } from '@/components/CatalogDeleteButton';
 import { CatalogDraftField } from '@/components/CatalogDraftField';
 import { CatalogLastChange } from '@/components/CatalogLastChange';
+import { HardwareDrillingDialog } from '@/components/HardwareDrillingDialog';
 import { SlideSeriesForm } from '@/components/SlideSeriesForm';
 import { useDraftRow } from '@/hooks/useDraftRow';
 import {
@@ -61,6 +62,7 @@ const HEADERS = [
   'Precio',
   'Largo (mm)',
   'Holgura (mm)',
+  'Perforación',
   'Último cambio',
   '',
 ];
@@ -77,6 +79,8 @@ export function CatalogHardwareTable({ latest, selected, onToggle, onHistory }: 
   const { draft, errors } = row;
   const [conflict, setConflict] = useState<{ id: string; detail: InUseConflict } | null>(null);
   const [seriesOpen, setSeriesOpen] = useState(false);
+  const [drillingId, setDrillingId] = useState<string | null>(null);
+  const drilled = hardware.find((h) => h.id === drillingId);
 
   return (
     <div className="space-y-3">
@@ -180,6 +184,20 @@ export function CatalogHardwareTable({ latest, selected, onToggle, onHistory }: 
                               parse={(t) => parseMm(t, CATALOG_LIMITS.sideClearanceM)}
                               onSave={(sideClearanceM) => update(h.id, { sideClearanceM })}
                             />
+                          ) : (
+                            <span className="text-ink-muted">—</span>
+                          )}
+                        </td>
+                        <td className="px-2 py-2">
+                          {h.kind === 'hinge' || h.kind === 'slide' ? (
+                            <button
+                              type="button"
+                              className="text-sm text-accent hover:underline"
+                              aria-label={`Perforación de ${h.name}`}
+                              onClick={() => setDrillingId(h.id)}
+                            >
+                              Perforación
+                            </button>
                           ) : (
                             <span className="text-ink-muted">—</span>
                           )}
@@ -289,6 +307,7 @@ export function CatalogHardwareTable({ latest, selected, onToggle, onHistory }: 
                   ) : null}
                 </td>
                 <td />
+                <td />
                 <td className="px-2 py-2">
                   <button
                     type="button"
@@ -319,6 +338,15 @@ export function CatalogHardwareTable({ latest, selected, onToggle, onHistory }: 
         </Button>
       </div>
       {seriesOpen ? <SlideSeriesForm onClose={() => setSeriesOpen(false)} /> : null}
+      {drilled && (drilled.kind === 'hinge' || drilled.kind === 'slide') ? (
+        <HardwareDrillingDialog
+          key={drilled.id}
+          hardware={drilled}
+          kind={drilled.kind}
+          onSave={(drilling) => update(drilled.id, { drilling })}
+          onClose={() => setDrillingId(null)}
+        />
+      ) : null}
     </div>
   );
 }
