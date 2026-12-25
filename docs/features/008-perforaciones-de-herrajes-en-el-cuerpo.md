@@ -1,6 +1,6 @@
 # 008 · Perforaciones de herrajes en el cuerpo
 
-- **Estado:** Lista para implementar
+- **Estado:** Implementada
 - **Prioridad:** 8 (el DXF de la spec 007 solo perfora las cazoletas de las puertas y la ranura de
   la trasera; las placas de bisagra, las correderas y los soportes de balda se siguen marcando a
   mano en los laterales y tabiques)
@@ -239,13 +239,37 @@ como las demás celdas.
 
 ### Criterios de aceptación (B)
 
-- [ ] Una bisagra con `plateSetbackM: 0.045` y `cupEdgeDistanceM: 0.0225` mueve las placas del
+- [x] Una bisagra con `plateSetbackM: 0.045` y `cupEdgeDistanceM: 0.0225` mueve las placas del
       mueble A a y 43 y las cazoletas a x 272,5, sin tocar nada más.
-- [ ] Una corredera con `holesFromFrontM: [0.037, 0.261]` deja dos agujeros por cajón en el mueble
+- [x] Una corredera con `holesFromFrontM: [0.037, 0.261]` deja dos agujeros por cajón en el mueble
       B (y 35 y 259).
-- [ ] `PATCH /hardware/:id` con `drilling` fuera de límites, en una manija o con campos del otro
+- [x] `PATCH /hardware/:id` con `drilling` fuera de límites, en una manija o con campos del otro
       tipo responde 400; con `drilling: null` vuelve a los valores por defecto.
-- [ ] Cambiar `drilling` no registra un `PriceChange`.
+- [x] Cambiar `drilling` no registra un `PriceChange`.
+
+### Notas de la implementación (B)
+
+- `HardwareRef.drilling` es opcional (`drilling?: HingeDrilling | SlideDrilling | null`; ausente =
+  `null`), para no tocar cada fixture de herrajes.
+- Prisma no acepta un `null` simple en una columna `Json`: `PrismaHardwareRepository` lo convierte
+  en `Prisma.DbNull`.
+- El DTO (`HardwareDrillingDto`) valida tipos y límites. Qué campos admite cada tipo y los agujeros
+  contra el largo los valida `HardwareService` sobre la fila como va a quedar, porque en un PATCH el
+  tipo y el largo pueden venir de la fila guardada. Por eso también responde 400 un PATCH que cambia
+  el tipo o acorta el largo y deja inválido el `drilling` guardado.
+- `drilling` se reemplaza entero: lo que no viaja vuelve al valor por defecto.
+- `holesFromFrontM` no usa el límite de distancias (0,2 m): lo acota el largo de la corredera, y con
+  200 mm no entraría la propia regla de sistema 32.
+- La nota de perforación del despiece usa el Ø y la distancia al canto de la bisagra del mueble; sin
+  `drilling` el texto no cambia. Las puertas de menos de 100 mm de alto ya no llevan la nota, porque
+  no llevan cazoletas.
+- El `LEEME.txt` del ZIP sigue nombrando las capas de las medidas por defecto; con otras medidas,
+  las capas cambian de nombre según `TALADRO_D*_P*`.
+- En el diálogo, la lista de agujeros se separa con coma y espacio ("37, 229, 453"), así que sus
+  decimales van con punto ("37.5"); "37,50" da error en lugar de leerse como dos agujeros.
+- **Cómo se probó**: `npm test` (motor, DTO, servicio, repositorio y mapper), `npm run build` en la
+  raíz y en `frontend/`. El diálogo "Perforación" no tiene tests (el frontend no tiene): solo pasa
+  el type-check y el build.
 
 ## Tests
 

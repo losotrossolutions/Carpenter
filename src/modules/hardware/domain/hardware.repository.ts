@@ -9,6 +9,8 @@ export type CreateHardwareData = {
   lengthM?: number;
   family?: string;
   sideClearanceM?: number;
+  /** null = the engine defaults. */
+  drilling?: Prisma.InputJsonValue | null;
 };
 
 export type UpdateHardwareData = {
@@ -22,6 +24,8 @@ export type UpdateHardwareData = {
   lengthM?: number | null;
   family?: string | null;
   sideClearanceM?: number | null;
+  /** null goes back to the engine defaults. */
+  drilling?: Prisma.InputJsonValue | null;
 };
 
 export abstract class HardwareRepository {

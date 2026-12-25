@@ -1,6 +1,7 @@
 import { calculateFurnitureCost } from './cost';
 import { buildCutList, edgeBandingMeters } from './cutList';
 import { buildFurniturePanels } from './geometry';
+import { shortLabelNotes } from './labels';
 import { resolveBoardMaterialId } from './materials';
 import { normalizeFurnitureModule } from './structure';
 import type {
@@ -88,6 +89,40 @@ describe('frentes en el despiece', () => {
     }
     expect(p1.notes).toEqual(['Perforación bisagra Ø35 mm a 22 mm del canto (×2), lado izquierdo']);
     expect(p2.notes).toEqual(['Perforación bisagra Ø35 mm a 22 mm del canto (×2), lado derecho']);
+  });
+
+  it('la nota usa el Ø y la distancia al canto de la bisagra del mueble, y se abrevia igual', () => {
+    const catalog: FurnitureCatalog = {
+      ...CATALOG,
+      hardware: [
+        {
+          id: 'bisagra',
+          name: 'Bisagra 26 mm',
+          kind: 'hinge',
+          price: 900,
+          unit: 'unit',
+          lengthM: null,
+          family: null,
+          sideClearanceM: null,
+          drilling: { cupDiameterM: 0.026, cupEdgeDistanceM: 0.0225 },
+        },
+      ],
+    };
+    const mod = referencia({ fronts: { c1: [puerta('a', 0.8)] } }, catalog);
+    const notes = pieza(mod, 'front-c1-z0', catalog).notes ?? [];
+    expect(notes).toEqual(['Perforación bisagra Ø26 mm a 22,5 mm del canto (×2), lado izquierdo']);
+    expect(shortLabelNotes(notes)).toEqual(['Bisagras ×2 izq.']);
+  });
+
+  it('una puerta de menos de 100 mm de alto no lleva nota de perforación', () => {
+    const conAlto = (alto: number) =>
+      conFrentes({
+        c1: [puerta('a', alto), { id: 'b', height: 0.8 - alto, kind: 'open' }],
+      });
+    const baja = pieza(conAlto(0.102), 'front-c1-z0');
+    expect(baja.finishedWidthM).toBe(0.099);
+    expect(baja.notes).toBeUndefined();
+    expect(pieza(conAlto(0.103), 'front-c1-z0').notes?.[0]).toContain('(×2)');
   });
 
   it('un solo vano con puerta doble: dos hojas de 0,297 × 0,797', () => {

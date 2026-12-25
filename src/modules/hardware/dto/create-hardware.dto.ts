@@ -1,15 +1,19 @@
 import { CATALOG_LIMITS } from '@core/catalogLimits';
+import { Type } from 'class-transformer';
 import {
   IsIn,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   Max,
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
+import { HardwareDrillingDto } from './hardware-drilling.dto';
 
 export const HARDWARE_KINDS = ['hinge', 'slide', 'handle'] as const;
 export const HARDWARE_UNITS = ['unit', 'pair'] as const;
@@ -60,4 +64,11 @@ export class CreateHardwareDto {
   @Min(CATALOG_LIMITS.sideClearanceM.min)
   @Max(CATALOG_LIMITS.sideClearanceM.max)
   sideClearanceM?: number;
+
+  /** Hinges and slides only: drilling measures; null or absent = the engine defaults. */
+  @ValidateIf((_, value) => value !== undefined && value !== null)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => HardwareDrillingDto)
+  drilling?: HardwareDrillingDto | null;
 }

@@ -1,4 +1,33 @@
-import { boardPriceFromM2, pricePerM2FromBoard } from './catalogLimits';
+import {
+  boardPriceFromM2,
+  CATALOG_LIMITS,
+  DRILLING_FIELD_LIMITS,
+  pricePerM2FromBoard,
+} from './catalogLimits';
+import { DEFAULT_HINGE_DRILLING, DEFAULT_SLIDE_DRILLING } from './machining';
+
+describe('límites de las medidas de perforación', () => {
+  it('diámetros, profundidades, distancias y cantidad de agujeros', () => {
+    expect(CATALOG_LIMITS.drilling).toEqual({
+      diameterM: { min: 0.002, max: 0.04 },
+      depthM: { min: 0.002, max: 0.03 },
+      distanceM: { min: 0, max: 0.2 },
+      maxHoles: 10,
+    });
+  });
+
+  it('cada medida del motor tiene su límite', () => {
+    expect(Object.keys(DRILLING_FIELD_LIMITS.hinge).sort()).toEqual(
+      Object.keys(DEFAULT_HINGE_DRILLING).sort(),
+    );
+    expect(Object.keys(DRILLING_FIELD_LIMITS.slide).sort()).toEqual(
+      Object.keys(DEFAULT_SLIDE_DRILLING).sort(),
+    );
+    expect(DRILLING_FIELD_LIMITS.hinge.cupDiameterM).toBe('diameterM');
+    expect(DRILLING_FIELD_LIMITS.hinge.cupDepthM).toBe('depthM');
+    expect(DRILLING_FIELD_LIMITS.slide.holesFromFrontM).toBe('distanceM');
+  });
+});
 
 describe('conversión entre precio por placa y por m²', () => {
   it('pasa el precio de la placa a precio por m²', () => {

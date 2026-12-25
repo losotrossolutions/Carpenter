@@ -50,6 +50,7 @@ export function hardwareToCatalog(hardware: Hardware[]): HardwareRef[] {
     lengthM: h.lengthM,
     family: h.family,
     sideClearanceM: h.sideClearanceM,
+    drilling: h.drilling,
   }));
 }
 

@@ -24,6 +24,7 @@ const hinge: Hardware = {
   lengthM: null,
   family: null,
   sideClearanceM: null,
+  drilling: null,
 };
 
 const furniture = (id: string): Furniture => ({

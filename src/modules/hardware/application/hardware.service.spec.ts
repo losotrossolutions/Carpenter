@@ -225,3 +225,101 @@ describe('HardwareService campos de corredera en otros herrajes', () => {
     await expect(service.update(ID, patch)).resolves.toBeDefined();
   });
 });
+
+describe('HardwareService medidas de perforación', () => {
+  const HINGE = {
+    id: ID,
+    kind: 'hinge',
+    family: null,
+    lengthM: null,
+    sideClearanceM: null,
+    drilling: null,
+  };
+  const HANDLE = { ...HINGE, kind: 'handle' };
+  const slide = (drilling: unknown) => ({ ...SLIDE, drilling });
+  const newSlide = {
+    name: 'Corredera',
+    kind: 'slide',
+    price: 10,
+    lengthM: 0.5,
+    family: 'telescopica-45',
+    sideClearanceM: 0.0125,
+  };
+
+  it('create responde 400 con drilling en una manija o con campos del otro tipo', async () => {
+    const { service, hardwareRepository } = setup({});
+    const cases = [
+      { name: 'Manija', kind: 'handle', price: 10, drilling: {} },
+      { name: 'Bisagra', kind: 'hinge', price: 10, drilling: { axisHeightM: 0.03 } },
+      { name: 'Bisagra', kind: 'hinge', price: 10, drilling: { holesFromFrontM: null } },
+      { ...newSlide, drilling: { cupDepthM: 0.012 } },
+    ];
+    for (const dto of cases) {
+      await expect(service.create(dto)).rejects.toBeInstanceOf(BadRequestException);
+    }
+    expect(hardwareRepository.create).not.toHaveBeenCalled();
+  });
+
+  it('create guarda las medidas y acepta null en cualquier tipo', async () => {
+    const { service, hardwareRepository } = setup({});
+    const drilling = { holesFromFrontM: [0.037, 0.261] };
+    await service.create({ ...newSlide, drilling });
+    expect(hardwareRepository.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ drilling }),
+    );
+    await service.create({ name: 'Manija', kind: 'handle', price: 10, drilling: null });
+    expect(hardwareRepository.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ drilling: null }),
+    );
+  });
+
+  it('update valida drilling contra el tipo de la fila guardada', async () => {
+    const cases = [
+      { stored: HANDLE, drilling: {} },
+      { stored: HINGE, drilling: { holeDepthM: 0.012 } },
+      { stored: slide(null), drilling: { plateSetbackM: 0.045 } },
+    ];
+    for (const { stored, drilling } of cases) {
+      const { service, hardwareRepository } = setup({ stored });
+      await expect(service.update(ID, { drilling })).rejects.toBeInstanceOf(BadRequestException);
+      expect(hardwareRepository.update).not.toHaveBeenCalled();
+    }
+  });
+
+  it('responde 400 si holesFromFrontM no es creciente o llega al largo de la corredera', async () => {
+    for (const holesFromFrontM of [[0.261, 0.037], [0.037, 0.037], [0.037, 0.5], [0.6]]) {
+      const { service, hardwareRepository } = setup({ stored: slide(null) });
+      await expect(service.update(ID, { drilling: { holesFromFrontM } })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      await expect(
+        service.create({ ...newSlide, drilling: { holesFromFrontM } }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(hardwareRepository.update).not.toHaveBeenCalled();
+      expect(hardwareRepository.create).not.toHaveBeenCalled();
+    }
+  });
+
+  it('update valida el drilling guardado al acortar la corredera o cambiar el tipo', async () => {
+    const stored = slide({ holesFromFrontM: [0.037, 0.453] });
+    const { service, hardwareRepository } = setup({ stored });
+    await expect(service.update(ID, { lengthM: 0.45 })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    const toHinge = {
+      kind: 'hinge',
+      lengthM: null,
+      family: null,
+      sideClearanceM: null,
+    } as unknown as { kind: string };
+    await expect(service.update(ID, toHinge)).rejects.toBeInstanceOf(BadRequestException);
+    expect(hardwareRepository.update).not.toHaveBeenCalled();
+    await expect(service.update(ID, { ...toHinge, drilling: null })).resolves.toBeDefined();
+  });
+
+  it('update con drilling null vuelve a los valores por defecto', async () => {
+    const { service, hardwareRepository } = setup({ stored: slide({ axisHeightM: 0.03 }) });
+    await service.update(ID, { drilling: null });
+    expect(hardwareRepository.update).toHaveBeenCalledWith(ID, { drilling: null });
+  });
+});

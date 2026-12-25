@@ -2,6 +2,8 @@
  * Tipos del mueble paramétrico (lógica de carpintería compartida entre frontend y backend).
  */
 
+import type { DEFAULT_HINGE_DRILLING, DEFAULT_SLIDE_DRILLING } from './machining';
+
 export type FurnitureBuilderType = 'base_cabinet' | 'wall_cabinet' | 'tall_cabinet' | 'drawer_unit';
 
 /** Tramo vertical editable dentro de un vano; las baldas son límites entre secciones. */
@@ -214,6 +216,16 @@ export type HardwareRef = {
   family: string | null;
   /** Solo correderas: holgura por lado entre caja y cuerpo (m). */
   sideClearanceM: number | null;
+  /** Bisagras y correderas: medidas de perforación; ausente o null = las del motor. */
+  drilling?: HingeDrilling | SlideDrilling | null;
+};
+
+/** Medidas de perforación cargadas en una bisagra; lo que falta toma el valor del motor. */
+export type HingeDrilling = Partial<typeof DEFAULT_HINGE_DRILLING>;
+
+/** Medidas de perforación cargadas en una corredera; lo que falta toma el valor del motor. */
+export type SlideDrilling = Partial<Omit<typeof DEFAULT_SLIDE_DRILLING, 'holesFromFrontM'>> & {
+  holesFromFrontM?: number[] | null;
 };
 
 /** Herrajes elegidos para el mueble; `null` = sin ese herraje. */

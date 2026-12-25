@@ -74,3 +74,28 @@ describe('PrismaHardwareRepository: historial de precios', () => {
     expect(tx.priceChange.create).not.toHaveBeenCalled();
   });
 });
+
+describe('PrismaHardwareRepository: medidas de perforación', () => {
+  const drilling = { plateSetbackM: 0.045 };
+
+  it('cambiar drilling no registra un PriceChange', async () => {
+    const { repository, prisma, tx } = setup(500, 500);
+
+    await repository.update('h1', { drilling });
+
+    expect(tx.hardware.update).toHaveBeenCalledWith({ where: { id: 'h1' }, data: { drilling } });
+    expect(tx.priceChange.create).not.toHaveBeenCalled();
+    expect(prisma.priceChange.create).not.toHaveBeenCalled();
+  });
+
+  it('escribe null como Prisma.DbNull en el alta y en el cambio', async () => {
+    const { repository, prisma, tx } = setup(500, 500);
+
+    await repository.update('h1', { drilling: null });
+    await repository.create({ name: 'Bisagra', kind: 'hinge', price: 500, drilling: null });
+
+    expect(tx.hardware.update.mock.calls[0][0].data.drilling).toBe(Prisma.DbNull);
+    expect(prisma.hardware.create.mock.calls[0][0].data.drilling).toBe(Prisma.DbNull);
+    expect(tx.priceChange.create).not.toHaveBeenCalled();
+  });
+});

@@ -1,8 +1,7 @@
 import { resolveConstruction } from './construction';
 import { doorHingeSide, hingeCount } from './fronts';
 import { buildFurniturePanels, type PanelRole, type PanelSpec } from './geometry';
-import { normalizeHardwareConfig } from './hardwareCatalog';
-import { DEFAULT_HINGE_DRILLING } from './machining';
+import { MIN_HINGE_DOOR_HEIGHT_M, moduleHingeDrilling } from './machining';
 import { resolveBoardMaterialId } from './materials';
 import { resolvePanelEdges } from './edges';
 import { EDGE_SIDES, type EdgeSide, type FurnitureCatalog, type FurnitureModule } from './types';
@@ -122,7 +121,7 @@ export function buildCutList(mod: FurnitureModule, catalog: FurnitureCatalog): C
   const pieces: CutPiece[] = [];
   const { back } = resolveConstruction(mod);
   const grooveNote = `Ranura trasera ${mmText(back.grooveDepth)} mm a ${mmText(back.grooveOffset)} mm del canto`;
-  const hinged = normalizeHardwareConfig(mod.hardwareConfig, catalog).hingeId !== null;
+  const hinge = moduleHingeDrilling(mod, catalog);
   for (const p of buildFurniturePanels(mod, catalog)) {
     if (p.role === 'compartmentHit') continue;
     const [tAxis, lAxis, wAxis] = panelAxes(p.role);
@@ -140,11 +139,12 @@ export function buildCutList(mod: FurnitureModule, catalog: FurnitureCatalog): C
       back.type === 'grooved' &&
       (p.role === 'sideLeft' || p.role === 'sideRight' || p.role === 'top' || p.role === 'bottom');
     const notes = grooved ? [grooveNote] : [];
-    if (p.role === 'door' && hinged) {
+    // Las puertas más bajas no llevan cazoletas.
+    if (p.role === 'door' && hinge && finishedWidthM >= MIN_HINGE_DOOR_HEIGHT_M - 1e-9) {
       // Alto del frente = ancho de pieza (eje Y). La hoja -l bisagra a la izquierda y la -r a la derecha.
       const side = doorHingeSide(mod, p.id) === 'right' ? 'derecho' : 'izquierdo';
       notes.push(
-        `Perforación bisagra Ø${mmText(DEFAULT_HINGE_DRILLING.cupDiameterM)} mm a ${mmText(DEFAULT_HINGE_DRILLING.cupEdgeDistanceM)} mm del canto (×${hingeCount(finishedWidthM)}), lado ${side}`,
+        `Perforación bisagra Ø${mmText(hinge.cupDiameterM)} mm a ${mmText(hinge.cupEdgeDistanceM)} mm del canto (×${hingeCount(finishedWidthM)}), lado ${side}`,
       );
     }
     const materialId = resolveBoardMaterialId(mod, p, catalog);

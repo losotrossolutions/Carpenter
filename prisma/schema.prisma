@@ -147,6 +147,8 @@ model Hardware {
   family         String?
   /// Solo correderas: holgura por lado entre caja y cuerpo (m).
   sideClearanceM Float?
+  /// Medidas de perforación (bisagras y correderas); null = las del motor.
+  drilling       Json?
 }
 
 /// Ajuste masivo de precios del catálogo.
