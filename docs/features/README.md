@@ -29,3 +29,4 @@ Nombre de archivo: `NNN-titulo-en-kebab-case.md`, numerado en orden de creación
 | 005 | [Presupuesto para el cliente](005-presupuesto-para-el-cliente.md) | Implementada |
 | 006 | [Editor de catálogo](006-editor-de-catalogo.md) | Implementada |
 | 007 | [Etiquetas y exportación a CNC](007-etiquetas-y-exportacion-cnc.md) | Implementada |
+| 008 | [Perforaciones de herrajes en el cuerpo](008-perforaciones-de-herrajes-en-el-cuerpo.md) | Lista para implementar |
