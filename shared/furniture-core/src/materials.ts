@@ -174,7 +174,7 @@ export function resolveBoardMaterialId(
 export function resolveBoardColorHex(
   mod: FurnitureModule,
   panel: PanelSpec,
-  catalog: { boards: readonly (BoardMaterialRef & { color?: string })[] },
+  catalog: Pick<FurnitureCatalog, 'boards'>,
 ): string {
   const id = resolveBoardMaterialId(mod, panel, catalog);
   const mat = catalog.boards.find((m) => m.id === id);

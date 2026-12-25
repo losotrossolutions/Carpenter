@@ -185,6 +185,8 @@ export type BoardMaterialRef = {
   boardWidthM: number;
   /** Si el tablero tiene veta: sus piezas no se giran en el plan de corte. */
   hasGrain: boolean;
+  /** Color del tablero en hex (`#rrggbb`), para dibujarlo; si falta, `tintForRole`. */
+  color?: string;
 };
 
 /** Tapacanto del catálogo, reducido a lo que necesita el motor. */

@@ -1,5 +1,7 @@
 import { QUOTE_LIMITS } from '@core/clientQuote';
+import { QUOTE_DRAWINGS_SETTINGS, type QuoteDrawingsSetting } from '@core/furnitureDrawing';
 import {
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -125,4 +127,8 @@ export class UpdateBusinessProfileDto {
   @IsString()
   @MaxLength(QUOTE_LIMITS.conditionsText.max)
   deliveryTerms?: string | null;
+
+  @present()
+  @IsIn(QUOTE_DRAWINGS_SETTINGS)
+  quoteDrawings?: QuoteDrawingsSetting;
 }

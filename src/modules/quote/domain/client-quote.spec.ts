@@ -34,6 +34,7 @@ const settings = (over: Partial<ResolvedQuoteSettings> = {}): ResolvedQuoteSetti
   deliveryTerms: null,
   notes: null,
   extras: [],
+  drawings: 'both',
   ...over,
 });
 
@@ -79,6 +80,7 @@ describe('computeClientQuoteDecimal', () => {
       minutesPerPiece: 1,
       minutesPerEdgeMeter: 1,
       minutesPerHardware: 1,
+      drawings: 'both',
     };
     const resolved = resolveQuoteSettings({ vatRate: 0 }, defaults);
     expect(resolved.marginPct).toBe(0.35);

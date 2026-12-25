@@ -10,6 +10,7 @@ import {
   QUOTE_LIMITS,
   type BusinessDefaults,
 } from './clientQuote';
+import { furnitureDrawings, type QuoteDrawingsSetting } from './furnitureDrawing';
 import { calculateFurnitureCost, roundMoney } from './cost';
 import { normalizeFurnitureModule } from './structure';
 import type { FrontZone, FurnitureCatalog, FurnitureModule, HardwareRef } from './types';
@@ -100,6 +101,7 @@ const TALLER: BusinessDefaults = {
   validityDays: 15,
   paymentTerms: '50 % al confirmar',
   deliveryTerms: '30 días',
+  drawings: 'both',
 };
 
 describe('estimateLaborMinutes', () => {
@@ -142,6 +144,15 @@ describe('resolveQuoteSettings', () => {
     expect(r.notes).toBe('Hola');
     expect(r.extras).toEqual([]);
     expect(resolveQuoteSettings({}, TALLER).notes).toBeNull();
+  });
+
+  it('drawings: ausente o null usa el del taller; un valor explícito gana', () => {
+    const taller: BusinessDefaults = { ...TALLER, drawings: 'elevation' };
+    expect(resolveQuoteSettings({}, taller).drawings).toBe('elevation');
+    expect(resolveQuoteSettings(null, taller).drawings).toBe('elevation');
+    expect(resolveQuoteSettings({ drawings: null }, taller).drawings).toBe('elevation');
+    expect(resolveQuoteSettings({ drawings: 'none' }, taller).drawings).toBe('none');
+    expect(resolveQuoteSettings({ drawings: 'both' }, taller).drawings).toBe('both');
   });
 
   it('los límites existen', () => {
@@ -262,6 +273,46 @@ describe('buildClientQuotePreview', () => {
     expect(document.validUntil).toBe('2027-01-04T12:00:00.000Z');
     expect(internal.materialsCost).toMatch(/^\d+\.\d{2}$/);
     expect(internal.profit).toMatch(/^-?\d+\.\d{2}$/);
+  });
+});
+
+describe('buildClientQuotePreview: dibujos en las líneas', () => {
+  const preview = (taller: QuoteDrawingsSetting, project?: QuoteDrawingsSetting | null) =>
+    buildClientQuotePreview({
+      modules: [bajo(), cajonera()],
+      catalog: CATALOG,
+      business: { name: 'Taller', taxId: null, phone: null, email: null, address: null, logoDataUrl: null },
+      defaults: { ...TALLER, drawings: taller },
+      settings: { drawings: project },
+      client: { name: null, phone: null, email: null, address: null },
+      projectName: 'Cocina',
+      overrides: {},
+      baseDate: new Date('2026-12-20T12:00:00.000Z'),
+    }).document.lines;
+
+  it("con 'both' cada línea lleva la vista de frente y la isométrica de su mueble", () => {
+    const lines = preview('both');
+    expect(lines).toHaveLength(2);
+    expect(lines[0].drawings).toEqual(furnitureDrawings(bajo(), CATALOG, 'both'));
+    expect(lines[1].drawings).toEqual(furnitureDrawings(cajonera(), CATALOG, 'both'));
+    expect(lines[0].drawings?.isometric).toContain('<svg');
+  });
+
+  it("con 'elevation' solo va la vista de frente", () => {
+    const [line] = preview('both', 'elevation');
+    expect(line.drawings?.elevation).toContain('<svg');
+    expect(line.drawings).not.toHaveProperty('isometric');
+  });
+
+  it("con 'none' la línea no tiene la clave drawings", () => {
+    for (const line of preview('both', 'none')) expect(line).not.toHaveProperty('drawings');
+  });
+
+  it('un null en el proyecto usa el ajuste del taller', () => {
+    expect(preview('none', null)[0]).not.toHaveProperty('drawings');
+    expect(preview('elevation', null)[0].drawings).toEqual(
+      furnitureDrawings(bajo(), CATALOG, 'elevation'),
+    );
   });
 });
 

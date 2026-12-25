@@ -46,6 +46,8 @@ type SetupOptions = {
   quoteSettings?: Record<string, unknown>;
   edgeBandings?: Record<string, any>[];
   hardware?: Record<string, any>[];
+  /** Ajuste de dibujos del taller. */
+  quoteDrawings?: string;
 };
 
 function setup(options: SetupOptions = {}) {
@@ -55,6 +57,7 @@ function setup(options: SetupOptions = {}) {
     quoteSettings = {},
     edgeBandings = [],
     hardware = [],
+    quoteDrawings = 'both',
   } = options;
   const issued: Record<string, unknown>[] = [];
   const issuedQuoteRepository = {
@@ -125,6 +128,7 @@ function setup(options: SetupOptions = {}) {
             boardWidth: 2.75,
             boardHeight: 1.83,
             hasGrain: false,
+            color: '#aa5500',
           },
         ]),
       ),
@@ -148,6 +152,7 @@ function setup(options: SetupOptions = {}) {
       validityDays: 15,
       paymentTerms: 'Contado',
       deliveryTerms: null,
+      quoteDrawings,
     }),
   };
   const service = new ClientQuoteService(
@@ -205,6 +210,37 @@ describe('ClientQuoteService.preview', () => {
   });
 });
 
+describe('ClientQuoteService.preview: dibujos en las líneas', () => {
+  const lineFor = async (options: SetupOptions) =>
+    (await setup(options).service.preview(PROJECT_ID)).document.lines[0];
+
+  it("con 'both' lleva la vista de frente y la isométrica con el color del material", async () => {
+    const line = await lineFor({});
+    expect(line.drawings?.elevation).toContain('<svg');
+    expect(line.drawings?.isometric).toContain('#aa5500');
+  });
+
+  it("con 'elevation' en el proyecto solo va la vista de frente", async () => {
+    const line = await lineFor({ quoteSettings: { drawings: 'elevation' } });
+    expect(line.drawings?.elevation).toContain('<svg');
+    expect(line.drawings).not.toHaveProperty('isometric');
+  });
+
+  it("con 'none' la línea no tiene la clave drawings", async () => {
+    expect(await lineFor({ quoteSettings: { drawings: 'none' } })).not.toHaveProperty('drawings');
+  });
+
+  it('un null en el proyecto usa el ajuste del taller', async () => {
+    const line = await lineFor({ quoteDrawings: 'none', quoteSettings: { drawings: null } });
+    expect(line).not.toHaveProperty('drawings');
+  });
+
+  it("un valor desconocido del taller se toma como 'both'", async () => {
+    const line = await lineFor({ quoteDrawings: 'otro' });
+    expect(line.drawings?.isometric).toContain('<svg');
+  });
+});
+
 describe('paridad con buildClientQuotePreview', () => {
   const materials = [
     {
@@ -215,6 +251,7 @@ describe('paridad con buildClientQuotePreview', () => {
       boardWidth: 2.75,
       boardHeight: 1.83,
       hasGrain: false,
+      color: '#aa5500',
     },
   ];
   const edgeBandings = [
@@ -314,6 +351,7 @@ describe('paridad con buildClientQuotePreview', () => {
         validityDays: 15,
         paymentTerms: 'Contado',
         deliveryTerms: null,
+        drawings: 'both',
       },
       settings: quoteSettings,
       client: { name: 'Ana', phone: null, email: null, address: null },
@@ -322,6 +360,11 @@ describe('paridad con buildClientQuotePreview', () => {
       baseDate: now,
     });
     expect(api.document.lines).toHaveLength(2);
+    for (const [i, line] of api.document.lines.entries()) {
+      expect(line.drawings?.elevation).toContain('#aa5500');
+      expect(line.drawings?.isometric).toContain('<svg');
+      expect(preview.document.lines[i].drawings).toEqual(line.drawings);
+    }
     expect(preview.document).toEqual(api.document);
     expect(preview.document.total).toBe(api.document.total);
     expect({ ...preview.internal, marginOnPricePct: 0 }).toEqual({
@@ -374,6 +417,24 @@ describe('ClientQuoteService.issue', () => {
     expect(after.document.total).not.toBe(before.document.total);
     expect((stored.document as { total: string }).total).toBe(before.document.total);
     expect(stored.total.toFixed(2)).toBe(before.document.total);
+  });
+});
+
+describe('ClientQuoteService.issue: dibujos congelados', () => {
+  it('guarda los dibujos y no cambian al modificar el mueble', async () => {
+    const rows = [furnitureRow()];
+    const { service } = setup({ rows });
+    const before = (await service.preview(PROJECT_ID)).document.lines[0].drawings;
+    const issued = await service.issue(PROJECT_ID);
+    rows[0].width = 0.9;
+    rows[0].compartments[0].width = 0.6;
+    const after = (await service.preview(PROJECT_ID)).document.lines[0].drawings;
+    const stored = (await service.findOne(issued.id)).document as {
+      lines: { drawings?: unknown }[];
+    };
+    expect(before).toBeDefined();
+    expect(after).not.toEqual(before);
+    expect(stored.lines[0].drawings).toEqual(before);
   });
 });
 

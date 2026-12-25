@@ -5,6 +5,7 @@ import type {
 } from '@core/cutLayout';
 import type { ClientQuoteDocumentStrings, QuoteSettings } from '@core/clientQuote';
 import type { CutListRow, CutListSummary } from '@core/cutListGroup';
+import type { QuoteDrawingsSetting } from '@core/furnitureDrawing';
 import type { HardwareItem } from '@core/hardware';
 import type { LabelFormatId, PieceLabel } from '@core/labels';
 import type {
@@ -87,6 +88,8 @@ export type BusinessProfile = {
   validityDays: number;
   paymentTerms: string | null;
   deliveryTerms: string | null;
+  /** Dibujos del mueble en el presupuesto. */
+  quoteDrawings: QuoteDrawingsSetting;
 };
 
 /** Presupuesto emitido sin el documento congelado (listado). */

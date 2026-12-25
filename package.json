@@ -42,6 +42,7 @@
     "@types/node": "^22.10.5",
     "@typescript-eslint/eslint-plugin": "^8.19.1",
     "@typescript-eslint/parser": "^8.19.1",
+    "@xmldom/xmldom": "^0.9.12",
     "dxf-parser": "^1.1.2",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^9.1.0",
