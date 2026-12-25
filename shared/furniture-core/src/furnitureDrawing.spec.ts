@@ -32,7 +32,19 @@ function parse(svg: string) {
 const elevation = (mod: FurnitureModule, catalog: FurnitureCatalog = CATALOG) =>
   parse(furnitureElevationSvg(mod, catalog));
 
-const filled = (rects: Attrs[]) => rects.filter((r) => r.fill !== 'none');
+/** El fondo es el hueco interior: a `t` del contorno por los cuatro lados. */
+const isBackground = (r: Attrs, rects: Attrs[]) => {
+  const outline = rects.find((o) => o.fill === 'none')!;
+  return (
+    r.x === r.y &&
+    Number(r.width) === Number(outline.width) - 2 * Number(r.x) &&
+    Number(r.height) === Number(outline.height) - 2 * Number(r.y)
+  );
+};
+
+/** Rects con relleno, sin el fondo de la trasera. */
+const filled = (rects: Attrs[]) =>
+  rects.filter((r) => r.fill !== 'none' && !isBackground(r, rects));
 
 /** Catálogo de referencia con color en la melamina. */
 function withColor(color: string): FurnitureCatalog {
@@ -128,6 +140,30 @@ describe('furnitureElevationSvg (vista de frente)', () => {
   it('sin color usa el de tintForRole', () => {
     const fills = filled(elevation(bajo()).rects).map((r) => r.fill);
     expect(fills).toEqual(['#8b7355', '#8b7355']);
+  });
+
+  it('la vista de frente pinta el hueco con el color de la trasera', () => {
+    const background = (mod: FurnitureModule, catalog: FurnitureCatalog = CATALOG) => {
+      const { rects } = elevation(mod, catalog);
+      return rects.filter((r) => r.fill !== 'none' && isBackground(r, rects));
+    };
+    const hole = { x: '18', y: '18', width: '564', height: '764' };
+    const catalog: FurnitureCatalog = {
+      ...CATALOG,
+      boards: CATALOG.boards.map((b) => (b.id === 'hdf' ? { ...b, color: '#123456' } : b)),
+    };
+    expect(background(bajo(), catalog)).toEqual([{ ...hole, fill: '#123456' }]);
+    expect(background(bajo())).toEqual([{ ...hole, fill: '#4a4540' }]);
+
+    // Se pinta antes que el resto: queda detrás de baldas, tabiques y frentes.
+    const open = muebleA();
+    open.fronts = {};
+    expect(elevation(open, catalog).rects[1].fill).toBe('#123456');
+
+    const mod = bajo();
+    mod.construction = { ...mod.construction!, back: { ...mod.construction!.back, type: 'none' } };
+    mod.hasBackPanel = false;
+    expect(background(mod, catalog)).toEqual([]);
   });
 
   it('un color que no es hex no llega al SVG', () => {

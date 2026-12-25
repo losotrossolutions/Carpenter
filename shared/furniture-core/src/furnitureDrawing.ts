@@ -121,6 +121,14 @@ export function furnitureElevationSvg(mod: FurnitureModule, catalog: FurnitureCa
 
   const shapes = [tag('rect', { x: 0, y: 0, width: W, height: H, fill: 'none' })];
 
+  // Fondo del hueco interior con el color de la trasera; va primero, detrás de todo lo demás.
+  const back = panels.find((p) => p.role === 'back');
+  if (back) {
+    const t = mod.thickness;
+    const hole: Box = { x: [-mod.width / 2 + t, mod.width / 2 - t], y: [t, mod.height - t] };
+    shapes.push(rect(hole, panelColor(mod, back, catalog)));
+  }
+
   // Zonas de frente (cada frente más su media luz): detrás de ellas no se ve nada.
   const half = resolveConstruction(mod).fronts.gap / 2;
   const hidden = fronts.map((p) => panelBox(p, half));

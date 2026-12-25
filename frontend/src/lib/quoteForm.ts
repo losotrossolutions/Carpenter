@@ -1,5 +1,6 @@
 import { QUOTE_LIMITS } from '@core/clientQuote';
 import type { LaborEstimate, LaborRates, QuoteExtra, QuoteSettings } from '@core/clientQuote';
+import type { QuoteDrawingsSetting } from '@core/furnitureDrawing';
 
 type Range = { min: number; max: number };
 
@@ -9,6 +10,13 @@ export const VAT_OPTIONS: { value: number; label: string }[] = [
   { value: 0.105, label: '10,5 %' },
   { value: 0.21, label: '21 %' },
   { value: 0.27, label: '27 %' },
+];
+
+/** Dibujos del mueble ofrecidos para el presupuesto. */
+export const DRAWINGS_OPTIONS: { value: QuoteDrawingsSetting; label: string }[] = [
+  { value: 'none', label: 'Ninguno' },
+  { value: 'elevation', label: 'Solo frente' },
+  { value: 'both', label: 'Frente y perspectiva' },
 ];
 
 /** Número con coma o punto decimal; null si no es válido o está fuera de rango. */
@@ -75,7 +83,7 @@ export function quoteSettingsForSave(
   return { ...(settings ?? {}), extras };
 }
 
-type OverridableKey = 'marginPct' | 'discountPct' | 'vatRate' | 'laborRatePerHour';
+type OverridableKey = 'marginPct' | 'discountPct' | 'vatRate' | 'laborRatePerHour' | 'drawings';
 
 /** true si el ajuste no está fijado en el proyecto y toma el valor del taller. */
 export function isInherited(settings: QuoteSettings | null | undefined, key: OverridableKey): boolean {

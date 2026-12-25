@@ -31,7 +31,7 @@ body {
   margin: 10mm;
 }
 
-/* Presupuesto del cliente: una hoja A4 vertical. */
+/* Presupuesto del cliente: A4 vertical, en las hojas que haga falta. */
 @page clientquote {
   size: A4 portrait;
   margin: 15mm;
@@ -100,11 +100,6 @@ body {
     color: #000;
     background: #fff;
     font-size: 10pt;
-  }
-
-  .clientquote-page article {
-    break-inside: avoid;
-    page-break-inside: avoid;
   }
 
   .clientquote-page tr {
