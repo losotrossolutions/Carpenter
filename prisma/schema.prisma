@@ -212,6 +212,8 @@ model BusinessProfile {
   validityDays        Int     @default(15)
   paymentTerms        String?
   deliveryTerms       String?
+  /// Dibujos del mueble en el presupuesto: "none", "elevation" o "both".
+  quoteDrawings       String  @default("both")
 }
 
 /// Presupuesto emitido: copia congelada del documento. No se borra; se anula.

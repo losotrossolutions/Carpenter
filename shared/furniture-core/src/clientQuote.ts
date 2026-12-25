@@ -2,6 +2,11 @@ import { buildCutList, edgeBandingMeters } from './cutList';
 import { furnitureDisplayNames } from './cutLayout';
 import { calculateFurnitureCost, roundMoney } from './cost';
 import { hardwareList } from './hardware';
+import {
+  furnitureDrawings,
+  type FurnitureDrawings,
+  type QuoteDrawingsSetting,
+} from './furnitureDrawing';
 import type { FurnitureCatalog, FurnitureModule } from './types';
 
 export type QuoteExtra = { id: string; description: string; amount: number };
@@ -17,6 +22,8 @@ export type QuoteSettings = {
   deliveryTerms?: string | null;
   notes?: string | null;
   extras?: QuoteExtra[];
+  /** Dibujos del mueble en el presupuesto. */
+  drawings?: QuoteDrawingsSetting | null;
 };
 
 /** Límites de los ajustes del presupuesto: los usan la normalización, los DTOs y la UI. */
@@ -54,6 +61,7 @@ export type BusinessDefaults = LaborRates & {
   validityDays: number;
   paymentTerms: string | null;
   deliveryTerms: string | null;
+  drawings: QuoteDrawingsSetting;
 };
 
 /** Ajustes ya resueltos contra los del taller. */
@@ -67,6 +75,7 @@ export type ResolvedQuoteSettings = {
   deliveryTerms: string | null;
   notes: string | null;
   extras: QuoteExtra[];
+  drawings: QuoteDrawingsSetting;
 };
 
 /** Ausente o null = valor del taller; un 0 es un 0. El descuento del taller es 0. */
@@ -85,6 +94,7 @@ export function resolveQuoteSettings(
     deliveryTerms: s.deliveryTerms ?? defaults.deliveryTerms,
     notes: s.notes ?? null,
     extras: s.extras ?? [],
+    drawings: s.drawings ?? defaults.drawings,
   };
 }
 
@@ -134,6 +144,8 @@ export type ClientQuoteFurnitureInput = {
   /** Costo de materiales sin redondear. */
   materialsCost: number;
   laborMinutes: number;
+  /** Dibujos del mueble; ausente si el presupuesto no los lleva. */
+  drawings?: FurnitureDrawings;
 };
 
 export type ClientQuoteLine = {
@@ -141,6 +153,7 @@ export type ClientQuoteLine = {
   description: string;
   detail: string;
   amount: number;
+  drawings?: FurnitureDrawings;
 };
 
 export type ClientQuoteTotals = {
@@ -179,6 +192,7 @@ export function computeClientQuote(input: {
       description: f.description,
       detail: f.detail,
       amount: roundMoney((f.materialsCost + fLabor) * (1 + settings.marginPct)),
+      ...(f.drawings && { drawings: f.drawings }),
     };
   });
   const linesSum = lines.reduce((s, l) => s + l.amount, 0);
@@ -271,7 +285,7 @@ export type ClientQuoteDocumentStrings = Omit<
   ClientQuoteDocument,
   'lines' | 'extras' | 'subtotal' | 'discount' | 'net' | 'vat' | 'total'
 > & {
-  lines: { furnitureId: string; description: string; detail: string; amount: string }[];
+  lines: (Omit<ClientQuoteLine, 'amount'> & { amount: string })[];
   extras: { id: string; description: string; amount: string }[];
   subtotal: string;
   discount: string;
@@ -347,6 +361,7 @@ export function buildClientQuotePreview(input: {
       detail: furnitureQuoteDetail(mod, catalog),
       materialsCost: calculateFurnitureCost(mod, catalog).total,
       laborMinutes: furnitureLaborMinutes(estimate, override),
+      drawings: furnitureDrawings(mod, catalog, settings.drawings),
     };
   });
   const totals = computeClientQuote({ furniture, settings });

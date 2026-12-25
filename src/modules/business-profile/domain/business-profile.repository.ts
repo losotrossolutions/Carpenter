@@ -1,3 +1,4 @@
+import type { QuoteDrawingsSetting } from '@core/furnitureDrawing';
 import { BusinessProfile } from '@prisma/client';
 
 /** Campos editables del perfil del taller; null borra un texto opcional. */
@@ -17,6 +18,7 @@ export type UpdateBusinessProfileData = {
   validityDays?: number;
   paymentTerms?: string | null;
   deliveryTerms?: string | null;
+  quoteDrawings?: QuoteDrawingsSetting;
 };
 
 export abstract class BusinessProfileRepository {

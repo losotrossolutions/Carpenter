@@ -78,6 +78,7 @@ export function ProjectQuotePage() {
             validityDays: profile.validityDays,
             paymentTerms: profile.paymentTerms,
             deliveryTerms: profile.deliveryTerms,
+            drawings: profile.quoteDrawings,
           }
         : null,
     [profile],

@@ -27,6 +27,7 @@ export function materialsToCatalog(materials: readonly Material[]): BoardMateria
     boardLengthM: Math.max(m.boardWidth, m.boardHeight),
     boardWidthM: Math.min(m.boardWidth, m.boardHeight),
     hasGrain: m.hasGrain,
+    color: m.color,
   }));
 }
 

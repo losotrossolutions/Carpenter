@@ -64,6 +64,15 @@ describe('UpdateBusinessProfileDto', () => {
     expect(await errorsOf({ deliveryTerms: 'a'.repeat(2001) })).toEqual(['deliveryTerms']);
   });
 
+  it('quoteDrawings: acepta none, elevation y both; rechaza otro texto y null', async () => {
+    for (const quoteDrawings of ['none', 'elevation', 'both']) {
+      expect(await errorsOf({ quoteDrawings })).toEqual([]);
+    }
+    expect(await errorsOf({ quoteDrawings: 'perspective' })).toEqual(['quoteDrawings']);
+    expect(await errorsOf({ quoteDrawings: '' })).toEqual(['quoteDrawings']);
+    expect(await errorsOf({ quoteDrawings: null })).toEqual(['quoteDrawings']);
+  });
+
   it('rechaza null en campos obligatorios', async () => {
     expect(await errorsOf({ name: null })).toEqual(['name']);
     expect(await errorsOf({ marginPct: null })).toEqual(['marginPct']);

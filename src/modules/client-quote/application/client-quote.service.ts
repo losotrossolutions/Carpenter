@@ -18,6 +18,7 @@ import type {
   LaborRates,
   QuoteSettings,
 } from '@core/clientQuote';
+import { furnitureDrawings, isQuoteDrawingsSetting } from '@core/furnitureDrawing';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { BusinessProfileService } from '../../business-profile/application/business-profile.service';
 import {
@@ -132,6 +133,7 @@ export class ClientQuoteService {
       validityDays: profile.validityDays,
       paymentTerms: profile.paymentTerms,
       deliveryTerms: profile.deliveryTerms,
+      drawings: isQuoteDrawingsSetting(profile.quoteDrawings) ? profile.quoteDrawings : 'both',
     };
     const settings = resolveQuoteSettings(
       project.quoteSettings as unknown as QuoteSettings | null,
@@ -157,6 +159,7 @@ export class ClientQuoteService {
           override !== null
             ? new Prisma.Decimal(override)
             : laborMinutesDecimal(estimate, rates),
+        drawings: furnitureDrawings(mod, catalog, settings.drawings),
       };
     });
     const totals = computeClientQuoteDecimal({ furniture, settings });

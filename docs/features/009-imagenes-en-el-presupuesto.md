@@ -117,23 +117,50 @@ desempata la suma de las coordenadas del centro (menor primero).
 Mueble de referencia: el bajo de la spec 007 (0,60 × 0,80 × 0,50, dos vanos de 0,30 con puerta
 izquierda y derecha, trasera en ranura).
 
-- [ ] La vista de frente tiene los textos `600`, `800`, `300`, `300` y `Prof. 500`, el contorno del
+- [x] La vista de frente tiene los textos `600`, `800`, `300`, `300` y `Prof. 500`, el contorno del
       cuerpo, dos frentes y cuatro líneas de trazos; en la puerta izquierda los vértices están en
       el canto izquierdo.
-- [ ] Un mueble de un solo vano no tiene cadena de anchos de vano.
-- [ ] En un vano abierto con una balda se ve la balda; detrás de una puerta, no.
-- [ ] La vista isométrica del mueble de referencia tiene 24 polígonos (8 piezas × 3 caras) y este
+- [x] Un mueble de un solo vano no tiene cadena de anchos de vano.
+- [x] En un vano abierto con una balda se ve la balda; detrás de una puerta, no.
+- [x] La vista isométrica del mueble de referencia tiene 24 polígonos (8 piezas × 3 caras) y este
       orden: lateral I, base, fondo, tabique, tapa, puerta izquierda, lateral D y puerta derecha.
       Cada puerta va después del tabique, la base y la tapa.
-- [ ] Con una cajonera, la isométrica no tiene las piezas de las cajas.
-- [ ] Ningún SVG contiene el nombre del mueble, del proyecto ni del material, aunque tengan `<`,
+- [x] Con una cajonera, la isométrica no tiene las piezas de las cajas.
+- [x] Ningún SVG contiene el nombre del mueble, del proyecto ni del material, aunque tengan `<`,
       `&` o comillas.
-- [ ] El color de los frentes es el `color` de su material; sin `color`, el de `tintForRole`.
-- [ ] Con `drawings: 'none'` las líneas no tienen dibujos; con `'elevation'`, solo la vista de
+- [x] El color de los frentes es el `color` de su material; sin `color`, el de `tintForRole`.
+- [x] Con `drawings: 'none'` las líneas no tienen dibujos; con `'elevation'`, solo la vista de
       frente; sin ajuste en el proyecto, manda el del taller (por defecto `both`).
-- [ ] El emitido guarda los dibujos y no cambian si después se modifica el mueble.
-- [ ] Un SVG de un mueble de hasta 40 piezas pesa menos de 30 KB.
-- [ ] La vista previa del frontend y la API dan los mismos SVG para el mismo mueble.
+- [x] El emitido guarda los dibujos y no cambian si después se modifica el mueble.
+- [x] Un SVG de un mueble de hasta 40 piezas pesa menos de 30 KB.
+- [x] La vista previa del frontend y la API dan los mismos SVG para el mismo mueble.
+
+### Notas de la implementación (A)
+
+- Archivos: `shared/furniture-core/src/furnitureDrawing.ts` (dibujos, `QUOTE_DRAWINGS_SETTINGS` e
+  `isQuoteDrawingsSetting`; no importa `clientQuote.ts`), `clientQuote.ts`,
+  `quote/domain/client-quote.ts`, `client-quote.service.ts`, los DTOs del taller y de
+  `quoteSettings` y la migración `quote_drawings`.
+- Al SVG solo llegan colores hex (`#rgb` o `#rrggbb`): `Material.color`, si no `tintForRole` y si no
+  un gris fijo. `color` y `frameColor` son texto del usuario y así no entran en un atributo.
+- El SVG no lleva ids, clases ni títulos, tampoco los ids de panel (los de vano los genera el
+  cliente).
+- En la vista de frente las baldas y los tabiques se recortan contra las zonas de frente y solo se
+  dibujan los tramos a la vista; no se pinta encima de lo oculto.
+- El lado de las bisagras sale de `doorHingeSide` (`fronts.ts`).
+- `isometricPaintOrder(mod, catalog)` (exportada) da las piezas en orden de pintado: entre las que
+  están listas va primero la de menor suma de coordenadas del centro, que también rompe los ciclos.
+  Cada pieza es un `<g>` con tres `<polygon>`.
+- Desvío del orden de pintado: `sep(A, B)` solo se aplica a los pares cuyas siluetas se pisan en
+  pantalla (se cruzan los intervalos de `y − z`, `x − z` y `x − y`). Sobre todos los pares da ciclos
+  entre piezas que ni se tocan en el dibujo, y romperlos pintaba piezas de atrás encima de las de
+  adelante (cajonera, baldas en vanos abiertos).
+- Con `'none'` la línea no tiene la clave `drawings`, igual que un emitido anterior. El backend toma
+  como `'both'` un `quoteDrawings` desconocido.
+- En el frontend, la parte A solo suma `BusinessProfile.quoteDrawings` al tipo y `drawings` a los
+  valores del taller de `ProjectQuotePage`; la pantalla es de la parte B.
+- **Cómo se probó**: `npm test` (los SVG leídos con `@xmldom/xmldom`), `npm run build` en la raíz y
+  en `frontend/`. Los dibujos no se revisaron a la vista en pantalla ni impresos.
 
 ## Parte B · Pantalla e impresión
 

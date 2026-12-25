@@ -75,6 +75,16 @@ describe('UpdateProjectDto: cliente y ajustes del presupuesto', () => {
     ).resolves.toBeDefined();
   });
 
+  it('quoteSettings.drawings: acepta none, elevation, both y null; rechaza otro valor', async () => {
+    for (const drawings of ['none', 'elevation', 'both', null]) {
+      const out = (await update({ quoteSettings: { drawings } })) as UpdateProjectDto;
+      expect(out.quoteSettings?.drawings).toBe(drawings);
+    }
+    await expect(update({ quoteSettings: { drawings: 'perspective' } })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
   it('rechaza quoteSettings null', async () => {
     await expect(update({ quoteSettings: null })).rejects.toBeInstanceOf(BadRequestException);
   });

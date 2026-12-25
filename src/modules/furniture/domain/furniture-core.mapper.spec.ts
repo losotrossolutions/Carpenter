@@ -1,6 +1,11 @@
 import type { Furniture, Hardware, Material } from '@prisma/client';
 import { DEFAULT_CONSTRUCTION } from '@core/types';
-import { furnitureToCoreModule, hardwareToCatalog, materialsToCatalog } from './furniture-core.mapper';
+import {
+  furnitureToCoreModule,
+  hardwareToCatalog,
+  materialsToCatalog,
+  toFurnitureCatalog,
+} from './furniture-core.mapper';
 
 const MAT_A = '33333333-3333-4333-8333-333333333333';
 
@@ -57,6 +62,20 @@ describe('furniture-core.mapper', () => {
         hasGrain: true,
       },
     ]);
+  });
+
+  it('toFurnitureCatalog pasa el color del material al tablero', () => {
+    const material = {
+      id: MAT_A,
+      name: 'Melamina',
+      thickness: 0.018,
+      price: '1',
+      boardWidth: 1.83,
+      boardHeight: 2.75,
+      hasGrain: false,
+      color: '#d9c7a3',
+    } as unknown as Material;
+    expect(toFurnitureCatalog([material], []).boards[0].color).toBe('#d9c7a3');
   });
 
   it('una fila vieja sin construction recibe la de por defecto', () => {

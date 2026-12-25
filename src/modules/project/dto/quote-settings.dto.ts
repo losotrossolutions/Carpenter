@@ -1,8 +1,10 @@
 import { QUOTE_LIMITS } from '@core/clientQuote';
+import { QUOTE_DRAWINGS_SETTINGS, type QuoteDrawingsSetting } from '@core/furnitureDrawing';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -82,4 +84,8 @@ export class QuoteSettingsDto {
   @ValidateNested({ each: true })
   @Type(() => QuoteExtraDto)
   extras?: QuoteExtraDto[];
+
+  @IsOptional()
+  @IsIn(QUOTE_DRAWINGS_SETTINGS)
+  drawings?: QuoteDrawingsSetting | null;
 }

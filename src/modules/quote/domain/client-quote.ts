@@ -7,6 +7,7 @@ import type {
   QuoteExtra,
   ResolvedQuoteSettings,
 } from '@core/clientQuote';
+import type { FurnitureDrawings } from '@core/furnitureDrawing';
 
 const ROUND = Prisma.Decimal.ROUND_HALF_UP;
 
@@ -22,6 +23,8 @@ export type ClientQuoteFurnitureInputDecimal = {
   /** Materials cost, unrounded. */
   materialsCost: Prisma.Decimal;
   laborMinutes: Prisma.Decimal;
+  /** Absent when the quote has no drawings. */
+  drawings?: FurnitureDrawings;
 };
 
 export type ClientQuoteLineDecimal = {
@@ -29,6 +32,7 @@ export type ClientQuoteLineDecimal = {
   description: string;
   detail: string;
   amount: Prisma.Decimal;
+  drawings?: FurnitureDrawings;
 };
 
 export type ClientQuoteTotalsDecimal = {
@@ -79,6 +83,7 @@ export function computeClientQuoteDecimal(input: {
       description: f.description,
       detail: f.detail,
       amount: money(f.materialsCost.add(fLabor).mul(margin)),
+      ...(f.drawings && { drawings: f.drawings }),
     };
   });
   const linesSum = lines.reduce((s, l) => s.add(l.amount), new Prisma.Decimal(0));
