@@ -1,6 +1,7 @@
 import { resolveConstruction } from './construction';
-import { frontPanelId, hingeCount } from './fronts';
+import { doorHingeSide, hingeCount } from './fronts';
 import { buildFurniturePanels, type PanelRole, type PanelSpec } from './geometry';
+import { HINGE_CUP } from './machining';
 import { resolveBoardMaterialId } from './materials';
 import { resolvePanelEdges } from './edges';
 import { EDGE_SIDES, type EdgeSide, type FurnitureCatalog, type FurnitureModule } from './types';
@@ -111,18 +112,6 @@ function mmText(m: number): string {
   return String(Math.round(m * 1e4) / 10).replace('.', ',');
 }
 
-/** Lado de las bisagras de una puerta (`izquierdo` / `derecho`) según su id de pieza. */
-function hingeSideText(mod: FurnitureModule, panelId: string): 'izquierdo' | 'derecho' {
-  if (panelId.endsWith('-r')) return 'derecho';
-  if (panelId.endsWith('-l')) return 'izquierdo';
-  for (const c of mod.compartments) {
-    const zones = mod.fronts?.[c.id] ?? [];
-    const n = zones.findIndex((_, i) => frontPanelId(c.id, i) === panelId);
-    if (n >= 0) return zones[n].hinge === 'right' ? 'derecho' : 'izquierdo';
-  }
-  return 'izquierdo';
-}
-
 /**
  * Despiece del mueble: una pieza por panel, sin los volúmenes de picking (`compartmentHit`).
  * Los ejes de espesor, largo y ancho dependen del rol (ver `CutPiece`). La medida de corte
@@ -151,9 +140,9 @@ export function buildCutList(mod: FurnitureModule, catalog: FurnitureCatalog): C
     const notes = grooved ? [grooveNote] : [];
     if (p.role === 'door') {
       // Alto del frente = ancho de pieza (eje Y). La hoja -l bisagra a la izquierda y la -r a la derecha.
-      const side = hingeSideText(mod, p.id);
+      const side = doorHingeSide(mod, p.id) === 'right' ? 'derecho' : 'izquierdo';
       notes.push(
-        `Perforación bisagra Ø35 mm a 22 mm del canto (×${hingeCount(finishedWidthM)}), lado ${side}`,
+        `Perforación bisagra Ø${mmText(HINGE_CUP.diameterM)} mm a ${mmText(HINGE_CUP.edgeDistanceM)} mm del canto (×${hingeCount(finishedWidthM)}), lado ${side}`,
       );
     }
     const materialId = resolveBoardMaterialId(mod, p, catalog);

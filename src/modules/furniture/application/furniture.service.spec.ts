@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { DEFAULT_CONSTRUCTION } from '@core/types';
+import { unzipSync } from 'fflate';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { FurnitureRepository } from '../domain/furniture.repository';
 import { CreateFurnitureDto } from '../dto/create-furniture.dto';
@@ -841,6 +842,38 @@ describe('FurnitureService', () => {
           sheetIndex: 1,
           sheetCount: 1,
         }),
+      );
+    });
+  });
+
+  describe('getProjectCncExport', () => {
+    it('responde 404 si el proyecto no existe', async () => {
+      const { service } = setup({ project: false });
+      await expect(service.getProjectCncExport(PROJECT_ID)).rejects.toThrow(
+        new NotFoundException(`Project with id ${PROJECT_ID} not found`),
+      );
+    });
+
+    it('responde 400 si el proyecto no tiene muebles', async () => {
+      const { service } = setup({});
+      await expect(service.getProjectCncExport(PROJECT_ID)).rejects.toThrow(
+        new BadRequestException('Project has no furniture'),
+      );
+    });
+
+    it('arma el ZIP con LEEME, una placa por placa y una pieza por pieza', async () => {
+      const { service, repository } = setup({ materials: [MATERIAL_ID] });
+      repository.findAllByProject.mockResolvedValue([existingRow()]);
+      const { fileName, data } = await service.getProjectCncExport(PROJECT_ID);
+      const { groups } = await service.getProjectCutLayout(PROJECT_ID);
+      const names = Object.keys(unzipSync(data));
+      expect(fileName).toBe('cocina-cnc.zip');
+      expect(names).toContain('LEEME.txt');
+      expect(names.filter((n) => n.startsWith('placas/'))).toHaveLength(
+        groups.reduce((n, g) => n + g.sheets.length, 0),
+      );
+      expect(names.filter((n) => n.startsWith('piezas/'))).toHaveLength(
+        groups.reduce((n, g) => n + Object.keys(g.pieceNumbers).length, 0),
       );
     });
   });

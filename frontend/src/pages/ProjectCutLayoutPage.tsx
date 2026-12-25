@@ -12,6 +12,7 @@ import {
   sameSettingM,
   type CutSettingKey,
 } from '@/lib/cutLayoutSettings';
+import { downloadBlob } from '@/lib/fileDownload';
 import { formatArs } from '@/lib/formatMoney';
 import * as api from '@/services/api';
 import type { Material, ProjectCutLayout, ProjectCutLayoutGroup } from '@/services/types';
@@ -68,6 +69,8 @@ export function ProjectCutLayoutPage() {
   });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<CutSettingKey, string>>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const today = useMemo(() => new Date(), []);
   const requestSeq = useRef(0);
 
@@ -141,6 +144,26 @@ export function ProjectCutLayoutPage() {
     }
   };
 
+  /** Descarga el ZIP de DXF, con lo pendiente del editor ya guardado. */
+  const exportCnc = async () => {
+    if (!projectId || exporting) return;
+    setExportError(null);
+    setExporting(true);
+    try {
+      await flushFurnitureSaves();
+      // El flush no rechaza: un guardado fallido solo se ve en el estado de la cola.
+      if (useAppStore.getState().furnitureSave.status === 'error') {
+        throw new Error('No se pudieron guardar los cambios. Reintentá antes de exportar.');
+      }
+      const { blob, fileName } = await api.exportProjectCnc(projectId);
+      downloadBlob(fileName, blob);
+    } catch (e) {
+      setExportError(errorText(e, 'No se pudo exportar para CNC.'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   if (!projectId) {
     return <p className="p-8 text-center text-sm text-ink-muted">Proyecto no válido.</p>;
   }
@@ -187,7 +210,19 @@ export function ProjectCutLayoutPage() {
         >
           Etiquetas
         </Link>
+        <Button
+          variant="ghost"
+          disabled={exporting || status !== 'idle' || groups.length === 0}
+          onClick={() => void exportCnc()}
+        >
+          Exportar CNC (DXF)
+        </Button>
       </div>
+      {exportError ? (
+        <p role="alert" className="mb-4 text-sm text-red-600 print:hidden" data-cnc-export-error>
+          {exportError}
+        </p>
+      ) : null}
 
       <header className="mb-3 border-b border-black pb-3">
         <h1 className="text-xl font-semibold">Plan de corte · {data.projectName}</h1>

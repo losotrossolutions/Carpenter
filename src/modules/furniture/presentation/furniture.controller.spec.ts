@@ -1,5 +1,6 @@
 import { INestApplication, Module, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { AddressInfo } from 'net';
 import { FurnitureService } from '../application/furniture.service';
 import { FurnitureController } from './furniture.controller';
@@ -15,6 +16,10 @@ describe('FurnitureController (orden de rutas)', () => {
     getProjectLabels: jest.fn().mockResolvedValue({ projectName: 'Cocina', labels: [] }),
     findOne: jest.fn(),
     findAllByProject: jest.fn().mockResolvedValue([]),
+    getProjectCncExport: jest.fn().mockResolvedValue({
+      fileName: 'cocina-cnc.zip',
+      data: zipSync({ 'LEEME.txt': strToU8('hola') }),
+    }),
   };
 
   beforeAll(async () => {
@@ -63,6 +68,20 @@ describe('FurnitureController (orden de rutas)', () => {
     expect((await fetch(`${baseUrl}/furniture/labels?projectId=abc`)).status).toBe(400);
     expect((await fetch(`${baseUrl}/furniture/labels`)).status).toBe(400);
     expect(service.getProjectLabels).toHaveBeenCalledTimes(1);
+  });
+
+  it('GET /furniture/cnc-export descarga el ZIP y no cae en :id', async () => {
+    const res = await fetch(`${baseUrl}/furniture/cnc-export?projectId=${PROJECT_ID}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/zip');
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="cocina-cnc.zip"');
+    const files = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    expect(strFromU8(files['LEEME.txt'])).toBe('hola');
+    expect(service.getProjectCncExport).toHaveBeenCalledWith(PROJECT_ID);
+    expect(service.findOne).not.toHaveBeenCalled();
+    expect((await fetch(`${baseUrl}/furniture/cnc-export?projectId=abc`)).status).toBe(400);
+    expect((await fetch(`${baseUrl}/furniture/cnc-export`)).status).toBe(400);
+    expect(service.getProjectCncExport).toHaveBeenCalledTimes(1);
   });
 
   it('responde 400 si projectId no es un UUID o falta', async () => {

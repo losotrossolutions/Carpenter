@@ -9,7 +9,8 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   app.useBodyParser('json', { limit: '1mb' });
   app.useBodyParser('urlencoded', { extended: true, limit: '1mb' });
-  app.enableCors({ origin: true });
+  // Content-Disposition expuesto para que el frontend lea el nombre del ZIP de CNC.
+  app.enableCors({ origin: true, exposedHeaders: ['Content-Disposition'] });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

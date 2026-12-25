@@ -456,6 +456,24 @@ describe('furnitureWarnings', () => {
     expect(furnitureWarnings(justo)).toEqual([]);
   });
 
+  it('avisa de una puerta de menos de 100 mm de alto, simple o doble, y no de una de 100 mm', () => {
+    const conZona = (alto: number, hinge: FrontZone['hinge']) =>
+      referencia({
+        fronts: { c1: [puerta('a', alto, hinge), { id: 'b', height: 0.8 - alto, kind: 'open' }] },
+      });
+    for (const hinge of ['left', 'double'] as const) {
+      expect(furnitureWarnings(conZona(0.102, hinge))).toEqual([
+        {
+          code: 'short-door',
+          message: 'La puerta mide menos de 100 mm de alto: no lleva bisagras.',
+          panelId: hinge === 'double' ? 'front-c1-z0-l' : 'front-c1-z0',
+          compartmentId: 'c1',
+        },
+      ]);
+      expect(furnitureWarnings(conZona(0.103, hinge))).toEqual([]);
+    }
+  });
+
   it('no avisa de puertas dobles y numera los vanos desde 1', () => {
     const doble = referencia({
       width: 1.2,

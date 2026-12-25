@@ -1,6 +1,6 @@
 # 007 · Etiquetas y exportación a CNC
 
-- **Estado:** Parte A implementada (falta la parte B, mecanizados y DXF)
+- **Estado:** Implementada
 - **Prioridad:** 7 (el plan de corte ya numera las piezas, pero en el taller no hay forma de saber
   qué pieza es cada una después de cortar, ni de mandar las perforaciones a una máquina)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/007-etiquetas-cnc`):
@@ -177,8 +177,9 @@ defecto. Catálogo: "Fibrofácil blanco 3 mm" (2,60 × 1,83) y "Melamina blanca"
 - [x] Una pieza que no entra en ninguna placa sale al final de su material con "Sin placa".
 - [x] Con dos muebles sin nombre del mismo tipo, las etiquetas dicen "Mueble bajo 1" y
       "Mueble bajo 2", como el plan de corte.
-- [ ] Impresa en A4 a escala 100 %, cada etiqueta cae dentro de su recuadro de 70 × 37 mm (probarlo
-      una vez en papel, o al menos en la vista previa de impresión del navegador).
+- [x] Impresa en A4 a escala 100 %, cada etiqueta cae dentro de su recuadro de 70 × 37 mm (probarlo
+      una vez en papel, o al menos en la vista previa de impresión del navegador). Verificado por el
+      usuario en la vista previa de impresión de Chromium.
 - [x] `GET /furniture/labels` responde 404 con un proyecto inexistente y `labels: []` sin muebles.
 
 ### Notas de la implementación (A)
@@ -195,14 +196,13 @@ defecto. Catálogo: "Fibrofácil blanco 3 mm" (2,60 × 1,83) y "Melamina blanca"
 - El backend comparte la carga de proyecto, muebles, catálogo y plan entre `cut-layout` y `labels`.
 - El formato y la posición inicial se guardan en `localStorage` (`carpenter:label-settings`); un
   valor inválido vuelve al defecto.
-- El criterio de la impresión en A4 queda sin marcar: falta probarlo en papel o en la vista previa
-  del navegador.
+- La impresión en A4 la verificó el usuario en la vista previa de impresión de Chromium.
 - **Cómo se probó**: `GET /furniture/labels` se llamó contra una base temporal de Postgres con el
   seed y el mueble de referencia: 8 etiquetas, `1-1` el fondo, puerta izquierda `2-7` y derecha
   `2-6` (corte 293 × 793, final 297 × 797, PVC 2 mm en los cuatro lados), laterales 800 × 498 con
   canto en `L1` y la nota de la ranura; `labels: []` sin muebles y 404 con un proyecto inexistente.
-  La página (`/etiquetas`, botones, filtros, `localStorage`, la vista de cada etiqueta) y la vista
-  previa de impresión en A4 y en rollo no se probaron en el navegador.
+  Fuera de la impresión en A4, los controles de la página (`/etiquetas`: botones, filtros,
+  `localStorage`) y la vista previa del rollo no se probaron en el navegador.
 
 ## Parte B · Mecanizados y exportación DXF
 
@@ -330,25 +330,44 @@ se deshabilita; un error se muestra como los demás de la página.
 
 Con el mueble de referencia de la parte A (todo en mm, sobre la pieza cortada):
 
-- [ ] Puerta izquierda (`2-7`, 293 × 793): `mirrored`, dos taladros Ø35 de 13 mm en (273; 98) y
+- [x] Puerta izquierda (`2-7`, 293 × 793): `mirrored`, dos taladros Ø35 de 13 mm en (273; 98) y
       (273; 695).
-- [ ] Puerta derecha (`2-6`): taladros en (20; 98) y (20; 695).
-- [ ] Laterales, base y tapa: una ranura de `y` 480 a 483 en todo el largo (800 en laterales, 564 en
+- [x] Puerta derecha (`2-6`): taladros en (20; 98) y (20; 695).
+- [x] Laterales, base y tapa: una ranura de `y` 480 a 483 en todo el largo (800 en laterales, 564 en
       base y tapa), en la capa `RANURA_A3_P8`. El tabique y el fondo no tienen mecanizados.
-- [ ] En `placas/2-melamina-blanca-placa-1.dxf`, la puerta izquierda (colocada en 512; 10 sin rotar)
+- [x] En `placas/2-melamina-blanca-placa-1.dxf`, la puerta izquierda (colocada en 512; 10 sin rotar)
       tiene sus taladros en (785; 108) y (785; 705), y la ranura del lateral izquierdo (colocado en
       10; 10 y rotado) va de x 25 a 28 y de y 10 a 810.
-- [ ] Una puerta de 1,20 m de alto final lleva 3 cazoletas, a 100, 600 y 1100 mm del borde inferior
+- [x] Una puerta de 1,20 m de alto final lleva 3 cazoletas, a 100, 600 y 1100 mm del borde inferior
       terminado; una de 0,30 m, 2 cazoletas a 75 y 225 mm; una de menos de 100 mm, ninguna y el
       aviso.
-- [ ] Con trasera clavada no hay ranuras; con PVC 0,4 mm sin `discount`, la cazoleta queda a 22 mm
+- [x] Con trasera clavada no hay ranuras; con PVC 0,4 mm sin `discount`, la cazoleta queda a 22 mm
       del canto de la pieza cortada.
 - [ ] Cada DXF se lee sin errores con `dxf-parser` (en los tests) y en un visor (LibreCAD o el CAM
       del taller), con las medidas correctas; probarlo una vez a mano.
-- [ ] `GET /furniture/cnc-export` responde 404 con un proyecto inexistente y 400 sin muebles; el
+- [x] `GET /furniture/cnc-export` responde 404 con un proyecto inexistente y 400 sin muebles; el
       ZIP tiene `LEEME.txt`, una placa por placa del plan y una pieza por pieza.
-- [ ] La nota "Perforación bisagra Ø35 mm a 22 mm del canto (×2), lado izquierdo" del despiece no
+- [x] La nota "Perforación bisagra Ø35 mm a 22 mm del canto (×2), lado izquierdo" del despiece no
       cambia.
+
+### Notas de la implementación (B)
+
+- El lado de la bisagra (hoja `-l`/`-r` o `zone.hinge`) sale de `doorHingeSide`, en `fronts.ts`: lo
+  usan la nota del despiece y la X de las cazoletas.
+- Por debajo de 100 mm la puerta (simple o doble) no lleva cazoletas en el DXF y sale el aviso
+  `short-door`. La nota del despiece y `hardwareList` no cambian.
+- El DXF lleva `HEADER`, `TABLES` (tabla `LAYER` con las capas usadas), `ENTITIES` y `EOF`. Los
+  `TEXT` miden 10 mm y van a 10 mm de la esquina de la pieza: código y rótulo en el archivo de
+  pieza, solo el código en el de placa (`sheetToDxf` no recibe nombres). Van sin tildes.
+- El ZIP (nombres, `LEEME.txt` y `zipSync`) se arma en `furniture/domain/cnc-export.ts`. `main.ts`
+  expone `Content-Disposition` en CORS para que el frontend lea el nombre.
+- En el frontend, `lib/fileDownload.ts` descarga el archivo (también el CSV) y, si la API responde
+  un error como `Blob`, se muestra su mensaje.
+- El criterio de leer cada DXF queda sin marcar: con `dxf-parser` se prueba en Jest, pero falta
+  abrir una placa y una pieza en LibreCAD o en el CAM del taller.
+- **Cómo se probó**: `npm test` (mecanizados, DXF leídos con `dxf-parser`, ZIP abierto con
+  `unzipSync`, 404, 400 y cabeceras), `npm run build` en la raíz y en `frontend/`. El botón
+  "Exportar CNC (DXF)" no se probó en el navegador.
 
 ## Tests
 
