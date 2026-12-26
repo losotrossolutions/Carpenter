@@ -1,6 +1,6 @@
 # 010 · Pedido de materiales
 
-- **Estado:** Lista para implementar
+- **Estado:** Parte A implementada (falta la B)
 - **Prioridad:** 10 (el taller ya sabe qué cortar y cuánto cobrar, pero arma a mano qué tiene que
   comprar y a quién)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/010-pedido`):
@@ -246,33 +246,46 @@ en ranura de Fibrofácil blanco 3 mm (placa 2,60 × 1,83 m, ARS 9.000 por m²) y
 La melamina, el fibrofácil y el PVC son de "Maderera Sur"; la bisagra y las correderas, de
 "Herrajes Norte". La manija no tiene proveedor.
 
-- [ ] Maderera Sur: Melamina blanca, 3 placas a ARS 120.780,00 = 362.340,00; Fibrofácil, 1 placa a
-      42.822,00; PVC 2 mm, 32,644 m necesarios, 1 rollo de 50 m a 60.000,00. Subtotal 465.162,00.
-- [ ] Herrajes Norte: Bisagra, 8 necesarias, 1 caja de 10 a 18.000,00; Corredera 500, 3 pares a
+- [x] Maderera Sur: Fibrofácil, 1 placa a 42.822,00; Melamina blanca, 3 placas a ARS 120.780,00 =
+      362.340,00; PVC 2 mm, 32,644 m necesarios, 1 rollo de 50 m a 60.000,00. Subtotal 465.162,00.
+- [x] Herrajes Norte: Bisagra, 8 necesarias, 1 caja de 10 a 18.000,00; Corredera 500, 3 pares a
       9.500,00 = 28.500,00. Subtotal 46.500,00.
-- [ ] Sin proveedor (al final): Manija, 6 u. a 2.500,00 = 15.000,00. Total del pedido 526.662,00.
-- [ ] Sin rollo, el PVC son 33 m a 1.200,00 = 39.600,00; sin caja, la bisagra son 8 u. a
+- [x] Sin proveedor (al final): Manija, 6 u. a 2.500,00 = 15.000,00. Total del pedido 526.662,00.
+- [x] Sin rollo, el PVC son 33 m a 1.200,00 = 39.600,00; sin caja, la bisagra son 8 u. a
       1.800,00 = 14.400,00.
-- [ ] Una pieza más grande que la placa no se cuenta y su línea lleva `unplacedPieces` 1; si todas
+- [x] Una pieza más grande que la placa no se cuenta y su línea lleva `unplacedPieces` 1; si todas
       las piezas de un tablero son así, la línea va con 0 placas.
-- [ ] Borrar un proveedor deja sus ítems con `supplierId` `null` (204) y el pedido los pasa a
+- [x] Borrar un proveedor deja sus ítems con `supplierId` `null` (204) y el pedido los pasa a
       "Sin proveedor".
-- [ ] `POST /materials` con un `supplierId` inexistente responde 400; `packQty` 0 o 2,5 responde
+- [x] `POST /materials` con un `supplierId` inexistente responde 400; `packQty` 0 o 2,5 responde
       400; `rollLengthM` 0,5 responde 400.
-- [ ] Un proyecto sin muebles responde `groups: []`, `total` "0.00" y `furnitureCount` 0.
-- [ ] Con la melamina con código `MB18`, el taller "Carpintería Ejemplo" y el proyecto "Cocina",
+- [x] Un proyecto sin muebles responde `groups: []`, `total` "0.00" y `furnitureCount` 0.
+- [x] Con la melamina con código `MB18`, el taller "Carpintería Ejemplo" y el proyecto "Cocina",
       `purchaseOrderMessage` del grupo de Maderera Sur da exactamente:
 
       ```
       Hola, te paso un pedido de Carpintería Ejemplo para Cocina:
 
-      - 3 placas Melamina blanca (2750 × 1830 × 18 mm) · cód. MB18
       - 1 placa Fibrofácil blanco 3 mm (2600 × 1830 × 3 mm)
+      - 3 placas Melamina blanca (2750 × 1830 × 18 mm) · cód. MB18
       - 1 rollo PVC 2 mm blanco (50 m)
 
       Gracias.
       ```
-- [ ] El CSV pasa las mismas pruebas de inyección de fórmulas que `cutListToCsv`.
+- [x] El CSV pasa las mismas pruebas de inyección de fórmulas que `cutListToCsv`.
+
+### Notas de la implementación (A)
+
+- Los tableros de cada proveedor van en el orden del plan de corte (por nombre), así que la lista de
+  referencia y el mensaje exacto quedaron como Fibrofácil, Melamina, PVC. Ningún número cambió.
+- Los grupos van por nombre de proveedor: en el proyecto de referencia, "Herrajes Norte" sale antes
+  que "Maderera Sur" y "Sin proveedor" al final. Los criterios no fijan el orden entre los dos
+  proveedores.
+- `purchaseOrderMessage` omite las líneas con `buyQty` 0 (un tablero sin placas porque ninguna de
+  sus piezas entra), algo que la spec no definía. En el documento y en el CSV la línea sigue, con su
+  `unplacedPieces`.
+- El trabajo está en la rama `feat/spec_010_parte_a_proveedores_unidades_de_compra_mo`, elegida por
+  el usuario en lugar de `feat/010-pedido`.
 
 ## Parte B · Pantalla, impresión y exportación
 
