@@ -1,6 +1,6 @@
 # 011 · Stock de placas y retazos
 
-- **Estado:** Parte A implementada; falta la parte B
+- **Estado:** Implementada
 - **Prioridad:** 11 (el pedido compra todo como si el depósito estuviera vacío, y los retazos que
   sobran de un trabajo no se vuelven a usar)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/011-stock`):
@@ -339,11 +339,35 @@ descuento respondieron 409.
 
 ### Criterios de aceptación (B)
 
-- [ ] Con el caso de referencia, el plan muestra los 5 tableros de melamina con su origen y el
+- [x] Con el caso de referencia, el plan muestra los 5 tableros de melamina con su origen y el
       pedido los importes de la parte A.
-- [ ] Descontar con el sobrante marcado lo crea en `/stock`, y deshacer lo quita.
-- [ ] Apagar `useStock` vuelve el plan a las 3 placas nuevas de siempre.
-- [ ] Una nota de retazo con `<`, `&` o comillas sale como texto.
+- [x] Descontar con el sobrante marcado lo crea en `/stock`, y deshacer lo quita.
+- [x] Apagar `useStock` vuelve el plan a las 3 placas nuevas de siempre.
+- [x] Una nota de retazo con `<`, `&` o comillas sale como texto.
+
+### Notas de la implementación (B)
+
+- La rama es `feat/spec_011_parte_b_pantallas_de_stock_de_placas_y_re`, desde `develop`.
+- El aviso de plan editado no está descrito en la spec: la foto del descuento suma `planKey`, la
+  huella del plan y del pedido (`stockPlanKey` de `@core/stock`: placas con sus piezas y
+  cantidades de tapacantos y herrajes; mover un mueble no la cambia). La página la compara con la
+  del plan y el pedido actuales. Los descuentos de la parte A no la tienen y no avisan.
+- Los sobrantes del cuadro salen de `remnantChoices` de `@core/stock`, para probarlos con Jest (el
+  frontend no tiene tests).
+- La columna «Del stock» del pedido sale solo con `useStock`: sin stock la tabla y la impresión
+  quedan como antes. El CSV y el mensaje no cambian.
+- Los metros en stock se muestran con el valor exacto (7,356), aunque la edición acepta hasta 2
+  decimales: sin editar la celda no se manda nada.
+- Con la parte B se resolvieron los dos pendientes de la spec 009: los títulos del presupuesto
+  llevan `break-after: avoid` y las cotas del frente no bajan de 2 mm impresos.
+
+Probado en el navegador (Edge sin ventana) con el caso de referencia en una base temporal
+(`carpenter_stock011b`, borrada al terminar): 5 tableros de melamina con su origen y pedido por
+215.602,00; descontar con el sobrante de 1011 × 1063 mm (PVC 7,356 m), el aviso al cambiar un
+mueble, las etiquetas con «R» y deshacer, que dejó el stock como estaba; sin `useStock`, las 3
+placas de melamina; el plan dentro del editor, igual que la página; la nota con `<b>`, `&` y
+comillas salió como texto. La prueba mostró que un retazo se dibujaba sin el borde de arriba ni el
+de abajo, y se corrigió. La impresión en papel no se probó.
 
 ## Tests
 
