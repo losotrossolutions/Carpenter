@@ -24,6 +24,17 @@ export function isQuoteDrawingsSetting(value: unknown): value is QuoteDrawingsSe
   return (QUOTE_DRAWINGS_SETTINGS as readonly unknown[]).includes(value);
 }
 
+/** Caja (mm) en la que el presupuesto muestra e imprime cada dibujo. */
+export const DRAWING_BOX_MM = { width: 45, height: 40 } as const;
+
+/** Tamaño mínimo (mm) del texto de las cotas una vez impreso en `DRAWING_BOX_MM`. */
+export const MIN_DRAWING_TEXT_MM = 2;
+
+/** Márgenes de la vista de frente, en alturas de texto; `stagger`, si los vanos van en dos filas. */
+const MARGIN_EM = { x: 10, y: 6, stagger: 1.2 } as const;
+/** Ancho aproximado de un dígito, en alturas de texto. */
+const DIGIT_EM = 0.6;
+
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 const FALLBACK_COLOR = '#999999';
 const LINE_COLOR = '#222222';
@@ -99,13 +110,39 @@ function visibleParts(piece: Box, fronts: readonly Box[], axis: 'x' | 'y'): Box[
   return visible.map((range) => ({ ...piece, [axis]: range }));
 }
 
+/**
+ * Tamaño del texto de la vista de frente, en mm del mueble: 1/25 de su lado mayor o más, para que
+ * impreso en `DRAWING_BOX_MM` no baje de `MIN_DRAWING_TEXT_MM`. Los márgenes crecen con el texto,
+ * así que sale de despejarlo de `texto × escala = mínimo`. Si la medida de algún vano no entra en
+ * su ancho, los anchos de vano se escriben alternados en dos filas.
+ */
+function elevationText(mod: FurnitureModule): { font: number; stagger: boolean } {
+  const W = mod.width * 1000;
+  const H = mod.height * 1000;
+  const min = MIN_DRAWING_TEXT_MM;
+  const fontFor = (marginY: number): number =>
+    Math.max(
+      Math.max(W, H) / 25,
+      (min * W) / (DRAWING_BOX_MM.width - min * MARGIN_EM.x),
+      (min * H) / (DRAWING_BOX_MM.height - min * marginY),
+    );
+  const font = fontFor(MARGIN_EM.y);
+  const stagger =
+    mod.compartments.length > 1 &&
+    mod.compartments.some(({ width }) => {
+      const mm = width * 1000;
+      return (String(Math.round(mm)).length + 0.5) * DIGIT_EM * font > mm;
+    });
+  return stagger ? { font: fontFor(MARGIN_EM.y + MARGIN_EM.stagger), stagger } : { font, stagger };
+}
+
 /** SVG de la vista de frente acotada, en mm (viewBox), sin width ni height. */
 export function furnitureElevationSvg(mod: FurnitureModule, catalog: FurnitureCatalog): string {
   const panels = buildFurniturePanels(mod, catalog);
   const fronts = panels.filter((p) => p.role === 'door' || p.role === 'drawerFront');
   const W = mod.width * 1000;
   const H = mod.height * 1000;
-  const font = Math.max(W, H) / 25;
+  const { font, stagger } = elevationText(mod);
   const toX = (x: number): number => (x + mod.width / 2) * 1000;
   const toY = (y: number): number => (mod.height - y) * 1000;
   const rect = (box: Box, fill: string): string =>
@@ -183,17 +220,26 @@ export function furnitureElevationSvg(mod: FurnitureModule, catalog: FurnitureCa
   // Cadena de anchos de vano arriba, sobre la grilla.
   if (mod.compartments.length > 1) {
     let from = 0;
-    for (const c of mod.compartments) {
+    mod.compartments.forEach((c, i) => {
       const to = from + c.width * 1000;
-      hDim(from, to, -font * 1.2, -font * 1.7, c.width * 1000);
+      const row = stagger && i % 2 === 1 ? MARGIN_EM.stagger : 0;
+      hDim(from, to, -font * 1.2, -font * (1.7 + row), c.width * 1000);
       from = to;
-    }
+    });
   }
   label(W + font * 0.6, H / 2, `Prof. ${Math.round(mod.depth * 1000)}`, {
     'text-anchor': 'start',
   });
 
-  const viewBox = [-font * 3, -font * 3, W + font * 10, H + font * 6].map(num).join(' ');
+  const extraY = stagger ? font * MARGIN_EM.stagger : 0;
+  const viewBox = [
+    -font * 3,
+    -font * 3 - extraY,
+    W + font * MARGIN_EM.x,
+    H + font * MARGIN_EM.y + extraY,
+  ]
+    .map(num)
+    .join(' ');
   return tag(
     'svg',
     { xmlns: 'http://www.w3.org/2000/svg', viewBox },

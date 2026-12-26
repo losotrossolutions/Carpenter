@@ -222,6 +222,9 @@ izquierda y derecha, trasera en ranura).
 - Observado en esa prueba: las cotas se leen chicas a este tamaño (sobre todo en muebles muy anchos,
   donde el dibujo queda de unos 14 mm de alto) y el título "Forma de pago" puede quedar al pie de una
   hoja con su texto en la siguiente.
+- Los dos puntos se resolvieron con la parte B de la spec 011: las cotas del frente no bajan de 2 mm
+  impresos y los títulos del documento llevan `break-after: avoid`. Los presupuestos emitidos antes
+  conservan su dibujo congelado.
 
 ## Tests
 

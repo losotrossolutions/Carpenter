@@ -1,10 +1,12 @@
 import { DOMParser } from '@xmldom/xmldom';
 import {
+  DRAWING_BOX_MM,
   furnitureDrawings,
   furnitureElevationSvg,
   furnitureIsometricSvg,
   isometricPaintOrder,
   isQuoteDrawingsSetting,
+  MIN_DRAWING_TEXT_MM,
   QUOTE_DRAWINGS_SETTINGS,
 } from './furnitureDrawing';
 import { buildFurniturePanels } from './geometry';
@@ -164,6 +166,56 @@ describe('furnitureElevationSvg (vista de frente)', () => {
     mod.construction = { ...mod.construction!, back: { ...mod.construction!.back, type: 'none' } };
     mod.hasBackPanel = false;
     expect(background(mod, catalog)).toEqual([]);
+  });
+
+  /** Tamaño (mm) del texto con el dibujo ajustado a la caja del presupuesto. */
+  const printedText = (svg: string) => {
+    const [, , w, h] = /viewBox="([^"]*)"/.exec(svg)![1].split(' ').map(Number);
+    const font = Number(/font-size="([^"]*)"/.exec(svg)![1]);
+    return font * Math.min(DRAWING_BOX_MM.width / w, DRAWING_BOX_MM.height / h);
+  };
+  /** Mueble de `count` vanos iguales, sin frentes. */
+  const conVanos = (width: number, height: number, count: number): FurnitureModule => ({
+    ...bajo(),
+    width,
+    height,
+    fronts: {},
+    compartments: Array.from({ length: count }, (_, i) => ({
+      id: `c${i + 1}`,
+      width: width / count,
+      sections: [{ id: `s${i + 1}`, height }],
+    })),
+  });
+
+  it.each([
+    ['de referencia', 0.6, 0.8, 2],
+    ['muy ancho', 3.6, 0.8, 4],
+    ['muy ancho y bajo', 2.4, 0.4, 8],
+    ['muy alto', 0.4, 2.4, 1],
+  ])('impreso, el texto de un mueble %s no baja de 2 mm', (_, width, height, count) => {
+    const svg = furnitureElevationSvg(conVanos(width, height, count), CATALOG);
+    expect(printedText(svg)).toBeGreaterThan(MIN_DRAWING_TEXT_MM - 0.01);
+  });
+
+  it('en un mueble muy ancho las cotas dicen las mismas medidas', () => {
+    const { texts } = elevation(conVanos(3.6, 0.8, 4));
+    expect([...texts].sort()).toEqual(['3600', '800', '900', '900', '900', '900', 'Prof. 500']);
+  });
+
+  it('si la medida no entra en el vano, las alterna en dos filas dentro del dibujo', () => {
+    const rows = (mod: FurnitureModule) => {
+      const svg = furnitureElevationSvg(mod, CATALOG);
+      const top = Number(/viewBox="\S+ (\S+)/.exec(svg)![1]);
+      const width = String(Math.round(mod.compartments[0].width * 1000));
+      const ys = [...svg.matchAll(/<text x="\S+" y="(\S+)"[^>]*>(\d+)</g)]
+        .filter(([, , text]) => text === width)
+        .map(([, y]) => Number(y));
+      const font = Number(/font-size="([^"]*)"/.exec(svg)![1]);
+      expect(Math.min(...ys) - font).toBeGreaterThan(top);
+      return new Set(ys).size;
+    };
+    expect(rows(conVanos(2.4, 0.8, 8))).toBe(2);
+    expect(rows(conVanos(2.4, 0.8, 4))).toBe(1);
   });
 
   it('un color que no es hex no llega al SVG', () => {

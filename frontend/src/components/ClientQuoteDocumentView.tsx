@@ -1,4 +1,5 @@
 import type { ClientQuoteDocumentStrings } from '@core/clientQuote';
+import { DRAWING_BOX_MM } from '@core/furnitureDrawing';
 import { formatDate } from '@/lib/formatDate';
 import { formatArs } from '@/lib/formatMoney';
 import { svgDataUrl, svgFitMm } from '@/lib/svgDataUrl';
@@ -17,15 +18,16 @@ function percent(fraction: number): string {
   return `${String(Math.round(fraction * 1e6) / 1e4).replace('.', ',')} %`;
 }
 
-/** Dibujo de un mueble, de hasta 45 × 40 mm en pantalla y en papel. */
+/** Dibujo de un mueble, dentro de `DRAWING_BOX_MM` en pantalla y en papel. */
 function Drawing({ svg, alt }: { svg: string; alt: string }) {
-  const size = svgFitMm(svg, 45, 40);
+  const { width, height } = DRAWING_BOX_MM;
+  const size = svgFitMm(svg, width, height);
   return (
     <img
       src={svgDataUrl(svg)}
       alt={alt}
       className="max-w-none shrink-0 object-contain"
-      style={{ width: `${size?.widthMm ?? 45}mm`, height: `${size?.heightMm ?? 40}mm` }}
+      style={{ width: `${size?.widthMm ?? width}mm`, height: `${size?.heightMm ?? height}mm` }}
     />
   );
 }
