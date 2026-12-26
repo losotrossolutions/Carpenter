@@ -18,6 +18,8 @@ import type {
   Material,
   MaterialInput,
   ModuleItem,
+  Offcut,
+  OffcutInput,
   PriceAdjustment,
   PriceAdjustmentChange,
   PriceAdjustmentSummary,
@@ -28,7 +30,10 @@ import type {
   ProjectLabels,
   PurchaseOrderDocument,
   QuoteWithLines,
+  RemnantToSave,
   Room,
+  StockConsumptionResult,
+  StockUndoResult,
   Supplier,
   SupplierInput,
   UndoResult,
@@ -61,6 +66,8 @@ export type ProjectPatch = Partial<{
   clientAddress: string | null;
   /** Se reemplaza entero. */
   quoteSettings: QuoteSettings;
+  /** 409 si cambia con un descuento de stock hecho. */
+  useStock: boolean;
 }>;
 
 /** Cambia el proyecto (sierra y refilado, datos del cliente y ajustes del presupuesto). */
@@ -269,6 +276,54 @@ export async function updateEdgeBanding(
 /** 409 con {@link InUseConflict} si algún mueble lo usa. */
 export async function deleteEdgeBanding(id: string): Promise<void> {
   await httpClient.delete(`/edge-bandings/${id}`);
+}
+
+// ——— Stock: retazos y descuento ———
+
+export async function listOffcuts(): Promise<Offcut[]> {
+  const { data } = await httpClient.get<Offcut[]>('/offcuts');
+  return data;
+}
+
+export async function createOffcut(input: OffcutInput): Promise<Offcut> {
+  const { data } = await httpClient.post<Offcut>('/offcuts', input);
+  return data;
+}
+
+export async function updateOffcut(id: string, patch: Partial<OffcutInput>): Promise<Offcut> {
+  const { data } = await httpClient.patch<Offcut>(`/offcuts/${id}`, patch);
+  return data;
+}
+
+export async function deleteOffcut(id: string): Promise<void> {
+  await httpClient.delete(`/offcuts/${id}`);
+}
+
+/** Descuenta lo que usa el plan y guarda como retazos los sobrantes elegidos. */
+export async function consumeProjectStock(
+  projectId: string,
+  remnants: readonly RemnantToSave[],
+): Promise<StockConsumptionResult> {
+  const { data } = await httpClient.post<StockConsumptionResult>(
+    `/projects/${projectId}/stock-consumption`,
+    // El API rechaza campos de más (p. ej. los de `RemnantChoice`).
+    {
+      remnants: remnants.map(({ materialId, lengthM, widthM }) => ({
+        materialId,
+        lengthM,
+        widthM,
+      })),
+    },
+  );
+  return data;
+}
+
+/** Devuelve al stock lo descontado; lo que ya no se puede va en `skipped`. */
+export async function undoProjectStockConsumption(projectId: string): Promise<StockUndoResult> {
+  const { data } = await httpClient.delete<StockUndoResult>(
+    `/projects/${projectId}/stock-consumption`,
+  );
+  return data;
 }
 
 // ——— Proveedores ———

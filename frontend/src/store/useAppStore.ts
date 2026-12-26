@@ -13,10 +13,15 @@ import type {
   Material,
   MaterialInput,
   ModuleItem,
+  Offcut,
+  OffcutInput,
   PriceAdjustmentChange,
   Project,
   QuoteWithLines,
+  RemnantToSave,
   Room,
+  StockConsumptionResult,
+  StockUndoResult,
   UndoResult,
 } from '@/services/types';
 import * as api from '@/services/api';
@@ -84,7 +89,8 @@ export type LoadingKey =
   | 'businessProfile'
   | 'selectingRoom'
   | 'catalog'
-  | 'suppliers';
+  | 'suppliers'
+  | 'offcuts';
 
 export type LoadingState = Record<LoadingKey, boolean>;
 
@@ -102,6 +108,7 @@ const initialLoading = (): LoadingState => ({
   selectingRoom: false,
   catalog: false,
   suppliers: false,
+  offcuts: false,
 });
 
 /** Operaciones en curso por clave: el flag es true mientras haya alguna. */
@@ -170,6 +177,8 @@ type AppState = {
   hardware: Hardware[];
   /** Proveedores del catálogo. */
   suppliers: Supplier[];
+  /** Retazos del stock, de todos los tableros. */
+  offcuts: Offcut[];
   quote: QuoteWithLines | null;
   /**
    * Si el presupuesto guardado refleja los muebles en pantalla: 'pending' mientras haya cambios
@@ -302,8 +311,20 @@ type AppState = {
    * guardados. Lanza si el API rechaza el cambio.
    */
   saveProjectCutSettings: (projectId: string, settings: CutLayoutSettings) => Promise<void>;
-  /** Espera los guardados de sierra y refilado en curso; no lanza si fallan. */
+  /**
+   * Guarda si el proyecto usa el stock del taller. Lanza si el API rechaza el cambio (409 con un
+   * descuento hecho). Lo espera {@link flushCutSettingsSave}.
+   */
+  saveProjectUseStock: (projectId: string, useStock: boolean) => Promise<void>;
+  /** Espera los guardados de sierra, refilado y uso del stock en curso; no lanza si fallan. */
   flushCutSettingsSave: () => Promise<void>;
+  /** Descuenta el stock del proyecto y relee catálogo y retazos. Lanza si el API lo rechaza. */
+  consumeStock: (
+    projectId: string,
+    remnants: readonly RemnantToSave[],
+  ) => Promise<StockConsumptionResult>;
+  /** Deshace el descuento y relee catálogo y retazos. Lanza si el API lo rechaza. */
+  undoStock: (projectId: string) => Promise<StockUndoResult>;
   selectRoom: (id: string | null) => Promise<void>;
   loadWorkspace: (projectId: string) => Promise<void>;
   createRoom: (dims: { width: number; height: number; depth: number }) => Promise<void>;
@@ -346,6 +367,10 @@ type AppState = {
   updateSupplier: (id: string, patch: Partial<SupplierInput>) => Promise<void>;
   /** Sus artículos quedan sin proveedor, así que relee todos los catálogos. */
   deleteSupplier: (id: string) => Promise<void>;
+  /** Las acciones de retazos releen los retazos y lanzan si el API rechaza el cambio. */
+  createOffcut: (input: OffcutInput) => Promise<void>;
+  updateOffcut: (id: string, patch: Partial<OffcutInput>) => Promise<void>;
+  deleteOffcut: (id: string) => Promise<void>;
   applyPriceAdjustment: (
     request: api.PriceAdjustmentRequest,
   ) => Promise<PriceAdjustmentChange[]>;
@@ -416,26 +441,36 @@ let catalogVersion = 0;
 /** Secuencia de lecturas de proveedores: solo la más reciente los escribe en el store. */
 let supplierReadSeq = 0;
 
-/** Lee los catálogos y los proveedores y los deja en el store. */
+/** Secuencia de lecturas de retazos: solo la más reciente los escribe en el store. */
+let offcutReadSeq = 0;
+
+/** Veces que se escribió una relectura de retazos (loadWorkspace no la pisa con datos viejos). */
+let offcutVersion = 0;
+
+/** Lee los catálogos, los proveedores y los retazos y los deja en el store. */
 async function readCatalog(): Promise<void> {
   const seq = ++catalogReadSeq;
   const supplierSeq = ++supplierReadSeq;
+  const offcutSeq = ++offcutReadSeq;
   trackLoading('catalog', 1);
   try {
-    const [materials, edgeBandings, hardware, suppliers] = await Promise.all([
+    const [materials, edgeBandings, hardware, suppliers, offcuts] = await Promise.all([
       api.listMaterials(),
       api.listEdgeBandings(),
       api.listHardware(),
       api.listSuppliers(),
+      api.listOffcuts(),
     ]);
     if (seq !== catalogReadSeq) return;
     catalogVersion += 1;
+    if (offcutSeq === offcutReadSeq) offcutVersion += 1;
     useAppStore.setState({
       materials,
       edgeBandings,
       hardware,
-      // Una lectura de proveedores posterior es más nueva que esta.
+      // Una lectura de proveedores o de retazos posterior es más nueva que esta.
       ...(supplierSeq === supplierReadSeq ? { suppliers } : {}),
+      ...(offcutSeq === offcutReadSeq ? { offcuts } : {}),
     });
   } catch (e) {
     if (seq === catalogReadSeq) useAppStore.setState({ error: errMessage(e) });
@@ -455,6 +490,23 @@ async function readSuppliers(): Promise<void> {
     if (seq === supplierReadSeq) useAppStore.setState({ error: errMessage(e) });
   } finally {
     trackLoading('suppliers', -1);
+  }
+}
+
+/** Lee solo los retazos y los deja en el store. */
+async function readOffcuts(): Promise<void> {
+  const seq = ++offcutReadSeq;
+  trackLoading('offcuts', 1);
+  try {
+    const offcuts = await api.listOffcuts();
+    if (seq === offcutReadSeq) {
+      offcutVersion += 1;
+      useAppStore.setState({ offcuts });
+    }
+  } catch (e) {
+    if (seq === offcutReadSeq) useAppStore.setState({ error: errMessage(e) });
+  } finally {
+    trackLoading('offcuts', -1);
   }
 }
 
@@ -541,6 +593,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   edgeBandings: [],
   hardware: [],
   suppliers: [],
+  offcuts: [],
   quote: null,
   quoteStatus: 'fresh',
   pendingPlacement: null,
@@ -1014,8 +1067,43 @@ export const useAppStore = create<AppState>((set, get) => ({
     return save;
   },
 
+  saveProjectUseStock: (projectId, useStock) => {
+    const save = (async () => {
+      const saved = await api.updateProject(projectId, { useStock });
+      set((s) =>
+        s.project?.id === projectId
+          ? { project: { ...s.project, useStock: saved.useStock ?? useStock } }
+          : {},
+      );
+    })();
+    cutSettingsSave = Promise.allSettled([cutSettingsSave, save]);
+    return save;
+  },
+
   flushCutSettingsSave: async () => {
     await cutSettingsSave;
+  },
+
+  consumeStock: async (projectId, remnants) => {
+    const result = await api.consumeProjectStock(projectId, remnants);
+    set((s) =>
+      s.project?.id === projectId
+        ? { project: { ...s.project, stockConsumption: result.consumption } }
+        : {},
+    );
+    await readCatalog();
+    return result;
+  },
+
+  undoStock: async (projectId) => {
+    const result = await api.undoProjectStockConsumption(projectId);
+    set((s) =>
+      s.project?.id === projectId
+        ? { project: { ...s.project, stockConsumption: null } }
+        : {},
+    );
+    await readCatalog();
+    return result;
   },
 
   createProject: async (name) => {
@@ -1100,16 +1188,26 @@ export const useAppStore = create<AppState>((set, get) => ({
       furnitureSaveQueue.reset();
       projectSaver.reset();
       const catalogVersionAtStart = catalogVersion;
-      const [project, roomsAll, modulesAll, materials, edgeBandings, hardware, furnitureAll] =
-        await Promise.all([
-          api.getProject(projectId),
-          api.listRooms(),
-          api.listModules(),
-          api.listMaterials(),
-          api.listEdgeBandings(),
-          api.listHardware(),
-          api.listFurniture(projectId),
-        ]);
+      const offcutVersionAtStart = offcutVersion;
+      const [
+        project,
+        roomsAll,
+        modulesAll,
+        materials,
+        edgeBandings,
+        hardware,
+        furnitureAll,
+        offcuts,
+      ] = await Promise.all([
+        api.getProject(projectId),
+        api.listRooms(),
+        api.listModules(),
+        api.listMaterials(),
+        api.listEdgeBandings(),
+        api.listHardware(),
+        api.listFurniture(projectId),
+        api.listOffcuts(),
+      ]);
       if (seq !== workspaceLoadSeq) return;
       const catalog = selectFurnitureCatalog({ materials, edgeBandings, hardware });
       const furnitureModules = furnitureAll.map((f) => furnitureToModule(f, catalog));
@@ -1151,6 +1249,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...(catalogVersion === catalogVersionAtStart
           ? { materials, edgeBandings, hardware }
           : {}),
+        ...(offcutVersion === offcutVersionAtStart ? { offcuts } : {}),
         quote,
         pendingPlacement: null,
         roomDimensionPreview: null,
@@ -1397,6 +1496,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     await readSuppliers();
   },
   deleteSupplier: (id) => changeCatalog(() => api.deleteSupplier(id)),
+
+  createOffcut: async (input) => {
+    await api.createOffcut(input);
+    await readOffcuts();
+  },
+  updateOffcut: async (id, patch) => {
+    await api.updateOffcut(id, patch);
+    await readOffcuts();
+  },
+  deleteOffcut: async (id) => {
+    await api.deleteOffcut(id);
+    await readOffcuts();
+  },
 
   applyPriceAdjustment: async (request) => {
     const { changes } = await changeCatalog(() => api.createPriceAdjustment(request));

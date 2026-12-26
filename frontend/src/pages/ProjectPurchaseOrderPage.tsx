@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   purchaseOrderFileName,
@@ -6,11 +6,15 @@ import {
   type PurchaseOrderDocument,
 } from '@core/purchaseOrder';
 import { Button } from '@/components/Button';
+import { ProjectStockToggle } from '@/components/ProjectStockToggle';
 import { PurchaseOrderSupplierCard } from '@/components/PurchaseOrderSupplierCard';
 import { downloadCsv } from '@/lib/cutListExport';
 import { formatArs } from '@/lib/formatMoney';
 import * as api from '@/services/api';
+import type { Project } from '@/services/types';
 import { useAppStore } from '@/store/useAppStore';
+
+type PageData = { project: Project; doc: PurchaseOrderDocument };
 
 /** Fecha local como dd/mm/aaaa. */
 function formatDate(date: Date): string {
@@ -24,27 +28,38 @@ export function ProjectPurchaseOrderPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const flushFurnitureSaves = useAppStore((s) => s.flushFurnitureSaves);
   const flushCutSettingsSave = useAppStore((s) => s.flushCutSettingsSave);
-  const [doc, setDoc] = useState<PurchaseOrderDocument | null>(null);
+  const [data, setData] = useState<PageData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const today = useMemo(() => new Date(), []);
+  const requestSeq = useRef(0);
+
+  /** Vuelve a pedir el proyecto y el pedido; descarta la respuesta si ya se pidió otra. */
+  const reload = useCallback(async () => {
+    if (!projectId) return;
+    const seq = ++requestSeq.current;
+    // Lo pendiente del editor se guarda antes, para que el pedido coincida con lo que se ve.
+    await Promise.all([flushFurnitureSaves(), flushCutSettingsSave()]);
+    // El flush no rechaza: un guardado fallido solo se ve en el estado de la cola.
+    if (useAppStore.getState().furnitureSave.status === 'error') {
+      throw new Error('No se pudieron guardar los cambios. Reintentá antes de armar el pedido.');
+    }
+    const [project, doc] = await Promise.all([
+      api.getProject(projectId),
+      api.getProjectPurchaseOrder(projectId),
+    ]);
+    if (seq === requestSeq.current) setData({ project, doc });
+  }, [projectId, flushFurnitureSaves, flushCutSettingsSave]);
 
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
-    setDoc(null);
+    setData(null);
     (async () => {
       try {
-        // Lo pendiente del editor se guarda antes, para que el pedido coincida con lo que se ve.
-        await Promise.all([flushFurnitureSaves(), flushCutSettingsSave()]);
-        // El flush no rechaza: un guardado fallido solo se ve en el estado de la cola.
-        if (useAppStore.getState().furnitureSave.status === 'error') {
-          throw new Error('No se pudieron guardar los cambios. Reintentá antes de armar el pedido.');
-        }
-        const order = await api.getProjectPurchaseOrder(projectId);
-        if (!cancelled) setDoc(order);
+        await reload();
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'No se pudo cargar el pedido.');
       } finally {
@@ -53,8 +68,10 @@ export function ProjectPurchaseOrderPage() {
     })();
     return () => {
       cancelled = true;
+      // Lo que quede en vuelo es de otro proyecto.
+      requestSeq.current += 1;
     };
-  }, [projectId, flushFurnitureSaves, flushCutSettingsSave]);
+  }, [projectId, reload]);
 
   if (!projectId) {
     return <p className="p-8 text-center text-sm text-ink-muted">Proyecto no válido.</p>;
@@ -68,7 +85,7 @@ export function ProjectPurchaseOrderPage() {
     );
   }
 
-  if (error || !doc) {
+  if (error || !data) {
     return (
       <div className="mx-auto max-w-md p-8 text-center">
         <p role="alert" className="text-sm text-red-600">
@@ -81,7 +98,9 @@ export function ProjectPurchaseOrderPage() {
     );
   }
 
+  const { project, doc } = data;
   const hasFurniture = doc.furnitureCount > 0;
+  const useStock = project.useStock ?? false;
 
   const exportCsv = () => {
     downloadCsv(purchaseOrderFileName(doc.projectName), purchaseOrderToCsv(doc));
@@ -116,6 +135,15 @@ export function ProjectPurchaseOrderPage() {
         </p>
       </header>
 
+      <div className="mb-4 print:hidden">
+        <ProjectStockToggle
+          projectId={projectId}
+          useStock={useStock}
+          consumed={Boolean(project.stockConsumption)}
+          onSaved={reload}
+        />
+      </div>
+
       {hasFurniture ? (
         <>
           {doc.groups.map((group, i) => (
@@ -124,6 +152,7 @@ export function ProjectPurchaseOrderPage() {
               doc={doc}
               groupIndex={i}
               projectId={projectId}
+              showStock={useStock}
             />
           ))}
           <p className="text-right text-base font-semibold" data-purchaseorder-total>

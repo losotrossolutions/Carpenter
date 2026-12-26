@@ -1,10 +1,9 @@
-import type { Sheet, SheetSpec } from '@core/cutLayout';
+import type { Sheet } from '@core/cutLayout';
 import { sizeMmText } from '@/lib/cutLayoutBudget';
 
 type Props = {
   sheet: Sheet;
-  sheetSpec: SheetSpec;
-  /** Refilado (m) de cada borde. */
+  /** Refilado (m) de cada borde de esta placa (0 en un retazo). */
   trimM: number;
   /** Número de cada pieza por `ref`. */
   pieceNumbers: Record<string, number>;
@@ -17,6 +16,8 @@ type Props = {
 
 /** Margen inferior (mm) para la flecha de la veta. */
 const GRAIN_ROW_MM = 110;
+/** Largo (mm) de la flecha con su rótulo, a tamaño normal. */
+const GRAIN_ARROW_MM = 660;
 const CHAR_W = 0.58;
 
 /**
@@ -25,24 +26,26 @@ const CHAR_W = 0.58;
  */
 export function CutSheetSvg({
   sheet,
-  sheetSpec,
   trimM,
   pieceNumbers,
   pieceSizes,
   hasGrain,
   patternId,
 }: Props) {
-  const L = sheetSpec.lengthM * 1000;
-  const W = sheetSpec.widthM * 1000;
+  const L = sheet.board.lengthM * 1000;
+  const W = sheet.board.widthM * 1000;
   const trim = trimM * 1000;
   const flipY = (y: number, size: number) => W - y * 1000 - size * 1000;
   const height = W + (hasGrain ? GRAIN_ROW_MM : 0);
+  /** En un retazo corto la flecha se achica para no salirse del dibujo. */
+  const grainScale = Math.min(1, (L - trim) / GRAIN_ARROW_MM);
 
   return (
     <svg
       viewBox={`0 0 ${L} ${height}`}
       preserveAspectRatio="xMidYMid meet"
-      className="cutsheet-svg w-full"
+      // Un retazo angosto, a todo el ancho, quedaría mucho más alto que la pantalla.
+      className={`cutsheet-svg w-full ${sheet.source.kind === 'offcut' ? 'max-h-[70vh]' : ''}`}
       role="img"
       aria-label={`Plano de la placa ${sheet.index}`}
       data-cutsheet-svg
@@ -175,27 +178,19 @@ export function CutSheetSvg({
         );
       })}
 
+      {/* Sin refilado, el área útil tapa el contorno y el borde del dibujo recorta el resto. */}
+      {trim === 0 ? (
+        <rect x={0} y={0} width={L} height={W} fill="none" stroke="#111827" strokeWidth={4} />
+      ) : null}
+
       {hasGrain ? (
-        <g data-grain-arrow>
-          <line
-            x1={trim}
-            y1={W + GRAIN_ROW_MM / 2}
-            x2={trim + 500}
-            y2={W + GRAIN_ROW_MM / 2}
-            stroke="#111827"
-            strokeWidth={5}
-          />
-          <polygon
-            points={`${trim + 500},${W + GRAIN_ROW_MM / 2} ${trim + 460},${W + GRAIN_ROW_MM / 2 - 18} ${trim + 460},${W + GRAIN_ROW_MM / 2 + 18}`}
-            fill="#111827"
-          />
-          <text
-            x={trim + 530}
-            y={W + GRAIN_ROW_MM / 2}
-            fontSize={50}
-            dominantBaseline="middle"
-            fill="#111827"
-          >
+        <g
+          data-grain-arrow
+          transform={`translate(${trim} ${W + GRAIN_ROW_MM / 2}) scale(${grainScale})`}
+        >
+          <line x1={0} y1={0} x2={500} y2={0} stroke="#111827" strokeWidth={5} />
+          <polygon points="500,0 460,-18 460,18" fill="#111827" />
+          <text x={530} y={0} fontSize={50} dominantBaseline="middle" fill="#111827">
             veta
           </text>
         </g>

@@ -91,7 +91,7 @@ export function PieceLabelView({ label, format }: Props) {
         <span style={{ fontSize: '7pt' }}>
           {label.sheetIndex === null
             ? 'Sin placa'
-            : `Placa ${label.sheetIndex} de ${label.sheetCount}`}
+            : `Placa ${label.sheetIndex}${label.sheetKind === 'offcut' ? ' R' : ''} de ${label.sheetCount}`}
         </span>
       </div>
       <div className="flex font-semibold" style={{ fontSize: roll ? '9pt' : '7.5pt' }}>

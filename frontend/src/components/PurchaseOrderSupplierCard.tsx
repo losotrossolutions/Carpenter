@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import {
   purchaseOrderLineTexts,
   purchaseOrderMessage,
+  purchaseOrderStockTexts,
   type PurchaseOrderDocument,
 } from '@core/purchaseOrder';
 import { PurchaseOrderCopyButton } from '@/components/PurchaseOrderCopyButton';
@@ -11,9 +12,12 @@ type Props = {
   doc: PurchaseOrderDocument;
   groupIndex: number;
   projectId: string;
+  /** Agrega la columna «Del stock» (proyecto que usa el stock del taller). */
+  showStock: boolean;
 };
 
 const COLUMNS = ['Código', 'Artículo', 'Necesario', 'Comprar', 'Sobra', 'Precio unit.', 'Importe'];
+const STOCK_COLUMNS = [...COLUMNS.slice(0, 3), 'Del stock', ...COLUMNS.slice(3)];
 
 /** El mail no puede agregar parámetros al `mailto:` (`?`, `&`). */
 function mailtoHref(email: string): string {
@@ -27,7 +31,8 @@ function unplacedText(count: number): string {
 }
 
 /** Lo que se le pide a un proveedor: contacto, líneas con importes y subtotal. */
-export function PurchaseOrderSupplierCard({ doc, groupIndex, projectId }: Props) {
+export function PurchaseOrderSupplierCard({ doc, groupIndex, projectId, showStock }: Props) {
+  const columns = showStock ? STOCK_COLUMNS : COLUMNS;
   const { supplier, lines, subtotal } = doc.groups[groupIndex];
   const name = supplier?.name ?? 'Sin proveedor';
   const message = purchaseOrderMessage(doc, groupIndex);
@@ -56,7 +61,7 @@ export function PurchaseOrderSupplierCard({ doc, groupIndex, projectId }: Props)
         <table className="w-full border-collapse text-[9pt]">
           <thead>
             <tr>
-              {COLUMNS.map((c) => (
+              {columns.map((c) => (
                 <th key={c} className={th}>
                   {c}
                 </th>
@@ -66,6 +71,7 @@ export function PurchaseOrderSupplierCard({ doc, groupIndex, projectId }: Props)
           <tbody>
             {lines.map((line) => {
               const texts = purchaseOrderLineTexts(line);
+              const stock = showStock ? purchaseOrderStockTexts(line) : null;
               return (
                 <tr key={`${line.kind}:${line.itemId}`}>
                   <td className={td}>{line.supplierCode ?? ''}</td>
@@ -80,7 +86,8 @@ export function PurchaseOrderSupplierCard({ doc, groupIndex, projectId }: Props)
                       </p>
                     ) : null}
                   </td>
-                  <td className={td}>{texts.needed}</td>
+                  <td className={td}>{stock ? stock.needed : texts.needed}</td>
+                  {stock ? <td className={td}>{stock.fromStock}</td> : null}
                   <td className={td}>{texts.buy}</td>
                   <td className={td}>{texts.surplus}</td>
                   <td className={num}>{formatArs(Number(line.unitPrice))}</td>
@@ -90,7 +97,7 @@ export function PurchaseOrderSupplierCard({ doc, groupIndex, projectId }: Props)
             })}
             {/* Va en el cuerpo: en un `tfoot` se repetiría en cada hoja. */}
             <tr className="font-semibold">
-              <td className={td} colSpan={COLUMNS.length - 1}>
+              <td className={td} colSpan={columns.length - 1}>
                 Subtotal
               </td>
               <td className={num}>{formatArs(Number(subtotal))}</td>

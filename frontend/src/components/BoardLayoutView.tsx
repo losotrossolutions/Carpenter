@@ -6,6 +6,7 @@ import { resolveBoardMaterialId } from '@core/materials';
 import type { FurnitureModule } from '@core/types';
 import { selectFurnitureCatalog } from '@/lib/boardCatalog';
 import { formatArs } from '@/lib/formatMoney';
+import { projectCutStock, sheetCountsText, sheetOriginText, sheetTrimM } from '@/lib/projectStock';
 import { useAppStore } from '@/store/useAppStore';
 
 type Props = {
@@ -27,9 +28,25 @@ export const BoardLayoutView = memo(function BoardLayoutView({ modules, classNam
   const boardTrimM = project?.boardTrimM ?? DEFAULT_CUT_LAYOUT_SETTINGS.boardTrimM;
   const projectId = project?.id ?? null;
 
+  const materials = useAppStore((s) => s.materials);
+  const edgeBandings = useAppStore((s) => s.edgeBandings);
+  const hardware = useAppStore((s) => s.hardware);
+  const offcuts = useAppStore((s) => s.offcuts);
+  const useStock = project?.useStock ?? false;
+  const stockConsumption = project?.stockConsumption ?? null;
+
+  const stock = useMemo(
+    () =>
+      projectCutStock(
+        { useStock, stockConsumption },
+        { materials, edgeBandings, hardware, offcuts },
+      ),
+    [useStock, stockConsumption, materials, edgeBandings, hardware, offcuts],
+  );
+
   const layout = useMemo(
-    () => buildCutLayout(modules, catalog, { sawKerfM, boardTrimM }),
-    [modules, catalog, sawKerfM, boardTrimM],
+    () => buildCutLayout(modules, catalog, { sawKerfM, boardTrimM }, undefined, stock),
+    [modules, catalog, sawKerfM, boardTrimM, stock],
   );
 
   /** Material del cuerpo resuelto del mueble seleccionado (si tiene grupo); si no, el primer grupo. */
@@ -74,9 +91,16 @@ export const BoardLayoutView = memo(function BoardLayoutView({ modules, classNam
           </h4>
           {group && board ? (
             <p className="text-[11px] text-ink-muted">
-              {sheetCount} {sheetCount === 1 ? 'placa' : 'placas'} de{' '}
+              {useStock ? (
+                <>{sheetCountsText(group) || '0 placas'} · placa de </>
+              ) : (
+                <>
+                  {sheetCount} {sheetCount === 1 ? 'placa' : 'placas'} de{' '}
+                </>
+              )}
               {(group.sheet.lengthM * 1000).toFixed(0)} × {(group.sheet.widthM * 1000).toFixed(0)} mm ·
-              aprovechamiento {group.yieldPct.toFixed(1)} % · placas enteras{' '}
+              aprovechamiento {group.yieldPct.toFixed(1)} % ·{' '}
+              {useStock ? 'placas nuevas' : 'placas enteras'}{' '}
               {formatArs(roundMoney(group.sheetsCost))}
             </p>
           ) : null}
@@ -135,16 +159,23 @@ export const BoardLayoutView = memo(function BoardLayoutView({ modules, classNam
 
       <div className={boardFullscreen ? 'flex min-h-0 flex-1 flex-col p-3' : 'p-3'}>
         {group && sheet ? (
-          <SheetDrawing
-            lengthM={group.sheet.lengthM}
-            widthM={group.sheet.widthM}
-            trimM={layout.settings.boardTrimM}
-            sheet={sheet}
-            pieceNumbers={group.pieceNumbers}
-            color={board?.color ?? '#c4b8a8'}
-            grainAlongX={group.hasGrain}
-            fullscreen={boardFullscreen}
-          />
+          <>
+            {useStock ? (
+              <p data-board-layout-source className="mb-1 text-[11px] font-medium text-ink">
+                {sheetOriginText(sheet)}
+              </p>
+            ) : null}
+            <SheetDrawing
+              lengthM={sheet.board.lengthM}
+              widthM={sheet.board.widthM}
+              trimM={sheetTrimM(sheet, layout.settings.boardTrimM)}
+              sheet={sheet}
+              pieceNumbers={group.pieceNumbers}
+              color={board?.color ?? '#c4b8a8'}
+              grainAlongX={group.hasGrain}
+              fullscreen={boardFullscreen}
+            />
+          </>
         ) : (
           <p className="py-8 text-center text-xs text-ink-muted">
             {modules.length === 0

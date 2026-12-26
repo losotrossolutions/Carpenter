@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import type { CutLayoutSettings } from '@core/cutLayout';
 import { Button } from '@/components/Button';
 import { CutSheetSvg } from '@/components/CutSheetSvg';
+import { ProjectStockToggle } from '@/components/ProjectStockToggle';
+import { StockConsumptionPanel } from '@/components/StockConsumptionPanel';
 import { TextField } from '@/components/TextField';
 import { budgetPiecesCost, mmText, sizeMmText } from '@/lib/cutLayoutBudget';
 import {
@@ -14,14 +16,23 @@ import {
 } from '@/lib/cutLayoutSettings';
 import { downloadBlob } from '@/lib/fileDownload';
 import { formatArs } from '@/lib/formatMoney';
+import { sheetCountsText, sheetOriginText, sheetTrimM } from '@/lib/projectStock';
 import * as api from '@/services/api';
-import type { Material, ProjectCutLayout, ProjectCutLayoutGroup } from '@/services/types';
+import type {
+  Material,
+  Project,
+  ProjectCutLayout,
+  ProjectCutLayoutGroup,
+  PurchaseOrderDocument,
+} from '@/services/types';
 import { useAppStore } from '@/store/useAppStore';
 
 type PageData = {
-  projectName: string;
+  project: Project;
   materials: Material[];
   layout: ProjectCutLayout;
+  /** Pedido del mismo plan; solo con un descuento hecho o al pedirlo para descontar. */
+  order: PurchaseOrderDocument | null;
 };
 
 const FIELDS: { key: CutSettingKey; label: string }[] = [
@@ -58,6 +69,7 @@ function errorText(e: unknown, fallback: string): string {
 export function ProjectCutLayoutPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const flushFurnitureSaves = useAppStore((s) => s.flushFurnitureSaves);
+  const flushCutSettingsSave = useAppStore((s) => s.flushCutSettingsSave);
   const saveProjectCutSettings = useAppStore((s) => s.saveProjectCutSettings);
   const [data, setData] = useState<PageData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,24 +94,43 @@ export function ProjectCutLayoutPage() {
     setFieldErrors({});
   }, []);
 
+  /**
+   * Vuelve a pedir el proyecto y el plan (y el pedido, con `withOrder` o un descuento hecho);
+   * descarta la respuesta, y devuelve null, si ya se pidió otra.
+   */
+  const reload = useCallback(async (withOrder = false): Promise<PageData | null> => {
+    if (!projectId) return null;
+    const seq = ++requestSeq.current;
+    // Lo pendiente del editor se guarda antes, para que la página coincida con lo que se ve.
+    await Promise.all([flushFurnitureSaves(), flushCutSettingsSave()]);
+    // El flush no rechaza: un guardado fallido solo se ve en el estado de la cola.
+    if (useAppStore.getState().furnitureSave.status === 'error') {
+      throw new Error('No se pudieron guardar los cambios. Reintentá antes de ver el plan.');
+    }
+    const [project, materials, layout] = await Promise.all([
+      api.getProject(projectId),
+      api.listMaterials(),
+      api.getProjectCutLayout(projectId),
+    ]);
+    const order =
+      withOrder || project.stockConsumption
+        ? await api.getProjectPurchaseOrder(projectId)
+        : null;
+    if (seq !== requestSeq.current) return null;
+    const next = { project, materials, layout, order };
+    setData(next);
+    applyLayout(layout);
+    return next;
+  }, [projectId, flushFurnitureSaves, flushCutSettingsSave, applyLayout]);
+
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
-    const seq = ++requestSeq.current;
     setLoading(true);
     setError(null);
     (async () => {
       try {
-        // Lo pendiente del editor se guarda antes, para que la página coincida con lo que se ve.
-        await flushFurnitureSaves();
-        const [project, materials, layout] = await Promise.all([
-          api.getProject(projectId),
-          api.listMaterials(),
-          api.getProjectCutLayout(projectId),
-        ]);
-        if (cancelled || seq !== requestSeq.current) return;
-        setData({ projectName: project.name, materials, layout });
-        applyLayout(layout);
+        await reload();
       } catch (e) {
         if (!cancelled) setError(errorText(e, 'No se pudo cargar el plan de corte.'));
       } finally {
@@ -108,8 +139,26 @@ export function ProjectCutLayoutPage() {
     })();
     return () => {
       cancelled = true;
+      // Lo que quede en vuelo es de otro proyecto.
+      requestSeq.current += 1;
     };
-  }, [projectId, flushFurnitureSaves, applyLayout]);
+  }, [projectId, reload]);
+
+  /** Recalcula el plan sin sacar la página de la vista. */
+  const refresh = async () => {
+    setStatus('reloading');
+    try {
+      await reload();
+    } finally {
+      setStatus('idle');
+    }
+  };
+
+  /** Plan y pedido al día, como los va a usar el servidor al descontar. */
+  const loadStockPlan = async () => {
+    const next = await reload(true);
+    return next?.order ? { layout: next.layout, order: next.order } : null;
+  };
 
   /** Guarda los ajustes en el proyecto y vuelve a pedir el plan. */
   const commit = async (key: CutSettingKey) => {
@@ -131,11 +180,7 @@ export function ProjectCutLayoutPage() {
     try {
       await saveProjectCutSettings(projectId, next);
       setStatus('reloading');
-      const seq = ++requestSeq.current;
-      const layout = await api.getProjectCutLayout(projectId);
-      if (seq !== requestSeq.current) return;
-      setData((d) => (d ? { ...d, layout } : d));
-      applyLayout(layout);
+      await reload();
     } catch (e) {
       setSaveError(errorText(e, 'No se pudo guardar el ajuste.'));
       setDrafts((d) => ({ ...d, [key]: formatSettingMm(current[key]) }));
@@ -191,6 +236,8 @@ export function ProjectCutLayoutPage() {
 
   const { groups, settings } = data.layout;
   const unplacedGroups = groups.filter((g) => g.unplaced.length > 0);
+  const useStock = data.project.useStock ?? false;
+  const consumed = Boolean(data.project.stockConsumption);
 
   return (
     <div className="cutlayout-page mx-auto max-w-[1100px] bg-white px-6 py-8 text-ink">
@@ -231,7 +278,7 @@ export function ProjectCutLayoutPage() {
       ) : null}
 
       <header className="mb-3 border-b border-black pb-3">
-        <h1 className="text-xl font-semibold">Plan de corte · {data.projectName}</h1>
+        <h1 className="text-xl font-semibold">Plan de corte · {data.project.name}</h1>
         <p className="mt-1 text-sm">{formatDate(today)}</p>
         <div className="mt-3 flex flex-wrap items-start gap-4 print:hidden" data-cutlayout-settings>
           {FIELDS.map(({ key, label }) => {
@@ -282,6 +329,34 @@ export function ProjectCutLayoutPage() {
           Sierra: {formatSettingMm(settings.sawKerfM)} mm · Refilado:{' '}
           {formatSettingMm(settings.boardTrimM)} mm
         </p>
+        <div className="mt-3 print:hidden">
+          <ProjectStockToggle
+            projectId={projectId}
+            useStock={useStock}
+            consumed={consumed}
+            disabled={status !== 'idle'}
+            onSaved={refresh}
+          />
+          {useStock && !consumed ? (
+            <p className="mt-2 text-sm text-ink-muted" data-stock-shared-warning>
+              El stock no se reserva hasta descontarlo: otro proyecto puede estar contando con las
+              mismas placas
+            </p>
+          ) : null}
+          {useStock ? (
+            <StockConsumptionPanel
+              key={projectId}
+              projectId={projectId}
+              consumption={data.project.stockConsumption ?? null}
+              layout={data.layout}
+              order={data.order}
+              materials={data.materials}
+              disabled={status !== 'idle'}
+              onLoadPlan={loadStockPlan}
+              onChanged={refresh}
+            />
+          ) : null}
+        </div>
       </header>
 
       {unplacedGroups.length > 0 ? (
@@ -312,7 +387,7 @@ export function ProjectCutLayoutPage() {
       {groups.length === 0 ? (
         <p className="text-sm">El proyecto no tiene muebles.</p>
       ) : (
-        <SummaryTable groups={groups} materials={data.materials} />
+        <SummaryTable groups={groups} materials={data.materials} useStock={useStock} />
       )}
 
       {groups.flatMap((group) =>
@@ -322,6 +397,7 @@ export function ProjectCutLayoutPage() {
             group={group}
             sheetIndex={sheet.index}
             trimM={settings.boardTrimM}
+            useStock={useStock}
           />
         )),
       )}
@@ -329,9 +405,13 @@ export function ProjectCutLayoutPage() {
   );
 }
 
-type SummaryProps = { groups: ProjectCutLayoutGroup[]; materials: Material[] };
+type SummaryProps = {
+  groups: ProjectCutLayoutGroup[];
+  materials: Material[];
+  useStock: boolean;
+};
 
-function SummaryTable({ groups, materials }: SummaryProps) {
+function SummaryTable({ groups, materials, useStock }: SummaryProps) {
   const th = 'border border-black bg-gray-100 px-1 py-0.5 text-left';
   const td = 'border border-black px-1 py-0.5 align-top';
   return (
@@ -345,7 +425,9 @@ function SummaryTable({ groups, materials }: SummaryProps) {
             <th className={th}>Medida de placa</th>
             <th className={th}>m² de piezas</th>
             <th className={th}>Aprovechamiento</th>
-            <th className={th}>Costo de placas enteras</th>
+            <th className={th}>
+              {useStock ? 'Costo de placas nuevas' : 'Costo de placas enteras'}
+            </th>
             <th className={th}>Costo por m² de pieza (presupuesto)</th>
           </tr>
         </thead>
@@ -355,7 +437,9 @@ function SummaryTable({ groups, materials }: SummaryProps) {
             return (
               <tr key={g.materialId} data-material-id={g.materialId}>
                 <td className={td}>{g.materialName}</td>
-                <td className={td}>{g.sheets.length}</td>
+                <td className={td}>
+                  {useStock ? sheetCountsText(g) || '0' : g.sheets.length}
+                </td>
                 <td className={td}>
                   {mmText(g.sheet.lengthM)} × {mmText(g.sheet.widthM)} mm
                 </td>
@@ -372,9 +456,15 @@ function SummaryTable({ groups, materials }: SummaryProps) {
   );
 }
 
-type SheetBlockProps = { group: ProjectCutLayoutGroup; sheetIndex: number; trimM: number };
+type SheetBlockProps = {
+  group: ProjectCutLayoutGroup;
+  sheetIndex: number;
+  /** Refilado (m) del proyecto. */
+  trimM: number;
+  useStock: boolean;
+};
 
-function SheetBlock({ group, sheetIndex, trimM }: SheetBlockProps) {
+function SheetBlock({ group, sheetIndex, trimM, useStock }: SheetBlockProps) {
   const sheet = group.sheets.find((s) => s.index === sheetIndex);
   if (!sheet) return null;
   const rows = [...sheet.placements]
@@ -395,11 +485,11 @@ function SheetBlock({ group, sheetIndex, trimM }: SheetBlockProps) {
     >
       <h2 className="mb-2 text-sm font-semibold">
         {group.materialName} — placa {sheet.index} de {group.sheets.length}
+        {useStock ? <span data-sheet-origin> · {sheetOriginText(sheet)}</span> : null}
       </h2>
       <CutSheetSvg
         sheet={sheet}
-        sheetSpec={group.sheet}
-        trimM={trimM}
+        trimM={sheetTrimM(sheet, trimM)}
         pieceNumbers={group.pieceNumbers}
         pieceSizes={pieceSizes}
         hasGrain={group.hasGrain}

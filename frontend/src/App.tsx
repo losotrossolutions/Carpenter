@@ -9,6 +9,7 @@ import { ProjectPurchaseOrderPage } from '@/pages/ProjectPurchaseOrderPage';
 import { ProjectQuotePage } from '@/pages/ProjectQuotePage';
 import { ProjectCutListPage } from '@/pages/ProjectCutListPage';
 import { ProjectWorkspacePage } from '@/pages/ProjectWorkspacePage';
+import { StockPage } from '@/pages/StockPage';
 
 export function App() {
   return (
@@ -24,6 +25,7 @@ export function App() {
         <Route path="/presupuestos/:issuedQuoteId" element={<IssuedQuotePage />} />
         <Route path="/taller" element={<BusinessProfilePage />} />
         <Route path="/catalogo" element={<CatalogPage />} />
+        <Route path="/stock" element={<StockPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
