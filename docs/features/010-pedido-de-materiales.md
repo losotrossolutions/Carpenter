@@ -283,9 +283,9 @@ La melamina, el fibrofácil y el PVC son de "Maderera Sur"; la bisagra y las cor
   proveedores.
 - `purchaseOrderMessage` omite las líneas con `buyQty` 0 (un tablero sin placas porque ninguna de
   sus piezas entra), algo que la spec no definía. En el documento y en el CSV la línea sigue, con su
-  `unplacedPieces`.
-- El trabajo está en la rama `feat/spec_010_parte_a_proveedores_unidades_de_compra_mo`, elegida por
-  el usuario en lugar de `feat/010-pedido`.
+  `unplacedPieces`. Si al proveedor no queda nada para comprarle, devuelve `''`: la parte B no
+  tiene que ofrecer "Copiar mensaje" en ese caso.
+- El trabajo está en la rama `feat/010-pedido`.
 
 ## Parte B · Pantalla, impresión y exportación
 

@@ -187,7 +187,10 @@ function messageItem(line: PurchaseOrderLine): string {
   }
 }
 
-/** Mensaje en texto plano para un proveedor del documento: qué y cuánto se pide, sin precios. */
+/**
+ * Mensaje en texto plano para un proveedor del documento: qué y cuánto se pide, sin precios.
+ * Devuelve `''` si no hay nada que comprarle (todas sus líneas con `buyQty` 0).
+ */
 export function purchaseOrderMessage(doc: PurchaseOrderDocument, groupIndex: number): string {
   const items = doc.groups[groupIndex].lines
     .filter((line) => line.buyQty > 0)
@@ -195,6 +198,7 @@ export function purchaseOrderMessage(doc: PurchaseOrderDocument, groupIndex: num
       const code = line.supplierCode ? ` · cód. ${line.supplierCode}` : '';
       return `- ${messageItem(line)}${code}`;
     });
+  if (items.length === 0) return '';
   return [
     `Hola, te paso un pedido de ${doc.businessName} para ${doc.projectName}:`,
     '',

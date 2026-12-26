@@ -220,6 +220,17 @@ describe('purchaseOrderMessage', () => {
     const catalog = conTablero('hdf', { boardLengthM: 0.4, boardWidthM: 0.4 });
     expect(lineas(catalog, 1).join('\n')).not.toContain('Fibrofácil');
   });
+
+  it('sin nada para comprarle al proveedor no arma ningún mensaje', () => {
+    const catalog = conTablero('hdf', {
+      boardLengthM: 0.4,
+      boardWidthM: 0.4,
+      supplierId: 'solo-hdf',
+    });
+    const doc = documento(pedido(catalog, ['solo-hdf']), { 'solo-hdf': 'Placas Sur' });
+    expect(doc.groups[0].lines.map((l) => [l.itemId, l.buyQty])).toEqual([['hdf', 0]]);
+    expect(purchaseOrderMessage(doc, 0)).toBe('');
+  });
 });
 
 describe('purchaseOrderToCsv', () => {
