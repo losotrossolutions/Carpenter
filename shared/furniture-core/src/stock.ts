@@ -9,7 +9,7 @@ import {
   type CutLayoutStock,
   type MaterialStock,
 } from './cutLayout';
-import type { PurchaseOrderGroup, PurchaseOrderStock } from './purchaseOrder';
+import type { PurchaseOrderGroup, PurchaseOrderLine, PurchaseOrderStock } from './purchaseOrder';
 import type { BoardMaterialRef } from './types';
 
 /** Tolerancia (m) para reconocer un sobrante; las cantidades se guardan con estos decimales. */
@@ -28,6 +28,39 @@ export type StockedMaterial = { sheets: number; offcuts: StockOffcut[] };
 
 /** Stock actual del taller. */
 export type LiveStock = PurchaseOrderStock & { materials: Record<string, StockedMaterial> };
+
+/** Filas de la base con su stock; se arman igual en la API y en el editor. */
+export type StockRows = {
+  materials: readonly { id: string; stockSheets: number }[];
+  edgeBandings: readonly { id: string; stockMeters: number }[];
+  hardware: readonly { id: string; stockQty: number }[];
+  offcuts: readonly (StockOffcut & { materialId: string })[];
+};
+
+/** Stock actual del taller: están todos los ítems del catálogo, también los que no tienen. */
+export function liveStockFromRows(rows: StockRows): LiveStock {
+  const materials: Record<string, StockedMaterial> = {};
+  for (const m of rows.materials) {
+    materials[m.id] = {
+      sheets: m.stockSheets ?? 0,
+      offcuts: rows.offcuts
+        .filter((o) => o.materialId === m.id)
+        .map(({ id, lengthM, widthM, qty, note, sourceProjectId }) => ({
+          id,
+          lengthM,
+          widthM,
+          qty,
+          note,
+          sourceProjectId,
+        })),
+    };
+  }
+  return {
+    materials,
+    edges: Object.fromEntries(rows.edgeBandings.map((e) => [e.id, e.stockMeters ?? 0])),
+    hardware: Object.fromEntries(rows.hardware.map((h) => [h.id, h.stockQty ?? 0])),
+  };
+}
 
 export type CreatedOffcut = {
   offcutId: string;
@@ -48,10 +81,74 @@ export type StockConsumption = {
   edges: Record<string, number>;
   hardware: Record<string, number>;
   createdOffcuts: CreatedOffcut[];
+  /** {@link stockPlanKey} del plan descontado; ausente en los descuentos anteriores a la parte B. */
+  planKey?: string;
 };
+
+/** Lo que identifica al plan descontado: las placas con sus piezas y lo que lleva el pedido. */
+type PlanKeyLayout = {
+  groups: readonly Pick<CutLayout['groups'][number], 'materialId' | 'sheets' | 'unplaced'>[];
+};
+type PlanKeyLine = Pick<PurchaseOrderLine, 'kind' | 'itemId' | 'neededQty'>;
+
+/**
+ * Huella de un plan de corte y su pedido. Cambia si cambia una pieza, una placa o la cantidad de un
+ * tapacanto o un herraje; no, si se mueve un mueble de lugar.
+ */
+export function stockPlanKey(layout: PlanKeyLayout, lines: readonly PlanKeyLine[]): string {
+  // Los grupos vienen por nombre de tablero: por id, renombrar uno no cambia la huella.
+  const sheets = [...layout.groups]
+    .sort((a, b) => a.materialId.localeCompare(b.materialId))
+    .map((g) => [
+      g.materialId,
+      g.sheets.map((s) => [
+        s.board.lengthM,
+        s.board.widthM,
+        s.placements.map((p) => [p.ref, p.x, p.y, p.sizeX, p.sizeY]),
+      ]),
+      g.unplaced.map((u) => u.ref),
+    ]);
+  const items = lines
+    .filter((l) => l.kind !== 'board')
+    .map((l) => `${l.kind}:${l.itemId}:${l.neededQty}`)
+    .sort();
+  // FNV-1a de 32 bits: alcanza para notar un cambio y no guarda el plan entero.
+  let hash = 0x811c9dc5;
+  for (const char of JSON.stringify([sheets, items])) {
+    hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
 
 /** Sobrante del plan que se guarda como retazo; `lengthM` es su medida en X. */
 export type RemnantToSave = { materialId: string; lengthM: number; widthM: number };
+
+/** Lado (m) desde el que un sobrante se ofrece ya marcado para guardar. */
+export const DEFAULT_REMNANT_SIDE_M = 0.3;
+
+export type RemnantChoice = RemnantToSave & {
+  /** {@link CutLayout} numera las placas de cada material desde 1. */
+  sheetIndex: number;
+  checked: boolean;
+};
+
+/** Sobrantes del plan para elegir cuáles guardar, por material y placa. */
+export function remnantChoices(layout: {
+  groups: readonly Pick<CutLayout['groups'][number], 'materialId' | 'sheets'>[];
+}): RemnantChoice[] {
+  const min = DEFAULT_REMNANT_SIDE_M - TOLERANCE;
+  return layout.groups.flatMap(({ materialId, sheets }) =>
+    sheets.flatMap(({ index, remnants }) =>
+      remnants.map(({ sizeX, sizeY }) => ({
+        materialId,
+        sheetIndex: index,
+        lengthM: clean(sizeX),
+        widthM: clean(sizeY),
+        checked: sizeX >= min && sizeY >= min,
+      })),
+    ),
+  );
+}
 
 /** Cantidades que quedan de lo que se toca; un retazo con 0 se borra. */
 export type RemainingStock = PurchaseOrderStock & {

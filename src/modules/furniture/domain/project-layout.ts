@@ -1,7 +1,7 @@
 import { buildCutLayout, guillotineLayout } from '@core/cutLayout';
 import type { CutLayoutSettings } from '@core/cutLayout';
-import { projectStock } from '@core/stock';
-import type { LiveStock, StockConsumption, StockedMaterial } from '@core/stock';
+import { liveStockFromRows, projectStock } from '@core/stock';
+import type { StockConsumption } from '@core/stock';
 import type { EdgeBanding, Furniture, Hardware, Material, Offcut, Project } from '@prisma/client';
 import { furnitureToCoreModule, toFurnitureCatalog } from './furniture-core.mapper';
 
@@ -17,31 +17,6 @@ export type ProjectLayoutRows = StockRows & {
   project: Pick<Project, 'sawKerfM' | 'boardTrimM' | 'useStock' | 'stockConsumption'>;
   furniture: readonly Furniture[];
 };
-
-/** Current workshop stock: every catalog item is present, also with nothing in stock. */
-export function liveStockFromRows(rows: StockRows): LiveStock {
-  const materials: Record<string, StockedMaterial> = {};
-  for (const m of rows.materials) {
-    materials[m.id] = {
-      sheets: m.stockSheets ?? 0,
-      offcuts: rows.offcuts
-        .filter((o) => o.materialId === m.id)
-        .map(({ id, lengthM, widthM, qty, note, sourceProjectId }) => ({
-          id,
-          lengthM,
-          widthM,
-          qty,
-          note,
-          sourceProjectId,
-        })),
-    };
-  }
-  return {
-    materials,
-    edges: Object.fromEntries(rows.edgeBandings.map((e) => [e.id, e.stockMeters ?? 0])),
-    hardware: Object.fromEntries(rows.hardware.map((h) => [h.id, h.stockQty ?? 0])),
-  };
-}
 
 /**
  * Catalog, modules and cut layout of a project from its rows. `stock` is what the layout and the

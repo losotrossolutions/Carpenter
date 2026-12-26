@@ -21,6 +21,7 @@ import {
   type MaterialDraft,
 } from '@/lib/catalogEditor';
 import { formatSettingMm } from '@/lib/cutLayoutSettings';
+import { boardDeleteText } from '@/lib/stockEditor';
 import type { InUseConflict, PriceChange } from '@/services/types';
 import { useAppStore } from '@/store/useAppStore';
 
@@ -66,6 +67,7 @@ const parseColor = (text: string) => ({ ok: true as const, value: text });
 /** Tableros del catálogo, en el orden de la API. */
 export function CatalogBoardsTable({ latest, selected, onToggle, onHistory }: Props) {
   const materials = useAppStore((s) => s.materials);
+  const offcuts = useAppStore((s) => s.offcuts);
   const suppliers = supplierOptions(useAppStore((s) => s.suppliers));
   const create = useAppStore((s) => s.createMaterial);
   const update = useAppStore((s) => s.updateMaterial);
@@ -231,6 +233,7 @@ export function CatalogBoardsTable({ latest, selected, onToggle, onHistory }: Pr
                     <td className="px-2 py-2">
                       <CatalogDeleteButton
                         name={m.name}
+                        confirmText={boardDeleteText(m.name, m.id, offcuts)}
                         onDelete={() => remove(m.id)}
                         onConflict={(detail) => setConflict(detail && { id: m.id, detail })}
                       />

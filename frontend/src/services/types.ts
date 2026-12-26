@@ -9,6 +9,7 @@ import type { QuoteDrawingsSetting } from '@core/furnitureDrawing';
 import type { HardwareItem } from '@core/hardware';
 import type { LabelFormatId, PieceLabel } from '@core/labels';
 import type { PurchaseOrderDocument } from '@core/purchaseOrder';
+import type { RemnantToSave, StockConsumption, StockUndoPlan } from '@core/stock';
 import type {
   EdgeConfig,
   FurnitureConstruction,
@@ -33,6 +34,38 @@ export type {
 } from '@core/clientQuote';
 
 export type { LabelFormatId, PieceLabel };
+export type { RemnantToSave, StockConsumption };
+
+/** Retazo del stock de un tablero (medidas en metros; `lengthM` va a lo largo de la veta). */
+export type Offcut = {
+  id: string;
+  materialId: string;
+  lengthM: number;
+  widthM: number;
+  qty: number;
+  note: string | null;
+  /** Proyecto cuyo descuento lo creó; null si se cargó a mano. */
+  sourceProjectId: string | null;
+  createdAt: string;
+};
+
+/** Alta de un retazo (el PATCH acepta cualquier subconjunto; `note: null` la borra). */
+export type OffcutInput = {
+  materialId: string;
+  lengthM: number;
+  widthM: number;
+  qty?: number;
+  note?: string | null;
+};
+
+/** Resultado de descontar el stock de un proyecto. */
+export type StockConsumptionResult = {
+  consumption: StockConsumption;
+  createdOffcuts: Offcut[];
+};
+
+/** Resultado de deshacer el descuento: lo devuelto y lo que se dejó como estaba. */
+export type StockUndoResult = Pick<StockUndoPlan, 'restored' | 'skipped'>;
 /** Pedido de materiales del proyecto (`GET /furniture/purchase-order`). */
 export type { PurchaseOrderDocument };
 
@@ -89,6 +122,10 @@ export type Project = {
   clientAddress?: string | null;
   /** Ajustes del presupuesto; ausente o vacío = todo del taller. */
   quoteSettings?: QuoteSettings;
+  /** Si el plan de corte y el pedido usan el stock del taller. */
+  useStock?: boolean;
+  /** Foto del stock descontado; null = sin descontar. */
+  stockConsumption?: StockConsumption | null;
 };
 
 /** Perfil del taller (los importes y tasas llegan como string desde Decimal). */
@@ -148,6 +185,8 @@ export type Material = {
   boardHeight: number;
   /** Si el tablero tiene veta (las piezas no se giran en el plan de corte). */
   hasGrain?: boolean;
+  /** Placas enteras en el stock. */
+  stockSheets: number;
   /** Proveedor del artículo (null = sin proveedor). */
   supplierId: string | null;
   /** Código del artículo en el proveedor. */
@@ -170,6 +209,8 @@ export type EdgeBanding = {
   pricePerMeter: string;
   /** Metros por rollo; null = se compra por metro. */
   rollLengthM: number | null;
+  /** Metros en el stock. */
+  stockMeters: number;
   /** Proveedor del artículo (null = sin proveedor). */
   supplierId: string | null;
   /** Código del artículo en el proveedor. */
@@ -196,6 +237,8 @@ export type Hardware = {
   drilling: HingeDrilling | SlideDrilling | null;
   /** Unidades o pares por caja; null = suelto. */
   packQty: number | null;
+  /** Unidades o pares en el stock. */
+  stockQty: number;
   /** Proveedor del artículo (null = sin proveedor). */
   supplierId: string | null;
   /** Código del artículo en el proveedor. */
@@ -213,6 +256,7 @@ export type MaterialInput = {
   boardWidth?: number;
   boardHeight?: number;
   hasGrain?: boolean;
+  stockSheets?: number;
   supplierId?: string | null;
   supplierCode?: string | null;
 };
@@ -226,6 +270,7 @@ export type EdgeBandingInput = {
   color?: string;
   discount?: boolean;
   rollLengthM?: number | null;
+  stockMeters?: number;
   supplierId?: string | null;
   supplierCode?: string | null;
 };
@@ -243,6 +288,7 @@ export type HardwareInput = {
   /** Solo bisagras y correderas; reemplaza el objeto entero y `null` vuelve a las del motor. */
   drilling?: HingeDrilling | SlideDrilling | null;
   packQty?: number | null;
+  stockQty?: number;
   supplierId?: string | null;
   supplierCode?: string | null;
 };

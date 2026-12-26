@@ -69,7 +69,13 @@ export function catalogErrorText(e: unknown): string {
   if (e.status === 409 && /with code .* already exists/.test(e.message)) {
     return 'ya existe un ítem con ese código';
   }
+  if (e.status === 404 && /Offcut with id .* not found/.test(e.message)) {
+    return 'el retazo ya no existe: recargá la página';
+  }
   if (e.status === 400) {
+    if (/is (too-small|too-long|too-wide) for its board/.test(e.message)) {
+      return 'las medidas del retazo no entran en la placa del tablero';
+    }
     const drilling = drillingErrorText(e.message);
     if (drilling) return drilling;
     if (/email must be an email/.test(e.message)) return 'el mail no es válido';
@@ -83,10 +89,11 @@ export type FieldParse<T> = { ok: true; value: T } | { ok: false; error: string 
 
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
 
-const formatNumber = (n: number): string => n.toLocaleString('es-AR', { maximumFractionDigits: 4 });
+export const formatNumber = (n: number): string =>
+  n.toLocaleString('es-AR', { maximumFractionDigits: 4 });
 
 /** Número es-AR: coma decimal y punto de miles (en grupos de tres). null si no lo es. */
-function parseEsAr(text: string): number | null {
+export function parseEsAr(text: string): number | null {
   const clean = text.trim();
   if (/^\d+(,\d+)?$/.test(clean)) return Number(clean.replace(',', '.'));
   if (/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(clean)) {

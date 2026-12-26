@@ -10,6 +10,7 @@ import {
   type PurchaseOrderStock,
   purchaseOrderFileName,
   purchaseOrderLineTexts,
+  purchaseOrderStockTexts,
   purchaseOrderMessage,
   purchaseOrderToCsv,
   type PurchaseOrderDocument,
@@ -291,6 +292,16 @@ describe('buildPurchaseOrder con stock', () => {
       surplus: '',
     });
     expect(textos('manija').needed).toBe('6 u.');
+  });
+
+  it('separa lo necesario de lo que sale del stock', () => {
+    const grupos = conStock();
+    const textos = (id: string) => purchaseOrderStockTexts(linea(grupos, id));
+    expect(textos('mel')).toEqual({ needed: '2 placas', fromStock: '1 placa y 3 retazos' });
+    expect(textos('hdf')).toEqual({ needed: '1 placa', fromStock: '' });
+    expect(textos('pvc2')).toEqual({ needed: '32,6 m', fromStock: '32,6 m' });
+    expect(textos('corredera-500')).toEqual({ needed: '3 pares', fromStock: '1 par' });
+    expect(textos('manija')).toEqual({ needed: '6 u.', fromStock: '' });
   });
 
   it('no pide en el mensaje el PVC que sale entero del stock', () => {

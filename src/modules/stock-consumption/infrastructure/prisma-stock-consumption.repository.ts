@@ -1,5 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Offcut, Prisma } from '@prisma/client';
+import { liveStockFromRows } from '@core/stock';
 import type { LiveStock, StockConsumption, StockUndoPlan } from '@core/stock';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import {
@@ -7,7 +8,7 @@ import {
   HARDWARE_ORDER,
   MATERIAL_ORDER,
 } from '../../furniture/domain/catalog-order';
-import { liveStockFromRows, ProjectLayoutRows } from '../../furniture/domain/project-layout';
+import type { ProjectLayoutRows } from '../../furniture/domain/project-layout';
 import {
   ConsumeResult,
   StockConsumptionRepository,

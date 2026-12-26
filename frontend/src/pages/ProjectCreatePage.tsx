@@ -38,6 +38,9 @@ export function ProjectCreatePage() {
         <Link to="/catalogo" className="text-sm text-accent hover:text-accent-hover">
           Catálogo
         </Link>
+        <Link to="/stock" className="text-sm text-accent hover:text-accent-hover">
+          Stock
+        </Link>
       </header>
       <div className="mb-10 text-center">
         <h1 className="text-2xl font-semibold tracking-tight text-ink">Nuevo proyecto</h1>

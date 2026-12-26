@@ -184,6 +184,7 @@ describe('StockConsumptionService: descontar y deshacer', () => {
     expect(db.project[0].stockConsumption).toEqual(consumption);
     expect(consumption.edges).toEqual({ pvc2: 32.644 });
     expect(consumption.hardware).toEqual({ bisagra: 5, 'corredera-500': 1 });
+    expect(consumption.planKey).toMatch(/^[0-9a-f]{8}$/);
 
     db.offcut.push({ id: 'nuevo', materialId: 'mel', lengthM: 2, widthM: 1, qty: 5 });
     expect(layoutOf(db)).toEqual(antes);
