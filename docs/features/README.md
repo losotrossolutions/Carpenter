@@ -32,4 +32,4 @@ Nombre de archivo: `NNN-titulo-en-kebab-case.md`, numerado en orden de creación
 | 008 | [Perforaciones de herrajes en el cuerpo](008-perforaciones-de-herrajes-en-el-cuerpo.md) | Implementada |
 | 009 | [Imágenes en el presupuesto](009-imagenes-en-el-presupuesto.md) | Implementada |
 | 010 | [Pedido de materiales](010-pedido-de-materiales.md) | Implementada |
-| 011 | [Stock de placas y retazos](011-stock-de-placas-y-retazos.md) | Lista para implementar |
+| 011 | [Stock de placas y retazos](011-stock-de-placas-y-retazos.md) | Parte A implementada; falta la parte B |
