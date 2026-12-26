@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Project } from '@prisma/client';
 import { CreateProjectDto } from '../dto/create-project.dto';
 import { UpdateProjectDto } from '../dto/update-project.dto';
@@ -39,12 +39,23 @@ export class ProjectService {
   }
 
   async update(id: string, dto: UpdateProjectDto): Promise<Project> {
-    await this.ensureExists(id);
+    const current = await this.findOne(id);
+    // The stock already consumed belongs to the current choice: it has to be undone first.
+    const changesUseStock = dto.useStock !== undefined && dto.useStock !== current.useStock;
+    const consumed = `Project with id ${id} has consumed stock: undo it first`;
+    if (changesUseStock && current.stockConsumption != null) {
+      throw new ConflictException(consumed);
+    }
     const { quoteSettings, ...rest } = dto;
-    return this.projectRepository.update(id, {
+    const data = {
       ...rest,
       quoteSettings: quoteSettings ? toPlain(quoteSettings) : undefined,
-    });
+    };
+    if (!changesUseStock) return this.projectRepository.update(id, data);
+    // A consumption may commit after the read above: the write itself has to require none.
+    const updated = await this.projectRepository.updateUnconsumed(id, data);
+    if (!updated) throw new ConflictException(consumed);
+    return updated;
   }
 
   async remove(id: string): Promise<void> {

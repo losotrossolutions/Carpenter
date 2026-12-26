@@ -917,4 +917,118 @@ describe('FurnitureService', () => {
       );
     });
   });
+
+  describe('stock del taller (spec 011)', () => {
+    const OFFCUT = {
+      id: 'of1',
+      materialId: MATERIAL_ID,
+      lengthM: 2.75,
+      widthM: 1.8,
+      qty: 1,
+      note: null,
+      sourceProjectId: null,
+    };
+
+    /** Proyecto con un mueble canteado y 100 m de canto en stock. */
+    async function setupStock(options: {
+      useStock: boolean;
+      consumption?: unknown;
+      sheets?: number;
+      offcuts?: unknown[];
+    }) {
+      const context = setup({ materials: [MATERIAL_ID], edges: [EDGE_ID] });
+      const { prisma, repository } = context;
+      repository.findAllByProject.mockResolvedValue([
+        existingRow({ edgeConfig: { defaultEdgeBandingId: EDGE_ID, overrides: {} } }),
+      ]);
+      prisma.project.findUnique.mockResolvedValue({
+        id: PROJECT_ID,
+        name: 'Cocina',
+        sawKerfM: 0.004,
+        boardTrimM: 0.01,
+        useStock: options.useStock,
+        stockConsumption: options.consumption ?? null,
+      });
+      const [material] = await prisma.material.findMany();
+      prisma.material.findMany.mockResolvedValue([
+        { ...material, stockSheets: options.sheets ?? 0 },
+      ]);
+      const [edge] = await prisma.edgeBanding.findMany();
+      prisma.edgeBanding.findMany.mockResolvedValue([{ ...edge, stockMeters: 100 }]);
+      const offcut = { findMany: jest.fn().mockResolvedValue(options.offcuts ?? []) };
+      Object.assign(prisma, { offcut });
+      return { ...context, offcut };
+    }
+
+    /** Lo que responden los cuatro GET del plan. */
+    async function fourGets(service: FurnitureService) {
+      const { groups } = await service.getProjectCutLayout(PROJECT_ID);
+      const { labels } = await service.getProjectLabels(PROJECT_ID);
+      const order = await service.getPurchaseOrder(PROJECT_ID);
+      const { data } = await service.getProjectCncExport(PROJECT_ID);
+      const lines = order.groups.flatMap((g) => g.lines);
+      return {
+        group: groups[0],
+        sheetKinds: [...new Set(labels.map((l) => l.sheetKind))],
+        board: lines.find((l) => l.kind === 'board')!,
+        edge: lines.find((l) => l.kind === 'edge')!,
+        sheetFiles: Object.keys(unzipSync(data)).filter((n) => n.startsWith('placas/')),
+      };
+    }
+
+    it('con la placa del stock, los cuatro GET la usan y no se compra', async () => {
+      const { service } = await setupStock({ useStock: true, sheets: 1 });
+      const { group, sheetKinds, board, edge, sheetFiles } = await fourGets(service);
+      expect(group).toMatchObject({ newSheets: 0, stockSheetsUsed: 1, offcutsUsed: 0 });
+      expect(group.sheetsCost).toBe('0.00');
+      expect(sheetKinds).toEqual(['stockSheet']);
+      expect(board).toMatchObject({ neededQty: 1, fromStockQty: 1, buyQty: 0 });
+      expect(edge.fromStockQty).toBe(edge.neededQty);
+      expect(edge.buyQty).toBe(0);
+      expect(sheetFiles).toEqual([expect.stringMatching(/-placa-1\.dxf$/)]);
+    });
+
+    it('con un retazo, los cuatro GET cortan en él', async () => {
+      const { service, offcut } = await setupStock({ useStock: true, offcuts: [OFFCUT] });
+      const { group, sheetKinds, board, sheetFiles } = await fourGets(service);
+      expect(offcut.findMany).toHaveBeenCalled();
+      expect(group).toMatchObject({ newSheets: 0, stockSheetsUsed: 0, offcutsUsed: 1 });
+      expect(group.sheets[0].source).toEqual({ kind: 'offcut', offcutId: 'of1' });
+      expect(sheetKinds).toEqual(['offcut']);
+      expect(board).toMatchObject({ neededQty: 0, buyQty: 0, offcutsUsed: 1 });
+      expect(sheetFiles).toEqual([expect.stringMatching(/-retazo-1\.dxf$/)]);
+    });
+
+    it('con un descuento hecho usan la foto, no el stock actual', async () => {
+      const consumption = {
+        consumedAt: '2026-12-26T00:00:00.000Z',
+        stock: { [MATERIAL_ID]: { sheets: 0, offcuts: [OFFCUT] } },
+        edges: {},
+        hardware: {},
+        createdOffcuts: [],
+      };
+      const { service, offcut } = await setupStock({ useStock: true, consumption, sheets: 5 });
+      const { group, sheetKinds, edge, sheetFiles } = await fourGets(service);
+      expect(offcut.findMany).not.toHaveBeenCalled();
+      expect(group).toMatchObject({ newSheets: 0, stockSheetsUsed: 0, offcutsUsed: 1 });
+      expect(sheetKinds).toEqual(['offcut']);
+      expect(edge.fromStockQty).toBe(0);
+      expect(sheetFiles).toEqual([expect.stringMatching(/-retazo-1\.dxf$/)]);
+    });
+
+    it('sin useStock no leen los retazos ni usan el stock', async () => {
+      const { service, offcut } = await setupStock({
+        useStock: false,
+        sheets: 1,
+        offcuts: [OFFCUT],
+      });
+      const { group, sheetKinds, board, edge } = await fourGets(service);
+      expect(offcut.findMany).not.toHaveBeenCalled();
+      expect(group).toMatchObject({ newSheets: 1, stockSheetsUsed: 0, offcutsUsed: 0 });
+      expect(group.sheetsCost).toBe('120780.00');
+      expect(sheetKinds).toEqual(['new']);
+      expect(board).toMatchObject({ fromStockQty: 0, buyQty: 1 });
+      expect(edge.fromStockQty).toBe(0);
+    });
+  });
 });

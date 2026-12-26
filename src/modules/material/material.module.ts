@@ -16,6 +16,6 @@ import { MaterialController } from './presentation/material.controller';
       useClass: PrismaMaterialRepository,
     },
   ],
-  exports: [MaterialService],
+  exports: [MaterialService, MaterialRepository],
 })
 export class MaterialModule {}

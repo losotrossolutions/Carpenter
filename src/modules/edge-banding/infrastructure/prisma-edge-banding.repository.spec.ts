@@ -78,3 +78,18 @@ describe('PrismaEdgeBandingRepository: historial de precios', () => {
     expect(tx.priceChange.create).not.toHaveBeenCalled();
   });
 });
+
+describe('PrismaEdgeBandingRepository: stock', () => {
+  it('cambiar solo el stock no registra un PriceChange', async () => {
+    const { repository, prisma, tx } = setup(10, 10);
+
+    await repository.update('e1', { stockMeters: 40 });
+
+    expect(tx.edgeBanding.update).toHaveBeenCalledWith({
+      where: { id: 'e1' },
+      data: { stockMeters: 40 },
+    });
+    expect(tx.priceChange.create).not.toHaveBeenCalled();
+    expect(prisma.priceChange.create).not.toHaveBeenCalled();
+  });
+});

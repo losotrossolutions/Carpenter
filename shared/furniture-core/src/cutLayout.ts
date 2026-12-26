@@ -48,9 +48,29 @@ export type Placement = {
 
 export type Remnant = { x: number; y: number; sizeX: number; sizeY: number };
 
+/** De dónde sale el tablero de una placa del plan. */
+export type SheetSource =
+  | { kind: 'new' }
+  | { kind: 'stockSheet' }
+  | { kind: 'offcut'; offcutId: string };
+
+/** Stock de un material para el plan. Un retazo con qty 3 abre 3 tableros iguales. */
+export type MaterialStock = {
+  /** Placas enteras. */
+  sheets: number;
+  /** `lengthM` es la medida en X (la veta) y puede ser menor que `widthM`. */
+  offcuts: { id: string; lengthM: number; widthM: number; qty: number }[];
+};
+
+/** Stock por id de material; los ausentes no tienen stock. */
+export type CutLayoutStock = Record<string, MaterialStock>;
+
 export type Sheet = {
   /** 1, 2, … */
   index: number;
+  /** Medida del tablero en el que se corta: la placa del material o la del retazo. */
+  board: SheetSpec;
+  source: SheetSource;
   placements: Placement[];
   /** Suma del área de las piezas. */
   usedAreaM2: number;
@@ -64,6 +84,7 @@ export type SheetLayoutEngine = (
   pieces: readonly LayoutPiece[],
   sheet: SheetSpec,
   settings: CutLayoutSettings,
+  stock?: MaterialStock,
 ) => { sheets: Sheet[]; unplaced: UnplacedPiece[] };
 
 type Orientation = { sizeX: number; sizeY: number; rotated: boolean };
@@ -97,7 +118,13 @@ function cmpText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-type OpenSheet = { index: number; placements: Placement[]; free: Remnant[] };
+type OpenSheet = {
+  index: number;
+  board: SheetSpec;
+  source: SheetSource;
+  placements: Placement[];
+  free: Remnant[];
+};
 
 type Candidate = {
   sheet: OpenSheet;
@@ -176,27 +203,68 @@ function splitFree(free: Remnant, o: Orientation, kerf: number): Remnant[] {
  * Motor de cortes de guillotina: rectángulos libres partidos en dos, «best short side fit»,
  * varias placas por material y veta a lo largo de X. Determinista: orden total al ordenar y al
  * desempatar.
+ *
+ * Con stock, antes de la primera pieza quedan abiertos los retazos (de menor a mayor área, sin
+ * refilar) y después las placas enteras del stock; las nuevas se abren solo cuando una pieza no
+ * entra en nada de lo abierto. Los tableros del stock sin piezas no salen en el plan.
  */
-export const guillotineLayout: SheetLayoutEngine = (pieces, sheet, settings) => {
+export const guillotineLayout: SheetLayoutEngine = (pieces, sheet, settings, stock) => {
   const { sawKerfM: kerf, boardTrimM: trim } = settings;
   const usableX = sheet.lengthM - 2 * trim;
   const usableY = sheet.widthM - 2 * trim;
   const fits = (o: Orientation) => o.sizeX <= usableX + EPS && o.sizeY <= usableY + EPS;
 
+  const open: OpenSheet[] = [];
+  const openBoard = (board: SheetSpec, source: SheetSource): OpenSheet => {
+    // Los retazos ya vienen con los cantos a escuadra: no se refilan.
+    const edge = source.kind === 'offcut' ? 0 : trim;
+    const opened: OpenSheet = {
+      index: open.length + 1,
+      board: { ...board },
+      source,
+      placements: [],
+      free: [
+        { x: edge, y: edge, sizeX: board.lengthM - 2 * edge, sizeY: board.widthM - 2 * edge },
+      ],
+    };
+    open.push(opened);
+    return opened;
+  };
+
+  // Nunca se usan más tableros iguales que piezas hay.
+  const offcuts = [...(stock?.offcuts ?? [])].sort(
+    (a, b) =>
+      cmp(a.lengthM * a.widthM, b.lengthM * b.widthM) ||
+      cmp(a.lengthM, b.lengthM) ||
+      cmp(a.widthM, b.widthM) ||
+      cmpText(a.id, b.id),
+  );
+  for (const o of offcuts) {
+    for (let i = 0; i < Math.min(o.qty, pieces.length); i++) {
+      openBoard({ lengthM: o.lengthM, widthM: o.widthM }, { kind: 'offcut', offcutId: o.id });
+    }
+  }
+  for (let i = 0; i < Math.min(stock?.sheets ?? 0, pieces.length); i++) {
+    openBoard(sheet, { kind: 'stockSheet' });
+  }
+  const stockBoards = open.map((s) => s.free[0]);
+  const fitsAny = (o: Orientation) =>
+    fits(o) ||
+    stockBoards.some((b) => o.sizeX <= b.sizeX + EPS && o.sizeY <= b.sizeY + EPS);
+
   const unplaced: UnplacedPiece[] = [];
   const toPlace: { piece: LayoutPiece; orientations: Orientation[] }[] = [];
   for (const piece of pieces) {
-    const orientations = allowedOrientations(piece);
-    if (orientations.some(fits)) {
-      toPlace.push({ piece, orientations: orientations.filter(fits) });
+    const orientations = allowedOrientations(piece).filter(fitsAny);
+    if (orientations.length > 0) {
+      toPlace.push({ piece, orientations });
     } else {
       unplaced.push({
         ref: piece.ref,
-        reason: allOrientations(piece).some(fits) ? 'grain' : 'too-large',
+        reason: allOrientations(piece).some(fitsAny) ? 'grain' : 'too-large',
       });
     }
   }
-  unplaced.sort((a, b) => cmpText(a.ref, b.ref));
 
   toPlace.sort(
     (a, b) =>
@@ -205,18 +273,18 @@ export const guillotineLayout: SheetLayoutEngine = (pieces, sheet, settings) => 
       cmpText(a.piece.ref, b.piece.ref),
   );
 
-  const open: OpenSheet[] = [];
   for (const { piece, orientations } of toPlace) {
     let best = findBest(open, orientations);
+    if (!best && orientations.some(fits)) {
+      best = findBest([openBoard(sheet, { kind: 'new' })], orientations);
+    }
     if (!best) {
-      const fresh: OpenSheet = {
-        index: open.length + 1,
-        placements: [],
-        free: [{ x: trim, y: trim, sizeX: usableX, sizeY: usableY }],
-      };
-      open.push(fresh);
-      best = findBest([fresh], orientations);
-      if (!best) continue; // No pasa: ya se verificó que entra en el área útil.
+      // Solo entraba en un tablero del stock que ya está ocupado: vale el motivo de la placa nueva.
+      unplaced.push({
+        ref: piece.ref,
+        reason: allOrientations(piece).some(fits) ? 'grain' : 'too-large',
+      });
+      continue;
     }
     const { sheet: target, freeIndex, orientation } = best;
     const free = target.free[freeIndex];
@@ -231,16 +299,22 @@ export const guillotineLayout: SheetLayoutEngine = (pieces, sheet, settings) => 
     target.free.splice(freeIndex, 1, ...splitFree(free, orientation, kerf));
   }
 
-  const sheets: Sheet[] = open.map((s) => ({
-    index: s.index,
-    placements: s.placements,
-    usedAreaM2: s.placements.reduce((sum, p) => sum + p.sizeX * p.sizeY, 0),
-    remnants: s.free
-      .filter(
-        (f) => f.sizeX >= MIN_REMNANT_SIDE_M - EPS && f.sizeY >= MIN_REMNANT_SIDE_M - EPS,
-      )
-      .map((f) => ({ ...f })),
-  }));
+  unplaced.sort((a, b) => cmpText(a.ref, b.ref));
+
+  const sheets: Sheet[] = open
+    .filter((s) => s.placements.length > 0)
+    .map((s, i) => ({
+      index: i + 1,
+      board: s.board,
+      source: s.source,
+      placements: s.placements,
+      usedAreaM2: s.placements.reduce((sum, p) => sum + p.sizeX * p.sizeY, 0),
+      remnants: s.free
+        .filter(
+          (f) => f.sizeX >= MIN_REMNANT_SIDE_M - EPS && f.sizeY >= MIN_REMNANT_SIDE_M - EPS,
+        )
+        .map((f) => ({ ...f })),
+    }));
   return { sheets, unplaced };
 };
 
@@ -255,12 +329,16 @@ export type CutLayoutGroup = {
   pieceNumbers: Record<string, number>;
   /** Suma de las piezas colocadas. */
   piecesAreaM2: number;
-  /** Placas × largo × ancho (placa entera, con refilado). */
+  /** Suma de los tableros usados (placas enteras, con refilado, y retazos). */
   sheetsAreaM2: number;
   /** `piecesAreaM2` / `sheetsAreaM2` × 100; 0 si no hay placas. */
   yieldPct: number;
-  /** Placas enteras × área × precio por m², sin redondear (se redondea al mostrar). */
+  /** Placas nuevas × área × precio por m², sin redondear (se redondea al mostrar). */
   sheetsCost: number;
+  /** Placas nuevas, placas del stock y retazos que usa el plan. */
+  newSheets: number;
+  stockSheetsUsed: number;
+  offcutsUsed: number;
 };
 
 export type CutLayout = { settings: CutLayoutSettings; groups: CutLayoutGroup[] };
@@ -280,6 +358,7 @@ export function buildCutLayout(
   catalog: FurnitureCatalog,
   settings: CutLayoutSettings,
   engine: SheetLayoutEngine = guillotineLayout,
+  stock?: CutLayoutStock,
 ): CutLayout {
   const byMaterial = new Map<string, CutPiece[]>();
   for (const mod of modules) {
@@ -304,7 +383,7 @@ export function buildCutLayout(
       widthM: p.widthM,
       grain: p.grain,
     }));
-    const { sheets, unplaced } = engine(layoutPieces, sheet, settings);
+    const { sheets, unplaced } = engine(layoutPieces, sheet, settings, stock?.[board.id]);
 
     const pieceNumbers: Record<string, number> = {};
     let n = 0;
@@ -314,7 +393,14 @@ export function buildCutLayout(
     }
 
     const piecesAreaM2 = sheets.reduce((s, sh) => s + sh.usedAreaM2, 0);
-    const sheetsAreaM2 = sheets.length * sheet.lengthM * sheet.widthM;
+    const newSheets = sheets.filter((sh) => sh.source.kind === 'new').length;
+    const stockSheetsUsed = sheets.filter((sh) => sh.source.kind === 'stockSheet').length;
+    const offcuts = sheets.filter((sh) => sh.source.kind === 'offcut');
+    // Las enteras, multiplicando la cantidad: sin stock los decimales no cambian.
+    const sheetsAreaM2 = offcuts.reduce(
+      (s, sh) => s + sh.board.lengthM * sh.board.widthM,
+      (newSheets + stockSheetsUsed) * sheet.lengthM * sheet.widthM,
+    );
     groups.push({
       materialId: board.id,
       thicknessM: board.thickness,
@@ -326,7 +412,10 @@ export function buildCutLayout(
       piecesAreaM2,
       sheetsAreaM2,
       yieldPct: sheetsAreaM2 > 0 ? (piecesAreaM2 / sheetsAreaM2) * 100 : 0,
-      sheetsCost: sheetsAreaM2 * board.pricePerM2,
+      sheetsCost: newSheets * sheet.lengthM * sheet.widthM * board.pricePerM2,
+      newSheets,
+      stockSheetsUsed,
+      offcutsUsed: offcuts.length,
     });
   }
   return { settings: { ...settings }, groups };

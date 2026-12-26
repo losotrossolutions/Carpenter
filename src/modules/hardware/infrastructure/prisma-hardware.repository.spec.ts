@@ -99,3 +99,15 @@ describe('PrismaHardwareRepository: medidas de perforación', () => {
     expect(tx.priceChange.create).not.toHaveBeenCalled();
   });
 });
+
+describe('PrismaHardwareRepository: stock', () => {
+  it('cambiar solo el stock no registra un PriceChange', async () => {
+    const { repository, prisma, tx } = setup(500, 500);
+
+    await repository.update('h1', { stockQty: 5 });
+
+    expect(tx.hardware.update).toHaveBeenCalledWith({ where: { id: 'h1' }, data: { stockQty: 5 } });
+    expect(tx.priceChange.create).not.toHaveBeenCalled();
+    expect(prisma.priceChange.create).not.toHaveBeenCalled();
+  });
+});

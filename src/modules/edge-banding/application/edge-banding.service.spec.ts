@@ -146,3 +146,18 @@ describe('EdgeBandingService proveedor', () => {
     );
   });
 });
+
+describe('EdgeBandingService stock', () => {
+  it('guarda stockMeters en el alta y en el cambio', async () => {
+    const { service, edgeBandingRepository } = setup({});
+    await service.create({ name: 'PVC', thickness: 0.002, pricePerMeter: 1, stockMeters: 40 });
+    await service.update(EDGE_ID, { stockMeters: 7.36 });
+    expect(edgeBandingRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ stockMeters: 40 }),
+    );
+    expect(edgeBandingRepository.update).toHaveBeenCalledWith(
+      EDGE_ID,
+      expect.objectContaining({ stockMeters: 7.36 }),
+    );
+  });
+});

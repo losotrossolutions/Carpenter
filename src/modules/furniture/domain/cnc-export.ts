@@ -9,7 +9,7 @@ import { strToU8, zipSync } from 'fflate';
 /** Content of the export: file name of the ZIP and its text files by path. */
 export type CncExport = { fileName: string; files: Record<string, string> };
 
-const README = [
+const README_LINES = [
   'Exportación CNC (DXF R12)',
   '',
   'Unidades: mm.',
@@ -39,7 +39,19 @@ const README = [
   'Origen: esquina inferior izquierda de la placa (placas/) o de la pieza (piezas/).',
   'X corre a lo largo de la placa o de la pieza e Y a lo ancho.',
   '',
-].join('\r\n');
+];
+
+/** Only for layouts that cut into offcuts: the export without stock stays byte for byte the same. */
+const OFFCUT_README_LINE =
+  '         -retazo-N en lugar de -placa-N: es un retazo del depósito y PLACA trae su medida.';
+
+function readme(layout: CutLayout): string {
+  const lines = [...README_LINES];
+  if (layout.groups.some((g) => g.sheets.some((s) => s.source.kind === 'offcut'))) {
+    lines.splice(lines.findIndex((l) => l.startsWith('placas/')) + 1, 0, OFFCUT_README_LINE);
+  }
+  return lines.join('\r\n');
+}
 
 /** One DXF per board of the layout and one per piece, placed or not, plus LEEME.txt. */
 export function buildCncExport(
@@ -60,7 +72,7 @@ export function buildCncExport(
       ),
     ),
   );
-  const files: Record<string, string> = { 'LEEME.txt': README };
+  const files: Record<string, string> = { 'LEEME.txt': readme(layout) };
 
   layout.groups.forEach((group, i) => {
     const board = catalog.boards.find((b) => b.id === group.materialId);
@@ -87,8 +99,8 @@ export function buildCncExport(
     }
 
     for (const sheet of group.sheets) {
-      files[`placas/${prefix}-placa-${sheet.index}.dxf`] = sheetToDxf(
-        group,
+      const kind = sheet.source.kind === 'offcut' ? 'retazo' : 'placa';
+      files[`placas/${prefix}-${kind}-${sheet.index}.dxf`] = sheetToDxf(
         sheet,
         machiningByRef,
         codesByRef,

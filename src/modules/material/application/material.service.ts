@@ -34,6 +34,7 @@ export class MaterialService {
         hasGrain: dto.hasGrain,
         supplierId: dto.supplierId,
         supplierCode: dto.supplierCode,
+        stockSheets: dto.stockSheets,
       });
     } catch (e) {
       this.rethrowDuplicatedCode(e, dto.code);

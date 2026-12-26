@@ -70,6 +70,20 @@ describe('buildCncExport', () => {
     for (const text of texts) expect(files['LEEME.txt']).toContain(text);
   });
 
+  it('la placa que es retazo se llama -retazo-{n} y el LEEME lo explica solo si hay alguno', () => {
+    const modules = [bajo()];
+    const layout = buildCutLayout(modules, CATALOG, DEFAULT_CUT_LAYOUT_SETTINGS, undefined, {
+      mel: { sheets: 0, offcuts: [{ id: 'r1', lengthM: 0.9, widthM: 0.6, qty: 1 }] },
+    });
+    const result = buildCncExport('Cocina', modules, CATALOG, layout).files;
+    expect(Object.keys(result).filter((n) => n.startsWith('placas/2-'))).toEqual([
+      'placas/2-melamina-blanca-retazo-1.dxf',
+      'placas/2-melamina-blanca-placa-2.dxf',
+    ]);
+    expect(result['LEEME.txt']).toContain('-retazo-');
+    expect(files['LEEME.txt']).not.toContain('retazo');
+  });
+
   it('una pieza sin placa tiene su archivo pero no aparece en ninguna', () => {
     const sinFondo: SheetLayoutEngine = (pieces, sheet, settings) => {
       const out = guillotineLayout(

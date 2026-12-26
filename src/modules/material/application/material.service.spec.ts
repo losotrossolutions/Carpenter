@@ -119,3 +119,18 @@ describe('MaterialService proveedor', () => {
     );
   });
 });
+
+describe('MaterialService stock', () => {
+  it('guarda stockSheets en el alta y en el cambio', async () => {
+    const { service, materialRepository } = setup({});
+    await service.create({ name: 'Roble', price: 100, stockSheets: 3 });
+    await service.update(MATERIAL_ID, { stockSheets: 0 });
+    expect(materialRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ stockSheets: 3 }),
+    );
+    expect(materialRepository.update).toHaveBeenCalledWith(
+      MATERIAL_ID,
+      expect.objectContaining({ stockSheets: 0 }),
+    );
+  });
+});

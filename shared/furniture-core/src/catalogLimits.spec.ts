@@ -59,3 +59,12 @@ describe('conversión entre precio por placa y por m²', () => {
     expect(boardPriceFromM2(2.675, 1, 1)).toBe(2.68);
   });
 });
+
+describe('límites del stock', () => {
+  it('placas, unidades, metros y retazos', () => {
+    expect(CATALOG_LIMITS.stockSheets).toEqual({ min: 0, max: 99_999 });
+    expect(CATALOG_LIMITS.stockQty).toEqual({ min: 0, max: 99_999 });
+    expect(CATALOG_LIMITS.stockMeters).toEqual({ min: 0, max: 99_999 });
+    expect(CATALOG_LIMITS.offcut).toEqual({ qty: { min: 1, max: 999 }, note: { max: 255 } });
+  });
+});

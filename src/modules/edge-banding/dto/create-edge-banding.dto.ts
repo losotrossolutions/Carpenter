@@ -72,4 +72,11 @@ export class CreateEdgeBandingDto {
   @Min(CATALOG_LIMITS.rollLengthM.min)
   @Max(CATALOG_LIMITS.rollLengthM.max)
   rollLengthM?: number | null;
+
+  /** Meters in stock; null is rejected (400), also in PATCH. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(CATALOG_LIMITS.stockMeters.min)
+  @Max(CATALOG_LIMITS.stockMeters.max)
+  stockMeters?: number;
 }

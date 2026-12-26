@@ -1,6 +1,13 @@
-import { buildCutLayout, DEFAULT_CUT_LAYOUT_SETTINGS } from './cutLayout';
+import {
+  buildCutLayout,
+  DEFAULT_CUT_LAYOUT_SETTINGS,
+  guillotineLayout,
+  type CutLayoutStock,
+  type MaterialStock,
+} from './cutLayout';
 import {
   buildPurchaseOrder,
+  type PurchaseOrderStock,
   purchaseOrderFileName,
   purchaseOrderLineTexts,
   purchaseOrderMessage,
@@ -103,6 +110,8 @@ describe('buildPurchaseOrder', () => {
       perBuyUnit: 1,
       sheet: { lengthM: 2.6, widthM: 1.83, thicknessM: 0.003 },
       unplacedPieces: 0,
+      fromStockQty: 0,
+      offcutsUsed: 0,
     });
     expect(linea(grupos, 'mel')).toMatchObject({ neededQty: 3, buyQty: 3, unplacedPieces: 0 });
     expect(linea(grupos, 'pvc2')).toEqual({
@@ -115,6 +124,7 @@ describe('buildPurchaseOrder', () => {
       buyQty: 1,
       buyUnit: 'roll',
       perBuyUnit: 50,
+      fromStockQty: 0,
     });
     expect(linea(grupos, 'bisagra')).toEqual({
       kind: 'hardware',
@@ -126,6 +136,7 @@ describe('buildPurchaseOrder', () => {
       buyQty: 1,
       buyUnit: 'pack',
       perBuyUnit: 10,
+      fromStockQty: 0,
     });
     expect(linea(grupos, 'corredera-500')).toMatchObject({
       neededQty: 3,
@@ -178,6 +189,116 @@ describe('buildPurchaseOrder', () => {
   it('sin muebles no hay grupos', () => {
     const layout = buildCutLayout([], ORDER_CATALOG, DEFAULT_CUT_LAYOUT_SETTINGS);
     expect(buildPurchaseOrder([], ORDER_CATALOG, layout, SUPPLIER_ORDER)).toEqual([]);
+  });
+});
+
+describe('buildPurchaseOrder con stock', () => {
+  /** Stock del caso de referencia de la spec 011. */
+  const MELAMINA: MaterialStock = {
+    sheets: 1,
+    offcuts: [
+      { id: 'r-chico', lengthM: 0.9, widthM: 0.6, qty: 2 },
+      { id: 'r-grande', lengthM: 1.2, widthM: 0.8, qty: 1 },
+    ],
+  };
+  const DEPOSITO: PurchaseOrderStock = {
+    edges: { pvc2: 40 },
+    hardware: { bisagra: 5, 'corredera-500': 1 },
+  };
+
+  function conStock(
+    materiales: CutLayoutStock = { mel: MELAMINA },
+    deposito: PurchaseOrderStock = DEPOSITO,
+    catalog: FurnitureCatalog = ORDER_CATALOG,
+  ): PurchaseOrderGroup[] {
+    const modules = referenceModules();
+    const layout = buildCutLayout(
+      modules,
+      catalog,
+      DEFAULT_CUT_LAYOUT_SETTINGS,
+      guillotineLayout,
+      materiales,
+    );
+    return buildPurchaseOrder(modules, catalog, layout, SUPPLIER_ORDER, deposito);
+  }
+
+  it('compra solo las placas nuevas y cuenta las del stock y los retazos', () => {
+    const grupos = conStock();
+    expect(linea(grupos, 'mel')).toMatchObject({
+      neededQty: 2,
+      fromStockQty: 1,
+      buyQty: 1,
+      offcutsUsed: 3,
+    });
+    expect(linea(grupos, 'hdf')).toMatchObject({
+      neededQty: 1,
+      fromStockQty: 0,
+      buyQty: 1,
+      offcutsUsed: 0,
+    });
+  });
+
+  it('toma del stock lo que alcance de tapacantos y herrajes y compra el resto', () => {
+    const grupos = conStock();
+    expect(linea(grupos, 'pvc2')).toMatchObject({
+      neededQty: 32.644,
+      fromStockQty: 32.644,
+      buyQty: 0,
+    });
+    expect(Object.is(linea(grupos, 'pvc2').buyQty, 0)).toBe(true);
+    expect(linea(grupos, 'bisagra')).toMatchObject({ neededQty: 8, fromStockQty: 5, buyQty: 1 });
+    expect(linea(grupos, 'corredera-500')).toMatchObject({
+      neededQty: 3,
+      fromStockQty: 1,
+      buyQty: 2,
+    });
+    expect(linea(grupos, 'manija')).toMatchObject({ fromStockQty: 0, buyQty: 6 });
+  });
+
+  it('mantiene las líneas cubiertas enteras, con 0 para comprar', () => {
+    const grupos = conStock(
+      { mel: { sheets: 0, offcuts: [{ id: 'r', lengthM: 2.75, widthM: 1.83, qty: 20 }] } },
+      { edges: {}, hardware: { bisagra: 100, manija: 6 } },
+    );
+    const mel = linea(grupos, 'mel');
+    expect(mel).toMatchObject({ neededQty: 0, fromStockQty: 0, buyQty: 0 });
+    expect(mel.offcutsUsed).toBeGreaterThan(0);
+    for (const id of ['bisagra', 'manija']) {
+      expect(Object.is(linea(grupos, id).buyQty, 0)).toBe(true);
+    }
+    expect(linea(grupos, 'bisagra').fromStockQty).toBe(8);
+    expect(linea(grupos, 'manija').fromStockQty).toBe(6);
+  });
+
+  it('en los textos dice cuánto sale del stock y lo que sobra de lo comprado', () => {
+    const grupos = conStock();
+    const textos = (id: string) => purchaseOrderLineTexts(linea(grupos, id));
+    expect(textos('mel')).toMatchObject({ needed: '2 placas (1 del stock)', buy: '1 placa' });
+    expect(textos('bisagra')).toMatchObject({
+      needed: '8 u. (5 del stock)',
+      buy: '1 caja (de 10 u.)',
+      surplus: 'sobran 7 u.',
+    });
+    expect(textos('corredera-500')).toMatchObject({
+      needed: '3 pares (1 del stock)',
+      buy: '2 pares',
+      surplus: '',
+    });
+    expect(textos('pvc2')).toEqual({
+      article: 'PVC 2 mm blanco',
+      needed: '32,6 m (32,6 del stock)',
+      buy: '0 rollos (50 m)',
+      surplus: '',
+    });
+    expect(textos('manija').needed).toBe('6 u.');
+  });
+
+  it('no pide en el mensaje el PVC que sale entero del stock', () => {
+    const mensaje = purchaseOrderMessage(documento(conStock()), 1);
+    expect(mensaje.split('\n').slice(2, -2)).toEqual([
+      '- 1 placa Fibrofácil blanco 3 mm (2600 × 1830 × 3 mm)',
+      '- 1 placa Melamina blanca (2750 × 1830 × 18 mm)',
+    ]);
   });
 });
 

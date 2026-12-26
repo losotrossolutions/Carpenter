@@ -1,6 +1,6 @@
 # 011 · Stock de placas y retazos
 
-- **Estado:** Lista para implementar
+- **Estado:** Parte A implementada; falta la parte B
 - **Prioridad:** 11 (el pedido compra todo como si el depósito estuviera vacío, y los retazos que
   sobran de un trabajo no se vuelven a usar)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/011-stock`):
@@ -235,10 +235,10 @@ mismos precios, proveedores, rollo de 50 m y caja de 10 bisagras). Stock:
 - 5 bisagras;
 - 1 par de correderas de 500 mm.
 
-- [ ] Con `useStock` `false`, el plan, las etiquetas, el ZIP de CNC y el pedido son idénticos byte
+- [x] Con `useStock` `false`, el plan, las etiquetas, el ZIP de CNC y el pedido son idénticos byte
       a byte a los de antes de la feature. Los tests existentes pasan sin tocarlos, salvo para
       agregar los campos nuevos.
-- [ ] Con `useStock` `true`, la melamina usa 5 tableros, en este orden:
+- [x] Con `useStock` `true`, la melamina usa 5 tableros, en este orden:
       1. retazo 900 × 600: la puerta del vano 1 del bajo (393 × 793, girada) y un lateral de la
          caja del cajón de abajo de la cajonera (500 × 175);
       2. el otro retazo 900 × 600: la puerta del vano 2 del bajo y el otro lateral de esa caja;
@@ -248,9 +248,9 @@ mismos precios, proveedores, rollo de 50 m y caja de 10 bisagras). Stock:
       5. una placa nueva, con 18 piezas.
 
       `newSheets` 1, `stockSheetsUsed` 1 y `offcutsUsed` 3. El fibrofácil sigue en 1 placa nueva.
-- [ ] Con solo la placa entera en stock, la melamina usa la placa del stock (7 piezas) y 2 nuevas
+- [x] Con solo la placa entera en stock, la melamina usa la placa del stock (7 piezas) y 2 nuevas
       (17 y 7): las mismas tres placas de siempre, con la primera del stock.
-- [ ] Pedido con stock:
+- [x] Pedido con stock:
       - Maderera Sur: fibrofácil 1 placa a 42.822,00; melamina 2 necesarias, 1 del stock, 1
         placa a 120.780,00 y 3 retazos; PVC 32,644 m, todo del stock, 0 rollos e importe 0,00.
         Subtotal 163.602,00.
@@ -259,16 +259,49 @@ mismos precios, proveedores, rollo de 50 m y caja de 10 bisagras). Stock:
       - Sin proveedor: manija 15.000,00. Total 215.602,00.
 
       El mensaje de Maderera Sur no lista el PVC.
-- [ ] Descontar sin retazos: la melamina queda con 0 placas, sin retazos (las filas con `qty` 0 se
+- [x] Descontar sin retazos: la melamina queda con 0 placas, sin retazos (las filas con `qty` 0 se
       borran), el PVC con 7,356 m, las bisagras con 0 y las correderas de 500 con 0. Después de
       descontar, el plan del proyecto sigue igual aunque se agregue otro retazo de melamina.
-- [ ] Descontar con el sobrante de 1011 × 1063 mm de la placa nueva crea un retazo de melamina de
+- [x] Descontar con el sobrante de 1011 × 1063 mm de la placa nueva crea un retazo de melamina de
       esas medidas con `sourceProjectId` del proyecto. Pedir uno que no está en el plan responde
       409 y no cambia nada.
-- [ ] Deshacer devuelve el stock inicial. Si el retazo creado se usó (su `qty` bajó) o se borró, va
+- [x] Deshacer devuelve el stock inicial. Si el retazo creado se usó (su `qty` bajó) o se borró, va
       en `skipped` y lo demás vuelve igual.
-- [ ] Un retazo de 100 mm de lado, uno más largo que la placa o uno de tablero con veta más ancho
+- [x] Un retazo de 100 mm de lado, uno más largo que la placa o uno de tablero con veta más ancho
       que la placa responde 400.
+
+### Notas de la implementación (A)
+
+- La rama es `feat/spec_011_parte_a_stock_de_placas_y_retazos_datos_m`, desde `develop`, y no
+  `feat/011-stock`.
+- Ningún número de los criterios cambió.
+- "Idéntico sin stock" vale para todo lo que ya existía: `CutLayout`, las etiquetas y el pedido suman
+  solo los campos nuevos (`board`, `source`, `newSheets`, `stockSheetsUsed`, `offcutsUsed`,
+  `sheetKind` y `fromStockQty`), y los archivos del ZIP de CNC no cambian.
+  `furniture/domain/no-stock-baseline.spec.ts` lo compara con los hashes calculados en `develop`.
+- La línea de `LEEME.txt` sobre los retazos sale solo si el plan usa algún retazo: fija en todos los
+  ZIP rompería la igualdad byte a byte sin stock.
+- `sheetsAreaM2` se calcula como (placas nuevas + del stock) × largo × ancho más el área de los
+  retazos, y no placa por placa, para que los decimales sin stock no cambien.
+- Una pieza que solo entra en un tablero del stock que ya está ocupado va a `unplaced`, con el motivo
+  que da la placa nueva (pasa porque el retazo no se refila).
+- La foto suma a lo de la spec la `note` y el `sourceProjectId` de los retazos usados: sin eso,
+  deshacer volvería a crear el retazo borrado sin su nota. Se crea con el mismo id (la fecha de alta
+  es la nueva).
+- Un tablero cubierto solo con retazos conserva su línea en el pedido (`neededQty` 0, `buyQty` 0 y
+  `offcutsUsed` mayor que 0), como las líneas cubiertas enteras de la decisión 10.
+- Los sobrantes elegidos iguales se guardan en una sola fila con `qty`. Se comparan con tolerancia
+  1e-6 y se guardan sin ruido decimal.
+- El descuento está en el módulo `stock-consumption`. La transacción bloquea la fila del proyecto
+  (`FOR UPDATE`) y cada escritura de stock exige el valor leído; si no coincide, 409 y no queda nada.
+- El frontend no necesitó cambios para compilar.
+
+Probado contra PostgreSQL 18 local en una base temporal (`carpenter_stock011`, borrada al terminar)
+con la API levantada y el proyecto de referencia cargado por HTTP: el plan y el pedido dieron los
+números de los criterios (total 215.602,00); descontar y deshacer, sin retazos y con el de
+1011 × 1063 mm, dejaron materiales, tapacantos, herrajes y retazos como estaban; el retazo creado y
+borrado fue a `skipped`; un sobrante inexistente, un segundo descuento y cambiar `useStock` con
+descuento respondieron 409.
 
 ## Parte B · Pantallas
 

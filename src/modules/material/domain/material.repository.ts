@@ -11,6 +11,7 @@ export type CreateMaterialData = {
   hasGrain?: boolean;
   supplierId?: string | null;
   supplierCode?: string | null;
+  stockSheets?: number;
 };
 
 export type UpdateMaterialData = {
@@ -24,6 +25,7 @@ export type UpdateMaterialData = {
   hasGrain?: boolean;
   supplierId?: string | null;
   supplierCode?: string | null;
+  stockSheets?: number;
 };
 
 export abstract class MaterialRepository {
