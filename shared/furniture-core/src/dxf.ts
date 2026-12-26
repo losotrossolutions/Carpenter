@@ -1,5 +1,5 @@
 import type { CutPiece } from './cutList';
-import type { CutLayoutGroup, Placement, Sheet } from './cutLayout';
+import type { Placement, Sheet } from './cutLayout';
 import type { MachiningOp, PieceMachining } from './machining';
 
 /** Alto de los rótulos y su distancia a la esquina de la pieza (m). */
@@ -136,7 +136,6 @@ function placementTransform({ x, y, sizeX, rotated }: Placement): Transform {
 
 /** Una placa del plan con sus piezas en su posición, con origen en la esquina de la placa. */
 export function sheetToDxf(
-  group: CutLayoutGroup,
   sheet: Sheet,
   machiningByRef: Record<string, PieceMachining>,
   codesByRef: Record<string, string>,
@@ -145,7 +144,7 @@ export function sheetToDxf(
     {
       kind: 'polyline',
       layer: 'PLACA',
-      points: rectangle(0, 0, group.sheet.lengthM, group.sheet.widthM),
+      points: rectangle(0, 0, sheet.board.lengthM, sheet.board.widthM),
     },
   ];
   for (const placement of sheet.placements) {

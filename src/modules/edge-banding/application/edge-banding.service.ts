@@ -34,6 +34,7 @@ export class EdgeBandingService {
         supplierId: dto.supplierId,
         supplierCode: dto.supplierCode,
         rollLengthM: dto.rollLengthM,
+        stockMeters: dto.stockMeters,
       });
     } catch (e) {
       this.rethrowDuplicatedCode(e, dto.code);

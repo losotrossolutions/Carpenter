@@ -1,4 +1,4 @@
-import { buildCutLayout, DEFAULT_CUT_LAYOUT_SETTINGS } from '@core/cutLayout';
+import { buildCutLayout, DEFAULT_CUT_LAYOUT_SETTINGS, guillotineLayout } from '@core/cutLayout';
 import { buildPurchaseOrder } from '@core/purchaseOrder';
 import type { PurchaseOrderDocument } from '@core/purchaseOrder';
 import {
@@ -40,6 +40,39 @@ describe('purchaseOrderDocument', () => {
     expect(linea(doc, 'manija')).toMatchObject({ unitPrice: '2500.00', amount: '15000.00' });
     expect(doc.groups.map((g) => g.subtotal)).toEqual(['46500.00', '465162.00', '15000.00']);
     expect(doc.total).toBe('526662.00');
+  });
+
+  it('con stock cobra solo lo que se compra (caso de referencia de la spec 011)', () => {
+    const modules = referenceModules();
+    const layout = buildCutLayout(
+      modules,
+      ORDER_CATALOG,
+      DEFAULT_CUT_LAYOUT_SETTINGS,
+      guillotineLayout,
+      {
+        mel: {
+          sheets: 1,
+          offcuts: [
+            { id: 'r-chico', lengthM: 0.9, widthM: 0.6, qty: 2 },
+            { id: 'r-grande', lengthM: 1.2, widthM: 0.8, qty: 1 },
+          ],
+        },
+      },
+    );
+    const groups = buildPurchaseOrder(modules, ORDER_CATALOG, layout, SUPPLIER_ORDER, {
+      edges: { pvc2: 40 },
+      hardware: { bisagra: 5, 'corredera-500': 1 },
+    });
+    const doc = purchaseOrderDocument(groups, ORDER_CATALOG, SUPPLIERS, 'Cocina', 'Taller', 3);
+    expect(linea(doc, 'hdf')).toMatchObject({ unitPrice: '42822.00', amount: '42822.00' });
+    expect(linea(doc, 'mel')).toMatchObject({ unitPrice: '120780.00', amount: '120780.00' });
+    expect(linea(doc, 'pvc2')).toMatchObject({ buyQty: 0, amount: '0.00' });
+    expect(linea(doc, 'bisagra')).toMatchObject({ amount: '18000.00' });
+    expect(linea(doc, 'corredera-500')).toMatchObject({ unitPrice: '9500.00', amount: '19000.00' });
+    expect(linea(doc, 'manija')).toMatchObject({ amount: '15000.00' });
+    // Herrajes Norte, Maderera Sur y sin proveedor.
+    expect(doc.groups.map((g) => g.subtotal)).toEqual(['37000.00', '163602.00', '15000.00']);
+    expect(doc.total).toBe('215602.00');
   });
 
   it('pone los datos del proveedor sin las notas y null en el grupo sin proveedor', () => {

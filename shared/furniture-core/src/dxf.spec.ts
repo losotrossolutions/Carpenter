@@ -3,7 +3,6 @@ import {
   buildCutLayout,
   cutPieceRef,
   DEFAULT_CUT_LAYOUT_SETTINGS,
-  type CutLayoutGroup,
   type Sheet,
 } from './cutLayout';
 import { pieceToDxf, sheetToDxf } from './dxf';
@@ -190,7 +189,7 @@ describe('pieceToDxf: perforaciones de herrajes (spec 008)', () => {
     for (const p of buildCutList(m, CATALOG)) byRef[cutPieceRef(p)] = pieceMachining(m, p, CATALOG);
     expect(byRef['balda-derecha:separator-1'].face2).toBeDefined();
     for (const sheet of grupo.sheets) {
-      expect(leer(sheetToDxf(grupo, sheet, byRef, {})).capas).not.toContain('TALADRO_D5_P8');
+      expect(leer(sheetToDxf(sheet, byRef, {})).capas).not.toContain('TALADRO_D5_P8');
     }
   });
 });
@@ -208,7 +207,7 @@ describe('sheetToDxf', () => {
     expect(colocacion('front-c1-z0')).toMatchObject({ x: 0.512, y: 0.01, rotated: false });
     expect(colocacion('panel-left')).toMatchObject({ x: 0.01, y: 0.01, rotated: true });
 
-    const d = leer(sheetToDxf(grupo, sheet, machiningByRef, codes));
+    const d = leer(sheetToDxf(sheet, machiningByRef, codes));
     expect(d.header.$ACADVER).toBe('AC1009');
     expect(d.header.$INSUNITS).toBe(4);
     // La tabla lista las capas usadas; su orden no importa.
@@ -246,9 +245,22 @@ describe('sheetToDxf', () => {
     expect(d.textos()).toContainEqual([codes['bajo:panel-left'], 20, 20]);
   });
 
+  it('sheetToDxf de un retazo: PLACA con la medida del retazo', () => {
+    const conRetazo = buildCutLayout([mod], CATALOG, DEFAULT_CUT_LAYOUT_SETTINGS, undefined, {
+      mel: { sheets: 0, offcuts: [{ id: 'r1', lengthM: 0.9, widthM: 0.6, qty: 1 }] },
+    });
+    const g = conRetazo.groups.find((x) => x.materialId === 'mel')!;
+    const retazo = g.sheets.find((s) => s.source.kind === 'offcut')!;
+    const d = leer(sheetToDxf(retazo,machiningByRef, codes));
+    expect(d.contornos('PLACA')).toEqual([rect(0, 0, 900, 600)]);
+    expect(d.contornos('CONTORNO')).toHaveLength(retazo.placements.length);
+  });
+
   it('una pieza rotada gira sus taladros +90° y la placa no se refleja', () => {
     const sheet: Sheet = {
       index: 1,
+      board: grupo.sheet,
+      source: { kind: 'new' },
       placements: [
         {
           ref: 'bajo:front-c1-z0',
@@ -262,8 +274,7 @@ describe('sheetToDxf', () => {
       usedAreaM2: 0.793 * 0.293,
       remnants: [],
     };
-    const g: CutLayoutGroup = { ...grupo, sheets: [sheet] };
-    const d = leer(sheetToDxf(g, sheet, machiningByRef, codes));
+    const d = leer(sheetToDxf(sheet,machiningByRef, codes));
     // (273; 98) → (100 + 793 − 98; 200 + 273).
     expect(d.circulos()).toEqual([
       ['TALADRO_D35_P13', 795, 473, 17.5],

@@ -1,5 +1,5 @@
 import { buildCutList } from './cutList';
-import { cutPieceRef, furnitureDisplayNames, type CutLayout } from './cutLayout';
+import { cutPieceRef, furnitureDisplayNames, type CutLayout, type Sheet } from './cutLayout';
 import type { EdgeSide, FurnitureCatalog, FurnitureModule } from './types';
 
 /** Canto de un lado de la etiqueta; null = sin canto. */
@@ -20,6 +20,8 @@ export type PieceLabel = {
   sheetIndex: number | null;
   /** Placas de su material. */
   sheetCount: number;
+  /** De dónde sale esa placa; null si la pieza no tiene. */
+  sheetKind: Sheet['source']['kind'] | null;
   moduleId: string;
   moduleName: string;
   panelId: string;
@@ -54,9 +56,9 @@ export function buildPieceLabels(
   };
 
   return layout.groups.flatMap((group, i) => {
-    const sheetByRef = new Map<string, number>();
+    const sheetByRef = new Map<string, Sheet>();
     for (const sheet of group.sheets) {
-      for (const p of sheet.placements) sheetByRef.set(p.ref, sheet.index);
+      for (const p of sheet.placements) sheetByRef.set(p.ref, sheet);
     }
     const materialName =
       catalog.boards.find((b) => b.id === group.materialId)?.name ?? group.materialId;
@@ -73,8 +75,9 @@ export function buildPieceLabels(
         materialId: group.materialId,
         materialName,
         thicknessM: p.thicknessM,
-        sheetIndex: sheetByRef.get(ref) ?? null,
+        sheetIndex: sheetByRef.get(ref)?.index ?? null,
         sheetCount: group.sheets.length,
+        sheetKind: sheetByRef.get(ref)?.source.kind ?? null,
         moduleId: p.moduleId,
         moduleName: names[p.moduleId],
         panelId: p.panelId,

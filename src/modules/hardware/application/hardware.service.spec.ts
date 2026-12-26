@@ -364,3 +364,20 @@ describe('HardwareService proveedor', () => {
     );
   });
 });
+
+describe('HardwareService stock', () => {
+  it('guarda stockQty en el alta y en el cambio', async () => {
+    const { service, hardwareRepository } = setup({
+      stored: { id: ID, kind: 'handle', lengthM: null, family: null, sideClearanceM: null },
+    });
+    await service.create({ name: 'Manija', kind: 'handle', price: 1, stockQty: 5 });
+    await service.update(ID, { stockQty: 0 });
+    expect(hardwareRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ stockQty: 5 }),
+    );
+    expect(hardwareRepository.update).toHaveBeenCalledWith(
+      ID,
+      expect.objectContaining({ stockQty: 0 }),
+    );
+  });
+});

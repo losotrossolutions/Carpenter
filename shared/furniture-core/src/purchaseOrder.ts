@@ -16,6 +16,10 @@ export type PurchaseOrderLine = {
   /** Lo que hace falta, en la unidad del ítem: placas, metros (sin redondear) o unidades/pares. */
   neededQty: number;
   neededUnit: 'sheet' | 'meter' | 'unit' | 'pair';
+  /** Parte de `neededQty` que sale del stock del taller, en `neededUnit`. */
+  fromStockQty: number;
+  /** Solo tableros: retazos del stock que usa el plan (no suman a `neededQty`). */
+  offcutsUsed?: number;
   /** Lo que se compra, en `buyUnit`. */
   buyQty: number;
   buyUnit: PurchaseBuyUnit;
@@ -47,28 +51,36 @@ export type PurchaseOrderDocument = {
   furnitureCount: number;
 };
 
+/** Stock de tapacantos (metros) y herrajes (unidades o pares) por id; los ausentes no tienen. */
+export type PurchaseOrderStock = {
+  edges: Record<string, number>;
+  hardware: Record<string, number>;
+};
+
 type SourcedLine = { supplierId: string | null | undefined; line: PurchaseOrderLine };
 
 /** Unidades de compra que cubren lo necesario: hacia arriba, sin contar el ruido de coma flotante. */
 function unitsFor(needed: number, perBuyUnit: number): number {
-  return Math.ceil(needed / perBuyUnit - EPS);
+  // Con 0 necesario `Math.ceil` da -0, que `Math.max` convierte en 0.
+  return Math.max(0, Math.ceil(needed / perBuyUnit - EPS));
 }
 
 /** Placas de cada tablero, en el orden del plan de corte. */
 function boardLines(layout: CutLayout, catalog: FurnitureCatalog): SourcedLine[] {
   return layout.groups.flatMap((group) => {
     const board = catalog.boards.find((b) => b.id === group.materialId);
-    const sheets = group.sheets.length;
-    // Sin placas, el tablero va igual si tiene piezas que no entran (lleva el aviso).
-    if (!board || (sheets === 0 && group.unplaced.length === 0)) return [];
+    // Sin placas ni retazos, el tablero va igual si tiene piezas que no entran (lleva el aviso).
+    if (!board || (group.sheets.length === 0 && group.unplaced.length === 0)) return [];
     const line: PurchaseOrderLine = {
       kind: 'board',
       itemId: board.id,
       name: board.name,
       supplierCode: board.supplierCode ?? null,
-      neededQty: sheets,
+      neededQty: group.newSheets + group.stockSheetsUsed,
       neededUnit: 'sheet',
-      buyQty: sheets,
+      fromStockQty: group.stockSheetsUsed,
+      offcutsUsed: group.offcutsUsed,
+      buyQty: group.newSheets,
       buyUnit: 'sheet',
       perBuyUnit: 1,
       sheet: { ...group.sheet, thicknessM: group.thicknessM },
@@ -82,6 +94,7 @@ function boardLines(layout: CutLayout, catalog: FurnitureCatalog): SourcedLine[]
 function edgeLines(
   modules: readonly FurnitureModule[],
   catalog: FurnitureCatalog,
+  stock: PurchaseOrderStock['edges'],
 ): SourcedLine[] {
   const pieces = modules.flatMap((mod) => buildCutList(mod, catalog));
   const { edges } = cutListSummary(groupCutList(pieces, catalog), catalog);
@@ -89,6 +102,7 @@ function edgeLines(
     const edge = catalog.edges.find((e) => e.id === edgeBandingId);
     if (!edge || meters <= 0) return [];
     const roll = edge.rollLengthM ?? null;
+    const fromStockQty = Math.min(stock[edge.id] ?? 0, meters);
     const line: PurchaseOrderLine = {
       kind: 'edge',
       itemId: edge.id,
@@ -96,7 +110,8 @@ function edgeLines(
       supplierCode: edge.supplierCode ?? null,
       neededQty: meters,
       neededUnit: 'meter',
-      buyQty: unitsFor(meters, roll ?? 1),
+      fromStockQty,
+      buyQty: unitsFor(meters - fromStockQty, roll ?? 1),
       buyUnit: roll === null ? 'meter' : 'roll',
       perBuyUnit: roll ?? 1,
     };
@@ -108,12 +123,14 @@ function edgeLines(
 function hardwareLines(
   modules: readonly FurnitureModule[],
   catalog: FurnitureCatalog,
+  stock: PurchaseOrderStock['hardware'],
 ): SourcedLine[] {
   const items = mergeHardwareLists(modules.map((mod) => hardwareList(mod, catalog)));
   return items.flatMap((item) => {
     const ref = catalog.hardware.find((h) => h.id === item.hardwareId);
     if (!ref || item.qty <= 0) return [];
     const pack = ref.packQty ?? null;
+    const fromStockQty = Math.min(stock[ref.id] ?? 0, item.qty);
     const line: PurchaseOrderLine = {
       kind: 'hardware',
       itemId: ref.id,
@@ -121,7 +138,8 @@ function hardwareLines(
       supplierCode: ref.supplierCode ?? null,
       neededQty: item.qty,
       neededUnit: item.unit,
-      buyQty: unitsFor(item.qty, pack ?? 1),
+      fromStockQty,
+      buyQty: unitsFor(item.qty - fromStockQty, pack ?? 1),
       buyUnit: pack === null ? item.unit : 'pack',
       perBuyUnit: pack ?? 1,
     };
@@ -132,21 +150,23 @@ function hardwareLines(
 /**
  * Lista de compras de un proyecto agrupada por proveedor, en el orden de `supplierOrder` y con los
  * ítems sin proveedor (o con uno que no está en la lista) al final. Dentro de cada grupo: tableros,
- * tapacantos y herrajes.
+ * tapacantos y herrajes. Las placas del stock salen de `layout`; los metros y las unidades, de
+ * `stock`, del que se toma lo que alcance y se compra el resto.
  */
 export function buildPurchaseOrder(
   modules: readonly FurnitureModule[],
   catalog: FurnitureCatalog,
   layout: CutLayout,
   supplierOrder: readonly string[] = [],
+  stock: PurchaseOrderStock = { edges: {}, hardware: {} },
 ): PurchaseOrderGroup[] {
   const groups = new Map<string | null, PurchaseOrderLine[]>(
     [...supplierOrder, null].map((id) => [id, []]),
   );
   const sourced = [
     ...boardLines(layout, catalog),
-    ...edgeLines(modules, catalog),
-    ...hardwareLines(modules, catalog),
+    ...edgeLines(modules, catalog, stock.edges),
+    ...hardwareLines(modules, catalog, stock.hardware),
   ];
   for (const { supplierId, line } of sourced) {
     (groups.get(supplierId ?? null) ?? groups.get(null)!).push(line);
@@ -212,18 +232,27 @@ function buyText(line: PurchaseOrderLine): string {
 
 function surplusText(line: PurchaseOrderLine): string {
   if (line.kind === 'board') return '';
-  const surplus = line.buyQty * line.perBuyUnit - line.neededQty;
+  const surplus = line.buyQty * line.perBuyUnit - (line.neededQty - line.fromStockQty);
   // Los metros se muestran con un decimal: menos que eso es no sobrar nada.
   if (surplus < (line.neededUnit === 'meter' ? 0.05 : EPS)) return '';
   const verb = line.neededUnit !== 'meter' && surplus === 1 ? 'sobra' : 'sobran';
   return `${verb} ${quantityText(surplus, line.neededUnit)}`;
 }
 
+/** Lo necesario y, si algo sale del stock, cuánto: «8 u. (5 del stock)». */
+function neededText(line: PurchaseOrderLine): string {
+  const needed = quantityText(line.neededQty, line.neededUnit);
+  const { fromStockQty: qty } = line;
+  if (qty <= 0) return needed;
+  const fromStock = line.neededUnit === 'meter' ? qty.toFixed(1).replace('.', ',') : String(qty);
+  return `${needed} (${fromStock} del stock)`;
+}
+
 /** Artículo, Necesario, Comprar y Sobra de una línea, listos para mostrar. */
 export function purchaseOrderLineTexts(line: PurchaseOrderLine): PurchaseOrderLineTexts {
   return {
     article: line.sheet ? `${line.name} (${sheetSize(line)} mm)` : line.name,
-    needed: quantityText(line.neededQty, line.neededUnit),
+    needed: neededText(line),
     buy: buyText(line),
     surplus: surplusText(line),
   };

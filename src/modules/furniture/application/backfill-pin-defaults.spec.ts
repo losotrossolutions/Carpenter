@@ -14,6 +14,7 @@ const material = (id: string, name: string, thickness: number): Material => ({
   hasGrain: false,
   supplierId: null,
   supplierCode: null,
+  stockSheets: 0,
 });
 
 const hinge: Hardware = {
@@ -30,6 +31,7 @@ const hinge: Hardware = {
   supplierId: null,
   supplierCode: null,
   packQty: null,
+  stockQty: 0,
 };
 
 const furniture = (id: string): Furniture => ({

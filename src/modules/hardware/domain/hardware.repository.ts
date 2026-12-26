@@ -14,6 +14,7 @@ export type CreateHardwareData = {
   supplierId?: string | null;
   supplierCode?: string | null;
   packQty?: number | null;
+  stockQty?: number;
 };
 
 export type UpdateHardwareData = {
@@ -32,6 +33,7 @@ export type UpdateHardwareData = {
   supplierId?: string | null;
   supplierCode?: string | null;
   packQty?: number | null;
+  stockQty?: number;
 };
 
 export abstract class HardwareRepository {

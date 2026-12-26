@@ -12,6 +12,8 @@ import { BusinessProfileModule } from './modules/business-profile/business-profi
 import { ClientQuoteModule } from './modules/client-quote/client-quote.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { SupplierModule } from './modules/supplier/supplier.module';
+import { OffcutModule } from './modules/offcut/offcut.module';
+import { StockConsumptionModule } from './modules/stock-consumption/stock-consumption.module';
 
 @Module({
   imports: [
@@ -28,6 +30,8 @@ import { SupplierModule } from './modules/supplier/supplier.module';
     ClientQuoteModule,
     CatalogModule,
     SupplierModule,
+    OffcutModule,
+    StockConsumptionModule,
   ],
 })
 export class AppModule {}

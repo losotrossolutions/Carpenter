@@ -11,6 +11,7 @@ export type CreateEdgeBandingData = {
   supplierId?: string | null;
   supplierCode?: string | null;
   rollLengthM?: number | null;
+  stockMeters?: number;
 };
 
 export type UpdateEdgeBandingData = {
@@ -25,6 +26,7 @@ export type UpdateEdgeBandingData = {
   supplierId?: string | null;
   supplierCode?: string | null;
   rollLengthM?: number | null;
+  stockMeters?: number;
 };
 
 export abstract class EdgeBandingRepository {

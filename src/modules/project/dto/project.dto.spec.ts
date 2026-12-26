@@ -120,3 +120,22 @@ describe('UpdateProjectDto: cliente y ajustes del presupuesto', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('UpdateProjectDto: stock del taller', () => {
+  it('acepta useStock booleano', async () => {
+    await expect(update({ useStock: true })).resolves.toMatchObject({ useStock: true });
+    await expect(update({ useStock: false })).resolves.toMatchObject({ useStock: false });
+  });
+
+  it('rechaza null y textos, sin convertirlos en silencio', async () => {
+    for (const useStock of [null, 'false', 'true', 0]) {
+      await expect(update({ useStock })).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+
+  it('no acepta stockConsumption', async () => {
+    for (const stockConsumption of [null, {}]) {
+      await expect(update({ stockConsumption })).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+});

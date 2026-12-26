@@ -125,3 +125,21 @@ describe('CreateEdgeBandingDto / UpdateEdgeBandingDto: proveedor y rollo', () =>
     }
   });
 });
+
+describe('CreateEdgeBandingDto / UpdateEdgeBandingDto: stock', () => {
+  const { min, max } = CATALOG_LIMITS.stockMeters;
+
+  it('acepta stockMeters en los límites y con hasta 2 decimales', async () => {
+    for (const stockMeters of [min, 7.36, max]) {
+      await expect(create({ ...valid, stockMeters })).resolves.toMatchObject({ stockMeters });
+      await expect(update({ stockMeters })).resolves.toMatchObject({ stockMeters });
+    }
+  });
+
+  it('rechaza stockMeters fuera de límites, con 3 decimales, null o que no es número', async () => {
+    for (const stockMeters of [min - 1, max + 1, 1.234, null, 'abc']) {
+      await expect(create({ ...valid, stockMeters })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(update({ stockMeters })).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+});

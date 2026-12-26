@@ -7,11 +7,14 @@ import {
   furnitureDisplayNames,
   guillotineLayout,
   type CutLayoutSettings,
+  type CutLayoutStock,
   type LayoutPiece,
+  type MaterialStock,
   type SheetSpec,
 } from './cutLayout';
 import { cutLayoutViolations } from './cutLayout.invariants';
 import { groupCutList } from './cutListGroup';
+import { ORDER_CATALOG, referenceModules } from './purchaseOrder.fixture';
 import { normalizeFurnitureModule } from './structure';
 import { defaultFrontsForTemplate } from './templates';
 import type {
@@ -436,6 +439,157 @@ describe('buildCutLayout', () => {
       sawKerfM: { min: 0, max: 0.01 },
       boardTrimM: { min: 0, max: 0.05 },
     });
+  });
+});
+
+// --- Stock de placas y retazos (spec 011) ------------------------------------------------------
+
+/** Stock del caso de referencia: dos retazos de 900 × 600, uno de 1200 × 800 y una placa. */
+const STOCK: CutLayoutStock = {
+  mel: {
+    sheets: 1,
+    offcuts: [
+      { id: 'r1200', lengthM: 1.2, widthM: 0.8, qty: 1 },
+      { id: 'r900', lengthM: 0.9, widthM: 0.6, qty: 2 },
+    ],
+  },
+};
+
+describe('buildCutLayout con stock: caso de referencia de la spec 011', () => {
+  const modules = referenceModules();
+  const armar = (stock?: CutLayoutStock) =>
+    buildCutLayout(modules, ORDER_CATALOG, SETTINGS, undefined, stock);
+  const grupo = (stock: CutLayoutStock | undefined, materialId: string) =>
+    armar(stock).groups.find((g) => g.materialId === materialId)!;
+  const entrada = (materialId: string): LayoutPiece[] =>
+    modules
+      .flatMap((m) => buildCutList(m, ORDER_CATALOG))
+      .filter((p) => p.materialId === materialId)
+      .map((p) => ({
+        ref: `${p.moduleId}:${p.panelId}`,
+        lengthM: p.lengthM,
+        widthM: p.widthM,
+        grain: p.grain,
+      }));
+
+  const retazo900 = {
+    source: { kind: 'offcut', offcutId: 'r900' },
+    board: { lengthM: 0.9, widthM: 0.6 },
+  };
+
+  it('la melamina usa los tres retazos, la placa del stock y una nueva, en ese orden', () => {
+    const mel = grupo(STOCK, 'mel');
+    expect(mel.sheets.map((s) => ({ source: s.source, board: s.board }))).toEqual([
+      retazo900,
+      retazo900,
+      { source: { kind: 'offcut', offcutId: 'r1200' }, board: { lengthM: 1.2, widthM: 0.8 } },
+      { source: { kind: 'stockSheet' }, board: { lengthM: 2.75, widthM: 1.83 } },
+      { source: { kind: 'new' }, board: { lengthM: 2.75, widthM: 1.83 } },
+    ]);
+    expect(mel.sheets.map((s) => s.index)).toEqual([1, 2, 3, 4, 5]);
+    expect(mel.sheets.map((s) => s.placements.length)).toEqual([2, 2, 2, 7, 18]);
+    expect([mel.newSheets, mel.stockSheetsUsed, mel.offcutsUsed]).toEqual([1, 1, 3]);
+    expect(mel.unplaced).toEqual([]);
+  });
+
+  it('cada retazo lleva sus piezas y los laterales del bajo entran sin refilar', () => {
+    const [a, b, c] = grupo(STOCK, 'mel').sheets;
+    const refs = (s: typeof a) => s.placements.map((p) => p.ref).sort();
+    const [puertaA, ladoA] = refs(a);
+    const [puertaB, ladoB] = refs(b);
+    expect([puertaA, puertaB]).toEqual(['bajo:front-c1-z0', 'bajo:front-c2-z0']);
+    expect([ladoA, ladoB].sort()).toEqual([
+      'cajonera:drawer-c1-z0-side-l',
+      'cajonera:drawer-c1-z0-side-r',
+    ]);
+    expect(a.placements.find((p) => p.ref === puertaA)).toMatchObject({
+      rotated: true,
+      sizeX: expect.closeTo(0.793, 9),
+      sizeY: expect.closeTo(0.393, 9),
+    });
+    expect(refs(c)).toEqual(['bajo:panel-left', 'bajo:panel-right']);
+    expect(Math.min(...c.placements.map((p) => Math.min(p.x, p.y)))).toBe(0);
+  });
+
+  it('el área cuenta todo lo usado, el costo solo la placa nueva y la numeración no cambia', () => {
+    const mel = grupo(STOCK, 'mel');
+    expect(mel.sheetsAreaM2).toBeCloseTo(2 * 2.75 * 1.83 + 2 * 0.9 * 0.6 + 1.2 * 0.8, 9);
+    expect(mel.yieldPct).toBeCloseTo((mel.piecesAreaM2 / mel.sheetsAreaM2) * 100, 9);
+    expect(mel.sheetsCost).toBeCloseTo(120_780, 2);
+    expect(mel.pieceNumbers).toEqual(grupo(undefined, 'mel').pieceNumbers);
+  });
+
+  it('el fibrofácil, sin stock, sigue en 1 placa nueva', () => {
+    const hdf = grupo(STOCK, 'hdf');
+    expect(hdf.sheets.map((s) => s.source)).toEqual([{ kind: 'new' }]);
+    expect([hdf.newSheets, hdf.stockSheetsUsed, hdf.offcutsUsed]).toEqual([1, 0, 0]);
+  });
+
+  it('con solo la placa entera son las tres de siempre, con la primera del stock', () => {
+    const mel = grupo({ mel: { sheets: 1, offcuts: [] } }, 'mel');
+    const sinStock = grupo(undefined, 'mel');
+    expect(mel.sheets.map((s) => s.source.kind)).toEqual(['stockSheet', 'new', 'new']);
+    expect(mel.sheets.map((s) => s.placements.length)).toEqual([7, 17, 7]);
+    expect(mel.sheets.map((s) => s.placements)).toEqual(sinStock.sheets.map((s) => s.placements));
+    expect([mel.newSheets, mel.stockSheetsUsed, mel.offcutsUsed]).toEqual([2, 1, 0]);
+  });
+
+  it('cumple los invariantes con el stock', () => {
+    for (const g of armar(STOCK).groups) {
+      const piezas = entrada(g.materialId);
+      expect(cutLayoutViolations(piezas, g.sheet, SETTINGS, g, STOCK[g.materialId])).toEqual([]);
+    }
+  });
+
+  it('los invariantes detectan que se use más stock del que hay', () => {
+    const mel = grupo(STOCK, 'mel');
+    const corto: MaterialStock = { sheets: 0, offcuts: [{ ...STOCK.mel.offcuts[1], qty: 1 }] };
+    const errores = cutLayoutViolations(entrada('mel'), mel.sheet, SETTINGS, mel, corto);
+    expect(errores.length).toBeGreaterThan(0);
+  });
+});
+
+describe('guillotineLayout con stock', () => {
+  const planConStock = (piezas: LayoutPiece[], stock: MaterialStock) => {
+    const result = guillotineLayout(piezas, SHEET, SETTINGS, stock);
+    expect(cutLayoutViolations(piezas, SHEET, SETTINGS, result, stock)).toEqual([]);
+    return result;
+  };
+
+  it('el stock sin piezas se quita y las placas se renumeran', () => {
+    const r = planConStock([pieza('a', 1, 0.5)], {
+      sheets: 3,
+      offcuts: [{ id: 'chico', lengthM: 0.15, widthM: 0.15, qty: 2 }],
+    });
+    expect(r.sheets).toHaveLength(1);
+    expect(r.sheets[0]).toMatchObject({ index: 1, source: { kind: 'stockSheet' } });
+  });
+
+  it('un retazo no se refila: entra una pieza de su misma medida', () => {
+    const r = planConStock([pieza('a', 0.9, 0.6)], {
+      sheets: 0,
+      offcuts: [{ id: 'r', lengthM: 0.9, widthM: 0.6, qty: 1 }],
+    });
+    expect(r.sheets[0].placements[0]).toMatchObject({ x: 0, y: 0 });
+    expect(r.unplaced).toEqual([]);
+  });
+
+  it('dos piezas de 2740 mm y un solo retazo de 2750: la segunda no se pierde', () => {
+    const r = planConStock([pieza('a', 2.74, 1), pieza('b', 2.74, 1)], {
+      sheets: 0,
+      offcuts: [{ id: 'largo', lengthM: 2.75, widthM: 1, qty: 1 }],
+    });
+    expect(r.sheets.map((s) => s.placements.map((p) => p.ref))).toEqual([['a']]);
+    expect(r.unplaced).toEqual([{ ref: 'b', reason: 'too-large' }]);
+  });
+
+  it('una pieza que entra en un retazo no es too-large', () => {
+    const r = planConStock([pieza('a', 2.74, 1, 'length')], {
+      sheets: 0,
+      offcuts: [{ id: 'largo', lengthM: 2.75, widthM: 1, qty: 1 }],
+    });
+    expect(r.unplaced).toEqual([]);
+    expect(r.sheets[0].source).toEqual({ kind: 'offcut', offcutId: 'largo' });
   });
 });
 

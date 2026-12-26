@@ -113,3 +113,21 @@ describe('CreateMaterialDto / UpdateMaterialDto: proveedor', () => {
     }
   });
 });
+
+describe('CreateMaterialDto / UpdateMaterialDto: stock', () => {
+  const { min, max } = CATALOG_LIMITS.stockSheets;
+
+  it('acepta stockSheets en los límites', async () => {
+    for (const stockSheets of [min, max]) {
+      await expect(create({ ...BASE, stockSheets })).resolves.toMatchObject({ stockSheets });
+      await expect(update({ stockSheets })).resolves.toMatchObject({ stockSheets });
+    }
+  });
+
+  it('rechaza stockSheets fuera de límites, con decimales, null o que no es número', async () => {
+    for (const stockSheets of [min - 1, max + 1, 1.5, null, 'abc']) {
+      await expect(create({ ...BASE, stockSheets })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(update({ stockSheets })).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+});

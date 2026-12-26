@@ -91,4 +91,11 @@ export class CreateHardwareDto {
   @Min(CATALOG_LIMITS.packQty.min)
   @Max(CATALOG_LIMITS.packQty.max)
   packQty?: number | null;
+
+  /** Stock in sale units (units or pairs); null is rejected (400), also in PATCH. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(CATALOG_LIMITS.stockQty.min)
+  @Max(CATALOG_LIMITS.stockQty.max)
+  stockQty?: number;
 }

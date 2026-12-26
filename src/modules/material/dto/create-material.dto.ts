@@ -1,6 +1,7 @@
 import { CATALOG_LIMITS } from '@core/catalogLimits';
 import {
   IsBoolean,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -71,4 +72,11 @@ export class CreateMaterialDto {
   @IsString()
   @MaxLength(CATALOG_LIMITS.supplierCode.max)
   supplierCode?: string | null;
+
+  /** Whole sheets in stock; null is rejected (400), also in PATCH. */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(CATALOG_LIMITS.stockSheets.min)
+  @Max(CATALOG_LIMITS.stockSheets.max)
+  stockSheets?: number;
 }

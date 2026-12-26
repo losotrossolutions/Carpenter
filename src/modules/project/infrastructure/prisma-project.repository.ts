@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Project } from '@prisma/client';
+import { Prisma, Project } from '@prisma/client';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import {
   CreateProjectData,
@@ -27,6 +27,14 @@ export class PrismaProjectRepository extends ProjectRepository {
 
   update(id: string, data: UpdateProjectData): Promise<Project> {
     return this.prisma.project.update({ where: { id }, data });
+  }
+
+  async updateUnconsumed(id: string, data: UpdateProjectData): Promise<Project | null> {
+    const { count } = await this.prisma.project.updateMany({
+      where: { id, stockConsumption: { equals: Prisma.DbNull } },
+      data,
+    });
+    return count === 0 ? null : this.findById(id);
   }
 
   async delete(id: string): Promise<void> {

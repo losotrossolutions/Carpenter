@@ -84,3 +84,18 @@ describe('PrismaMaterialRepository: historial de precios', () => {
     expect(tx.priceChange.create).not.toHaveBeenCalled();
   });
 });
+
+describe('PrismaMaterialRepository: stock', () => {
+  it('cambiar solo el stock no registra un PriceChange', async () => {
+    const { repository, prisma, tx } = setup(100, 100);
+
+    await repository.update('m1', { stockSheets: 4 });
+
+    expect(tx.material.update).toHaveBeenCalledWith({
+      where: { id: 'm1' },
+      data: { stockSheets: 4 },
+    });
+    expect(tx.priceChange.create).not.toHaveBeenCalled();
+    expect(prisma.priceChange.create).not.toHaveBeenCalled();
+  });
+});

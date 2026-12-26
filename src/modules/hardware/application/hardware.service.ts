@@ -49,6 +49,7 @@ export class HardwareService {
         supplierId: dto.supplierId,
         supplierCode: dto.supplierCode,
         packQty: dto.packQty,
+        stockQty: dto.stockQty,
       });
     } catch (e) {
       this.rethrowDuplicatedCode(e, dto.code);

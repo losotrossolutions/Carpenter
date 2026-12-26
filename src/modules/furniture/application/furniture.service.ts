@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { Furniture, Prisma } from '@prisma/client';
 import { buildCutList, CutPiece } from '@core/cutList';
-import { buildCutLayout, cutLayoutPieces } from '@core/cutLayout';
+import { cutLayoutPieces } from '@core/cutLayout';
 import type { CutLayoutGroup, CutLayoutSettings } from '@core/cutLayout';
 import { CutListRow, CutListSummary, cutListSummary, groupCutList } from '@core/cutListGroup';
 import { hardwareList, mergeHardwareLists } from '@core/hardware';
@@ -39,6 +39,7 @@ import { buildCncExport, zipCncExport } from '../domain/cnc-export';
 import { collectEdgeBandingIds } from '../domain/collect-edge-banding-ids';
 import { collectMaterialIds } from '../domain/collect-material-ids';
 import { furnitureToCoreModule, toFurnitureCatalog } from '../domain/furniture-core.mapper';
+import { buildProjectLayout } from '../domain/project-layout';
 import { purchaseOrderDocument } from '../domain/purchase-order-amounts';
 import { sheetsCost } from '../domain/sheets-cost';
 import { FurnitureRepository, UpdateFurnitureData } from '../domain/furniture.repository';
@@ -203,7 +204,7 @@ export class FurnitureService {
         ...group,
         materialName: board?.name ?? group.materialId,
         pieces,
-        sheetsCost: sheetsCost(group.sheets.length, group.sheet, board?.pricePerM2 ?? 0),
+        sheetsCost: sheetsCost(group.newSheets, group.sheet, board?.pricePerM2 ?? 0),
       };
     });
     return { settings: layout.settings, groups };
@@ -227,14 +228,14 @@ export class FurnitureService {
 
   /** Shopping list of the project by supplier, with the same layout as its cut layout. */
   async getPurchaseOrder(projectId: string): Promise<PurchaseOrderDocument> {
-    const { project, modules, catalog, layout } = await this.loadProjectLayout(projectId);
+    const { project, modules, catalog, stock, layout } = await this.loadProjectLayout(projectId);
     const [suppliers, business] = await Promise.all([
       this.prisma.supplier.findMany({ orderBy: SUPPLIER_ORDER }),
       this.businessProfileService.get(),
     ]);
     const supplierIds = suppliers.map((s) => s.id);
     return purchaseOrderDocument(
-      buildPurchaseOrder(modules, catalog, layout, supplierIds),
+      buildPurchaseOrder(modules, catalog, layout, supplierIds, stock),
       catalog,
       suppliers,
       project.name,
@@ -243,22 +244,32 @@ export class FurnitureService {
     );
   }
 
-  /** Project (404 if missing), its modules, the catalog and the cut layout with its settings. */
+  /**
+   * Project (404 if missing), its modules, the catalog, the stock it uses and the cut layout with
+   * its settings. Offcuts are only read when the layout uses the current stock.
+   */
   private async loadProjectLayout(projectId: string) {
     const project = await this.prisma.project.findUnique({ where: { id: projectId } });
     if (!project) {
       throw new NotFoundException(`Project with id ${projectId} not found`);
     }
-    const [furniture, catalog] = await Promise.all([
+    const readsOffcuts = project.useStock && !project.stockConsumption;
+    const [furniture, rows, offcuts] = await Promise.all([
       this.furnitureRepository.findAllByProject(projectId),
-      this.loadCatalog(),
+      this.findCatalogRows(),
+      readsOffcuts ? this.prisma.offcut.findMany() : [],
     ]);
-    const modules = furniture.map((f) => furnitureToCoreModule(f, catalog));
-    const settings: CutLayoutSettings = {
-      sawKerfM: project.sawKerfM,
-      boardTrimM: project.boardTrimM,
-    };
-    return { project, modules, catalog, layout: buildCutLayout(modules, catalog, settings) };
+    return { project, ...buildProjectLayout({ project, furniture, offcuts, ...rows }) };
+  }
+
+  /** The three catalog tables, in the order their GET returns them. */
+  private async findCatalogRows() {
+    const [materials, edgeBandings, hardware] = await Promise.all([
+      this.prisma.material.findMany({ orderBy: MATERIAL_ORDER }),
+      this.prisma.edgeBanding.findMany({ orderBy: EDGE_BANDING_ORDER }),
+      this.prisma.hardware.findMany({ orderBy: HARDWARE_ORDER }),
+    ]);
+    return { materials, edgeBandings, hardware };
   }
 
   async update(id: string, dto: UpdateFurnitureDto): Promise<Furniture> {
@@ -366,11 +377,7 @@ export class FurnitureService {
     edgeConfig?: FurnitureEdgeConfigDto,
     hardwareConfig?: FurnitureHardwareConfigDto,
   ): Promise<FurnitureCatalog> {
-    const [materials, edgeBandings, hardware] = await Promise.all([
-      this.prisma.material.findMany({ orderBy: MATERIAL_ORDER }),
-      this.prisma.edgeBanding.findMany({ orderBy: EDGE_BANDING_ORDER }),
-      this.prisma.hardware.findMany({ orderBy: HARDWARE_ORDER }),
-    ]);
+    const { materials, edgeBandings, hardware } = await this.findCatalogRows();
     const ids = new Set<string>(config ? collectMaterialIds(config, construction) : []);
     if (!config) {
       // PATCH without materialConfig: the construction's materials are still checked.

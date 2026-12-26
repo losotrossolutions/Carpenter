@@ -19,6 +19,14 @@ export const CATALOG_LIMITS = {
   packQty: { min: 1, max: 1000 },
   /** Código del artículo en el proveedor. */
   supplierCode: { max: 100 },
+  /** Placas enteras en stock (entero). */
+  stockSheets: { min: 0, max: 99_999 },
+  /** Stock de un herraje, en su unidad de venta (entero). */
+  stockQty: { min: 0, max: 99_999 },
+  /** Metros de tapacanto en stock, con hasta 2 decimales. */
+  stockMeters: { min: 0, max: 99_999 },
+  /** Retazos de tablero: cantidad (entero) y nota. */
+  offcut: { qty: { min: 1, max: 999 }, note: { max: 255 } },
   supplier: {
     name: { max: 255 },
     phone: { max: 50 },

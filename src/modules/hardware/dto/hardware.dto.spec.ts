@@ -193,3 +193,21 @@ describe('CreateHardwareDto / UpdateHardwareDto: proveedor y caja', () => {
     }
   });
 });
+
+describe('CreateHardwareDto / UpdateHardwareDto: stock', () => {
+  const { min, max } = CATALOG_LIMITS.stockQty;
+
+  it('acepta stockQty en los límites', async () => {
+    for (const stockQty of [min, max]) {
+      await expect(create({ ...valid, stockQty })).resolves.toMatchObject({ stockQty });
+      await expect(update({ stockQty })).resolves.toMatchObject({ stockQty });
+    }
+  });
+
+  it('rechaza stockQty fuera de límites, con decimales, null o que no es número', async () => {
+    for (const stockQty of [min - 1, max + 1, 1.5, null, 'abc']) {
+      await expect(create({ ...valid, stockQty })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(update({ stockQty })).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+});

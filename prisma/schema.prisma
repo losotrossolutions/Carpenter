@@ -25,6 +25,10 @@ model Project {
   /// Ajustes del presupuesto (QuoteSettings de @core/clientQuote). {} = todo del taller.
   quoteSettings Json          @default("{}")
   issuedQuotes  IssuedQuote[]
+  /// Si el plan de corte y el pedido usan el stock del taller.
+  useStock         Boolean @default(false)
+  /// Foto del stock descontado (StockConsumption de @core/stock); null = sin descontar.
+  stockConsumption Json?
 }
 
 /// Mueble paramétrico del editor (taller virtual del proyecto).
@@ -130,6 +134,26 @@ model Material {
   supplier     Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   /// Código del artículo en el proveedor.
   supplierCode String?
+  /// Placas enteras en el depósito.
+  stockSheets  Int      @default(0)
+  offcuts      Offcut[]
+}
+
+/// Retazo de un tablero guardado en el depósito.
+model Offcut {
+  id              String   @id @default(uuid())
+  materialId      String
+  material        Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  /// Medida a lo largo de la veta (eje X de la placa), en m.
+  lengthM         Float
+  widthM          Float
+  qty             Int      @default(1)
+  note            String?
+  /// Proyecto cuyo descuento lo creó; sin FK (el retazo queda si se borra el proyecto).
+  sourceProjectId String?
+  createdAt       DateTime @default(now())
+
+  @@index([materialId])
 }
 
 model EdgeBanding {
@@ -147,6 +171,8 @@ model EdgeBanding {
   pricePerMeter Decimal @db.Decimal(12, 2)
   /// Metros por rollo; null = se compra por metro.
   rollLengthM   Float?
+  /// Metros en el depósito.
+  stockMeters   Float   @default(0)
   supplierId    String?
   supplier      Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   /// Código del artículo en el proveedor.
@@ -174,6 +200,8 @@ model Hardware {
   drilling       Json?
   /// Unidades o pares por caja; null = suelto.
   packQty        Int?
+  /// Stock en la unidad de venta (unidades o pares).
+  stockQty       Int     @default(0)
   supplierId     String?
   supplier       Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   /// Código del artículo en el proveedor.

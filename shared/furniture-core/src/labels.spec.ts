@@ -83,6 +83,21 @@ describe('buildPieceLabels', () => {
     }
   });
 
+  it('sheetKind dice de qué tablero sale cada pieza: nueva, del stock o retazo', () => {
+    expect(labels.every((l) => l.sheetKind === 'new')).toBe(true);
+    const modules = [bajo()];
+    const conStock = buildCutLayout(modules, CATALOG, DEFAULT_CUT_LAYOUT_SETTINGS, undefined, {
+      hdf: { sheets: 1, offcuts: [] },
+      mel: { sheets: 0, offcuts: [{ id: 'r1', lengthM: 0.9, widthM: 0.6, qty: 1 }] },
+    });
+    const out = buildPieceLabels(modules, CATALOG, conStock);
+    expect(out[0].sheetKind).toBe('stockSheet');
+    const mel = out.filter((l) => l.materialId === 'mel');
+    expect(new Set(mel.map((l) => `${l.sheetIndex}:${l.sheetKind}`))).toEqual(
+      new Set(['1:offcut', '2:new']),
+    );
+  });
+
   it('una pieza que no entra en ninguna placa sale al final de su material, sin placa', () => {
     const afuera = 'bajo:panel-left';
     const sinUna: SheetLayoutEngine = (pieces, sheet, settings) => {
@@ -100,6 +115,7 @@ describe('buildPieceLabels', () => {
     const out = labelsOf([bajo()], sinUna).labels;
     expect(out).toHaveLength(8);
     expect(out[7]).toMatchObject({ ref: afuera, sheetIndex: null, sheetCount: 1, groupIndex: 2 });
+    expect(out[7].sheetKind).toBeNull();
     expect(out.slice(0, 7).every((l) => l.sheetIndex === 1)).toBe(true);
   });
 
