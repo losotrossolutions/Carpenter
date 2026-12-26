@@ -11,6 +11,7 @@ import { FurnitureModule } from './modules/furniture/furniture.module';
 import { BusinessProfileModule } from './modules/business-profile/business-profile.module';
 import { ClientQuoteModule } from './modules/client-quote/client-quote.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
+import { SupplierModule } from './modules/supplier/supplier.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { CatalogModule } from './modules/catalog/catalog.module';
     BusinessProfileModule,
     ClientQuoteModule,
     CatalogModule,
+    SupplierModule,
   ],
 })
 export class AppModule {}

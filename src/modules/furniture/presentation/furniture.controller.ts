@@ -58,6 +58,12 @@ export class FurnitureController {
     });
   }
 
+  /** Declared before `:id`, like `cut-list`. */
+  @Get('purchase-order')
+  getPurchaseOrder(@Query('projectId', ParseUUIDPipe) projectId: string) {
+    return this.furnitureService.getPurchaseOrder(projectId);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.furnitureService.findOne(id);

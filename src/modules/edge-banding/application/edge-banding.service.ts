@@ -1,7 +1,13 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { EdgeBanding, Prisma } from '@prisma/client';
 import { inUseConflict } from '../../furniture/application/in-use-conflict';
 import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
+import { SupplierRepository } from '../../supplier/domain/supplier.repository';
 import { EdgeBandingRepository } from '../domain/edge-banding.repository';
 import { CreateEdgeBandingDto } from '../dto/create-edge-banding.dto';
 import { UpdateEdgeBandingDto } from '../dto/update-edge-banding.dto';
@@ -11,9 +17,11 @@ export class EdgeBandingService {
   constructor(
     private readonly edgeBandingRepository: EdgeBandingRepository,
     private readonly furnitureRepository: FurnitureRepository,
+    private readonly supplierRepository: SupplierRepository,
   ) {}
 
   async create(dto: CreateEdgeBandingDto): Promise<EdgeBanding> {
+    await this.ensureSupplierExists(dto.supplierId);
     try {
       return await this.edgeBandingRepository.create({
         name: dto.name,
@@ -23,6 +31,9 @@ export class EdgeBandingService {
         height: dto.height,
         color: dto.color,
         discount: dto.discount,
+        supplierId: dto.supplierId,
+        supplierCode: dto.supplierCode,
+        rollLengthM: dto.rollLengthM,
       });
     } catch (e) {
       this.rethrowDuplicatedCode(e, dto.code);
@@ -44,6 +55,7 @@ export class EdgeBandingService {
 
   async update(id: string, dto: UpdateEdgeBandingDto): Promise<EdgeBanding> {
     await this.ensureExists(id);
+    await this.ensureSupplierExists(dto.supplierId);
     try {
       return await this.edgeBandingRepository.update(id, dto);
     } catch (e) {
@@ -60,6 +72,14 @@ export class EdgeBandingService {
       throw inUseConflict('EdgeBanding', id, n, usedBy);
     }
     await this.edgeBandingRepository.delete(id);
+  }
+
+  /** null or absent needs no lookup: it clears the supplier or leaves it as it is. */
+  private async ensureSupplierExists(supplierId: string | null | undefined): Promise<void> {
+    if (supplierId == null) return;
+    if (!(await this.supplierRepository.findById(supplierId))) {
+      throw new BadRequestException(`Supplier with id ${supplierId} not found`);
+    }
   }
 
   private rethrowDuplicatedCode(e: unknown, code: string | null | undefined): void {

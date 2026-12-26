@@ -187,6 +187,10 @@ export type BoardMaterialRef = {
   hasGrain: boolean;
   /** Color del tablero en hex (`#rrggbb`), para dibujarlo; si falta, `tintForRole`. */
   color?: string;
+  /** Proveedor del artículo; ausente o null = sin proveedor. */
+  supplierId?: string | null;
+  /** Código del artículo en el proveedor. */
+  supplierCode?: string | null;
 };
 
 /** Tapacanto del catálogo, reducido a lo que necesita el motor. */
@@ -199,6 +203,12 @@ export type EdgeBandingRef = {
   discount: boolean;
   /** Precio por metro lineal. */
   pricePerMeter: number;
+  /** Proveedor del artículo; ausente o null = sin proveedor. */
+  supplierId?: string | null;
+  /** Código del artículo en el proveedor. */
+  supplierCode?: string | null;
+  /** Metros por rollo; ausente o null = se compra por metro. */
+  rollLengthM?: number | null;
 };
 
 export type HardwareKind = 'hinge' | 'slide' | 'handle';
@@ -220,6 +230,12 @@ export type HardwareRef = {
   sideClearanceM: number | null;
   /** Bisagras y correderas: medidas de perforación; ausente o null = las del motor. */
   drilling?: HingeDrilling | SlideDrilling | null;
+  /** Proveedor del artículo; ausente o null = sin proveedor. */
+  supplierId?: string | null;
+  /** Código del artículo en el proveedor. */
+  supplierCode?: string | null;
+  /** Unidades o pares (según `unit`) por caja; ausente o null = suelto. */
+  packQty?: number | null;
 };
 
 /** Medidas de perforación cargadas en una bisagra; lo que falta toma el valor del motor. */

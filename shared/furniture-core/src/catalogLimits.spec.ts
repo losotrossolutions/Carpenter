@@ -6,6 +6,20 @@ import {
 } from './catalogLimits';
 import { DEFAULT_HINGE_DRILLING, DEFAULT_SLIDE_DRILLING } from './machining';
 
+describe('límites de proveedores y unidades de compra', () => {
+  it('rollo, caja, código y datos del proveedor', () => {
+    expect(CATALOG_LIMITS.rollLengthM).toEqual({ min: 1, max: 1000 });
+    expect(CATALOG_LIMITS.packQty).toEqual({ min: 1, max: 1000 });
+    expect(CATALOG_LIMITS.supplierCode).toEqual({ max: 100 });
+    expect(CATALOG_LIMITS.supplier).toEqual({
+      name: { max: 255 },
+      phone: { max: 50 },
+      email: { max: 255 },
+      notes: { max: 1000 },
+    });
+  });
+});
+
 describe('límites de las medidas de perforación', () => {
   it('diámetros, profundidades, distancias y cantidad de agujeros', () => {
     expect(CATALOG_LIMITS.drilling).toEqual({

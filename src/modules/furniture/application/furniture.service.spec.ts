@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { DEFAULT_CONSTRUCTION } from '@core/types';
 import { unzipSync } from 'fflate';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
+import { BusinessProfileService } from '../../business-profile/application/business-profile.service';
 import { FurnitureRepository } from '../domain/furniture.repository';
 import { CreateFurnitureDto } from '../dto/create-furniture.dto';
 import { FurnitureService } from './furniture.service';
@@ -88,6 +89,7 @@ function setup(options: {
             : { id: PROJECT_ID, name: 'Cocina', sawKerfM: 0.004, boardTrimM: 0.01 },
         ),
     },
+    supplier: { findMany: jest.fn().mockResolvedValue([]) },
     hardware: { findMany: jest.fn().mockResolvedValue(options.hardware ?? []) },
     edgeBanding: {
       findMany: jest.fn().mockResolvedValue(
@@ -116,14 +118,49 @@ function setup(options: {
         ),
     },
   };
+  const businessProfile = { get: jest.fn().mockResolvedValue({ name: 'Carpintería Ejemplo' }) };
   const service = new FurnitureService(
     repository as unknown as FurnitureRepository,
     prisma as unknown as PrismaService,
+    businessProfile as unknown as BusinessProfileService,
   );
   return { service, repository, prisma };
 }
 
 describe('FurnitureService', () => {
+  it('el pedido responde 404 si el proyecto no existe', async () => {
+    const { service } = setup({ project: false });
+    await expect(service.getPurchaseOrder(PROJECT_ID)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('el pedido de un proyecto sin muebles no tiene grupos', async () => {
+    const { service } = setup({});
+    expect(await service.getPurchaseOrder(PROJECT_ID)).toEqual({
+      projectName: 'Cocina',
+      businessName: 'Carpintería Ejemplo',
+      groups: [],
+      total: '0.00',
+      furnitureCount: 0,
+    });
+  });
+
+  it('el pedido pide los proveedores por nombre y agrupa lo que tiene proveedor', async () => {
+    const { service, repository, prisma } = setup({});
+    repository.findAllByProject.mockResolvedValue([existingRow()]);
+    const [material] = await prisma.material.findMany();
+    prisma.material.findMany.mockResolvedValue([{ ...material, supplierId: 'sur' }]);
+    prisma.supplier.findMany.mockResolvedValue([
+      { id: 'sur', name: 'Maderera Sur', phone: null, email: null },
+    ]);
+    const doc = await service.getPurchaseOrder(PROJECT_ID);
+    expect(prisma.supplier.findMany).toHaveBeenCalledWith({
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+    expect(doc.furnitureCount).toBe(1);
+    expect(doc.groups[0].supplier).toMatchObject({ id: 'sur', name: 'Maderera Sur' });
+    expect(doc.groups[0].lines[0]).toMatchObject({ kind: 'board', itemId: MATERIAL_ID });
+  });
+
   it('crea el mueble con el id del cliente', async () => {
     const { service, repository } = setup({});
     await service.create(buildDto());

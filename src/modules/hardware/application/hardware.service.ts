@@ -9,6 +9,7 @@ import {
 import { Hardware, Prisma } from '@prisma/client';
 import { inUseConflict } from '../../furniture/application/in-use-conflict';
 import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
+import { SupplierRepository } from '../../supplier/domain/supplier.repository';
 import { HardwareRepository } from '../domain/hardware.repository';
 import { CreateHardwareDto } from '../dto/create-hardware.dto';
 import { HardwareDrillingDto } from '../dto/hardware-drilling.dto';
@@ -26,12 +27,14 @@ export class HardwareService {
   constructor(
     private readonly hardwareRepository: HardwareRepository,
     private readonly furnitureRepository: FurnitureRepository,
+    private readonly supplierRepository: SupplierRepository,
   ) {}
 
   async create(dto: CreateHardwareDto): Promise<Hardware> {
     this.ensureSlideFields(dto);
     const drilling = this.toDrilling(dto.drilling);
     this.ensureDrilling(dto.kind, dto.lengthM, drilling);
+    await this.ensureSupplierExists(dto.supplierId);
     try {
       return await this.hardwareRepository.create({
         name: dto.name,
@@ -43,6 +46,9 @@ export class HardwareService {
         family: dto.family,
         sideClearanceM: dto.sideClearanceM,
         drilling,
+        supplierId: dto.supplierId,
+        supplierCode: dto.supplierCode,
+        packQty: dto.packQty,
       });
     } catch (e) {
       this.rethrowDuplicatedCode(e, dto.code);
@@ -80,6 +86,7 @@ export class HardwareService {
       lengthM,
       drilling === undefined ? (stored.drilling as HingeDrilling | SlideDrilling | null) : drilling,
     );
+    await this.ensureSupplierExists(dto.supplierId);
     try {
       return await this.hardwareRepository.update(id, { ...dto, drilling });
     } catch (e) {
@@ -146,6 +153,14 @@ export class HardwareService {
       throw new BadRequestException(
         'holesFromFrontM must be increasing and shorter than the slide length',
       );
+    }
+  }
+
+  /** null or absent needs no lookup: it clears the supplier or leaves it as it is. */
+  private async ensureSupplierExists(supplierId: string | null | undefined): Promise<void> {
+    if (supplierId == null) return;
+    if (!(await this.supplierRepository.findById(supplierId))) {
+      throw new BadRequestException(`Supplier with id ${supplierId} not found`);
     }
   }
 

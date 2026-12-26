@@ -13,6 +13,18 @@ export const CATALOG_LIMITS = {
   sideClearanceM: { min: 0, max: 0.05 },
   name: { max: 255 },
   code: { max: 100 },
+  /** Metros por rollo de tapacanto. */
+  rollLengthM: { min: 1, max: 1000 },
+  /** Unidades o pares por caja de herraje (entero). */
+  packQty: { min: 1, max: 1000 },
+  /** Código del artículo en el proveedor. */
+  supplierCode: { max: 100 },
+  supplier: {
+    name: { max: 255 },
+    phone: { max: 50 },
+    email: { max: 255 },
+    notes: { max: 1000 },
+  },
   adjustmentPercent: { min: -90, max: 1000 },
   /** Pasos de redondeo de un ajuste masivo (ARS). */
   roundTo: [0.01, 1, 10, 100],

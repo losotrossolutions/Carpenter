@@ -12,6 +12,8 @@ const material = (id: string, name: string, thickness: number): Material => ({
   boardWidth: 1.83,
   boardHeight: 2.75,
   hasGrain: false,
+  supplierId: null,
+  supplierCode: null,
 });
 
 const hinge: Hardware = {
@@ -25,6 +27,9 @@ const hinge: Hardware = {
   family: null,
   sideClearanceM: null,
   drilling: null,
+  supplierId: null,
+  supplierCode: null,
+  packQty: null,
 };
 
 const furniture = (id: string): Furniture => ({

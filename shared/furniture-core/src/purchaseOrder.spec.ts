@@ -1,0 +1,273 @@
+import { buildCutLayout, DEFAULT_CUT_LAYOUT_SETTINGS } from './cutLayout';
+import {
+  buildPurchaseOrder,
+  purchaseOrderMessage,
+  purchaseOrderToCsv,
+  type PurchaseOrderDocument,
+  type PurchaseOrderGroup,
+  type PurchaseOrderLine,
+} from './purchaseOrder';
+import {
+  HERRAJES,
+  MADERERA,
+  ORDER_CATALOG,
+  referenceModules,
+  SUPPLIER_ORDER,
+} from './purchaseOrder.fixture';
+import type {
+  BoardMaterialRef,
+  EdgeBandingRef,
+  FurnitureCatalog,
+  HardwareRef,
+} from './types';
+
+function pedido(
+  catalog: FurnitureCatalog = ORDER_CATALOG,
+  supplierOrder: readonly string[] = SUPPLIER_ORDER,
+): PurchaseOrderGroup[] {
+  const modules = referenceModules();
+  const layout = buildCutLayout(modules, catalog, DEFAULT_CUT_LAYOUT_SETTINGS);
+  return buildPurchaseOrder(modules, catalog, layout, supplierOrder);
+}
+
+const linea = (grupos: PurchaseOrderGroup[], itemId: string): PurchaseOrderLine =>
+  grupos.flatMap((g) => g.lines).find((l) => l.itemId === itemId)!;
+
+const conTablero = (id: string, over: Partial<BoardMaterialRef>): FurnitureCatalog => ({
+  ...ORDER_CATALOG,
+  boards: ORDER_CATALOG.boards.map((b) => (b.id === id ? { ...b, ...over } : b)),
+});
+
+const conCanto = (over: Partial<EdgeBandingRef>): FurnitureCatalog => ({
+  ...ORDER_CATALOG,
+  edges: ORDER_CATALOG.edges.map((e) => ({ ...e, ...over })),
+});
+
+const conHerraje = (id: string, over: Partial<HardwareRef>): FurnitureCatalog => ({
+  ...ORDER_CATALOG,
+  hardware: ORDER_CATALOG.hardware.map((h) => (h.id === id ? { ...h, ...over } : h)),
+});
+
+const NOMBRES: Record<string, string> = { [HERRAJES]: 'Herrajes Norte', [MADERERA]: 'Maderera Sur' };
+
+/** Documento como el de la API, con importes de relleno. */
+function documento(
+  grupos: PurchaseOrderGroup[],
+  nombres: Record<string, string> = NOMBRES,
+): PurchaseOrderDocument {
+  return {
+    projectName: 'Cocina',
+    businessName: 'Carpintería Ejemplo',
+    groups: grupos.map((g) => ({
+      supplier:
+        g.supplierId === null
+          ? null
+          : { id: g.supplierId, name: nombres[g.supplierId], phone: null, email: null },
+      lines: g.lines.map((l) => ({ ...l, unitPrice: '1234.50', amount: '2469.00' })),
+      subtotal: '0.00',
+    })),
+    total: '0.00',
+    furnitureCount: 3,
+  };
+}
+
+describe('buildPurchaseOrder', () => {
+  const grupos = pedido();
+
+  it('agrupa por proveedor en el orden recibido, con «sin proveedor» al final', () => {
+    expect(grupos.map((g) => g.supplierId)).toEqual([HERRAJES, MADERERA, null]);
+    expect(grupos.map((g) => g.lines.map((l) => l.itemId))).toEqual([
+      ['bisagra', 'corredera-500'],
+      ['hdf', 'mel', 'pvc2'],
+      ['manija'],
+    ]);
+    expect(pedido(ORDER_CATALOG, [MADERERA, HERRAJES]).map((g) => g.supplierId)).toEqual([
+      MADERERA,
+      HERRAJES,
+      null,
+    ]);
+  });
+
+  it('da las cantidades del proyecto de referencia', () => {
+    expect(linea(grupos, 'hdf')).toEqual({
+      kind: 'board',
+      itemId: 'hdf',
+      name: 'Fibrofácil blanco 3 mm',
+      supplierCode: null,
+      neededQty: 1,
+      neededUnit: 'sheet',
+      buyQty: 1,
+      buyUnit: 'sheet',
+      perBuyUnit: 1,
+      sheet: { lengthM: 2.6, widthM: 1.83, thicknessM: 0.003 },
+      unplacedPieces: 0,
+    });
+    expect(linea(grupos, 'mel')).toMatchObject({ neededQty: 3, buyQty: 3, unplacedPieces: 0 });
+    expect(linea(grupos, 'pvc2')).toEqual({
+      kind: 'edge',
+      itemId: 'pvc2',
+      name: 'PVC 2 mm blanco',
+      supplierCode: null,
+      neededQty: 32.644,
+      neededUnit: 'meter',
+      buyQty: 1,
+      buyUnit: 'roll',
+      perBuyUnit: 50,
+    });
+    expect(linea(grupos, 'bisagra')).toEqual({
+      kind: 'hardware',
+      itemId: 'bisagra',
+      name: 'Bisagra cazoleta 35 mm',
+      supplierCode: null,
+      neededQty: 8,
+      neededUnit: 'unit',
+      buyQty: 1,
+      buyUnit: 'pack',
+      perBuyUnit: 10,
+    });
+    expect(linea(grupos, 'corredera-500')).toMatchObject({
+      neededQty: 3,
+      neededUnit: 'pair',
+      buyQty: 3,
+      buyUnit: 'pair',
+      perBuyUnit: 1,
+    });
+    expect(linea(grupos, 'manija')).toMatchObject({ neededQty: 6, buyQty: 6, buyUnit: 'unit' });
+  });
+
+  it('sin rollo compra metros enteros y sin caja, unidades sueltas', () => {
+    expect(linea(pedido(conCanto({ rollLengthM: null })), 'pvc2')).toMatchObject({
+      buyQty: 33,
+      buyUnit: 'meter',
+      perBuyUnit: 1,
+    });
+    expect(linea(pedido(conHerraje('bisagra', { packQty: null })), 'bisagra')).toMatchObject({
+      buyQty: 8,
+      buyUnit: 'unit',
+      perBuyUnit: 1,
+    });
+  });
+
+  it('redondea hacia arriba con tolerancia', () => {
+    const rollos = (rollLengthM: number) =>
+      linea(pedido(conCanto({ rollLengthM })), 'pvc2').buyQty;
+    expect(rollos(32.644 - 1e-9)).toBe(1);
+    expect(rollos(32.643)).toBe(2);
+    expect(rollos(10)).toBe(4);
+    expect(linea(pedido(conHerraje('bisagra', { packQty: 3 })), 'bisagra').buyQty).toBe(3);
+    expect(linea(pedido(conHerraje('bisagra', { packQty: 8 })), 'bisagra').buyQty).toBe(1);
+  });
+
+  it('no cuenta las piezas que no entran en la placa e informa cuántas son', () => {
+    const corta = pedido(conTablero('hdf', { boardLengthM: 1.9 }));
+    expect(linea(corta, 'hdf').unplacedPieces).toBe(1);
+    expect(linea(corta, 'hdf').buyQty).toBeGreaterThan(0);
+
+    const chica = pedido(conTablero('hdf', { boardLengthM: 0.4, boardWidthM: 0.4 }));
+    expect(linea(chica, 'hdf')).toMatchObject({ neededQty: 0, buyQty: 0, unplacedPieces: 6 });
+  });
+
+  it('manda al grupo sin proveedor los ids que no están en la lista', () => {
+    const solo = pedido(ORDER_CATALOG, [MADERERA]);
+    expect(solo.map((g) => g.supplierId)).toEqual([MADERERA, null]);
+    expect(solo[1].lines.map((l) => l.itemId)).toEqual(['bisagra', 'corredera-500', 'manija']);
+  });
+
+  it('sin muebles no hay grupos', () => {
+    const layout = buildCutLayout([], ORDER_CATALOG, DEFAULT_CUT_LAYOUT_SETTINGS);
+    expect(buildPurchaseOrder([], ORDER_CATALOG, layout, SUPPLIER_ORDER)).toEqual([]);
+  });
+});
+
+describe('purchaseOrderMessage', () => {
+  it('arma el texto exacto del proveedor de maderas', () => {
+    const doc = documento(pedido(conTablero('mel', { supplierCode: 'MB18' })));
+    expect(purchaseOrderMessage(doc, 1)).toBe(
+      [
+        'Hola, te paso un pedido de Carpintería Ejemplo para Cocina:',
+        '',
+        '- 1 placa Fibrofácil blanco 3 mm (2600 × 1830 × 3 mm)',
+        '- 3 placas Melamina blanca (2750 × 1830 × 18 mm) · cód. MB18',
+        '- 1 rollo PVC 2 mm blanco (50 m)',
+        '',
+        'Gracias.',
+      ].join('\n'),
+    );
+  });
+
+  const lineas = (catalog: FurnitureCatalog, i: number) =>
+    purchaseOrderMessage(documento(pedido(catalog)), i).split('\n').slice(2, -2);
+
+  it('escribe cajas, pares y unidades sueltas', () => {
+    expect(lineas(ORDER_CATALOG, 0)).toEqual([
+      '- 1 caja Bisagra cazoleta 35 mm (de 10 u.)',
+      '- 3 pares Corredera 500',
+    ]);
+    expect(lineas(ORDER_CATALOG, 2)).toEqual(['- 6 u. Manija barral 128 mm']);
+    expect(lineas(conHerraje('corredera-500', { packQty: 2 }), 0)[1]).toBe(
+      '- 2 cajas Corredera 500 (de 2 pares)',
+    );
+  });
+
+  it('escribe metros y rollos con coma decimal y en plural', () => {
+    expect(lineas(conCanto({ rollLengthM: null }), 1)[2]).toBe('- 33 m PVC 2 mm blanco');
+    expect(lineas(conCanto({ rollLengthM: 22.5 }), 1)[2]).toBe(
+      '- 2 rollos PVC 2 mm blanco (22,5 m)',
+    );
+  });
+
+  it('no pide las líneas con 0 para comprar', () => {
+    const catalog = conTablero('hdf', { boardLengthM: 0.4, boardWidthM: 0.4 });
+    expect(lineas(catalog, 1).join('\n')).not.toContain('Fibrofácil');
+  });
+});
+
+describe('purchaseOrderToCsv', () => {
+  const doc = documento(pedido());
+  const csv = purchaseOrderToCsv(doc);
+  const filas = csv.replace('\uFEFF', '').split('\r\n');
+
+  it('empieza con BOM, que se puede omitir, y termina en CRLF', () => {
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv.endsWith('\r\n')).toBe(true);
+    expect(purchaseOrderToCsv(doc, { bom: false }).startsWith('\uFEFF')).toBe(false);
+  });
+
+  it('escribe el encabezado y una fila por línea, con coma decimal', () => {
+    expect(filas[0]).toBe(
+      'Proveedor;Código;Artículo;Necesario;Unidad necesaria;Comprar;Unidad de compra;Precio unitario;Importe',
+    );
+    expect(filas.slice(1, -1)).toHaveLength(6);
+    expect(filas[5]).toBe('Maderera Sur;;PVC 2 mm blanco;32,644;m;1;rollo;1234,50;2469,00');
+    expect(filas[6]).toBe('Sin proveedor;;Manija barral 128 mm;6;u.;6;u.;1234,50;2469,00');
+  });
+
+  describe('inyección de fórmulas', () => {
+    const filaMelamina = (over: Partial<BoardMaterialRef>, proveedor = 'Maderera Sur') =>
+      purchaseOrderToCsv(
+        documento(pedido(conTablero('mel', over)), { ...NOMBRES, [MADERERA]: proveedor }),
+      )
+        .split('\r\n')
+        // Por cantidad y no por posición: el nombre cambia el orden de los tableros.
+        .find((fila) => fila.includes(';3;placa;'))!;
+
+    it.each(['=SUM(A1)', '+1', '-x', '@cmd', '\tx', '\rx'])(
+      'antepone un apóstrofo al texto que empieza con %j',
+      (texto) => {
+        const celdas = filaMelamina({ name: texto, supplierCode: texto }, texto).split(';');
+        // Con \r la celda se entrecomilla y el apóstrofo queda dentro de las comillas.
+        for (const celda of celdas.slice(0, 3)) {
+          expect(celda.replace(/^"/, '').startsWith(`'${texto}`)).toBe(true);
+        }
+      },
+    );
+
+    it('no toca los nombres normales ni los números', () => {
+      expect(filaMelamina({})).toBe('Maderera Sur;;Melamina blanca;3;placa;3;placa;1234,50;2469,00');
+    });
+
+    it('con «;» o comillas la celda sigue bien entrecomillada junto con el apóstrofo', () => {
+      expect(filaMelamina({ name: '=A;"B"' })).toContain(`"'=A;""B"""`);
+    });
+  });
+});

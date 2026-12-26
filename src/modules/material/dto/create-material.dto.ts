@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -59,4 +60,15 @@ export class CreateMaterialDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   hasGrain?: boolean;
+
+  /** Supplier of the item; null clears it. */
+  @IsOptional()
+  @IsUUID()
+  supplierId?: string | null;
+
+  /** Article code at the supplier; null clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(CATALOG_LIMITS.supplierCode.max)
+  supplierCode?: string | null;
 }

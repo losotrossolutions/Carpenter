@@ -8,6 +8,9 @@ export type CreateEdgeBandingData = {
   height?: number;
   color?: string;
   discount?: boolean;
+  supplierId?: string | null;
+  supplierCode?: string | null;
+  rollLengthM?: number | null;
 };
 
 export type UpdateEdgeBandingData = {
@@ -19,6 +22,9 @@ export type UpdateEdgeBandingData = {
   height?: number;
   color?: string;
   discount?: boolean;
+  supplierId?: string | null;
+  supplierCode?: string | null;
+  rollLengthM?: number | null;
 };
 
 export abstract class EdgeBandingRepository {

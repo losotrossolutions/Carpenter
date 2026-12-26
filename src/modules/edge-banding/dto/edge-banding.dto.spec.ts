@@ -94,3 +94,34 @@ describe('UpdateEdgeBandingDto', () => {
     await expect(update({ discount: 'false' })).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('CreateEdgeBandingDto / UpdateEdgeBandingDto: proveedor y rollo', () => {
+  const supplierId = '66666666-6666-4666-8666-666666666666';
+  const { rollLengthM, supplierCode } = CATALOG_LIMITS;
+
+  it('acepta los campos nuevos, y null para borrarlos', async () => {
+    const ok = [
+      { supplierId, supplierCode: 'PVC-22', rollLengthM: rollLengthM.min },
+      { rollLengthM: rollLengthM.max },
+      { supplierId: null, supplierCode: null, rollLengthM: null },
+    ];
+    for (const patch of ok) {
+      await expect(create({ ...valid, ...patch })).resolves.toMatchObject(patch);
+      await expect(update(patch)).resolves.toMatchObject(patch);
+    }
+  });
+
+  it('rechaza un rollo de 0,5 o fuera de límites, un supplierId o un código inválidos', async () => {
+    const invalid = [
+      { rollLengthM: 0.5 },
+      { rollLengthM: rollLengthM.max + 1 },
+      { rollLengthM: 'abc' },
+      { supplierId: 'abc' },
+      { supplierCode: 'a'.repeat(supplierCode.max + 1) },
+    ];
+    for (const patch of invalid) {
+      await expect(create({ ...valid, ...patch })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(update(patch)).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+});
