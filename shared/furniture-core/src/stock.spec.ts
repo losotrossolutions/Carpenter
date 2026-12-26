@@ -2,9 +2,12 @@ import { buildCutLayout, DEFAULT_CUT_LAYOUT_SETTINGS } from './cutLayout';
 import { buildPurchaseOrder } from './purchaseOrder';
 import { ORDER_CATALOG, referenceModules, SUPPLIER_ORDER } from './purchaseOrder.fixture';
 import {
+  liveStockFromRows,
   offcutSizeError,
   projectStock,
+  remnantChoices,
   stockConsumptionPlan,
+  stockPlanKey,
   stockUndoPlan,
   type CurrentStock,
   type LiveStock,
@@ -244,6 +247,53 @@ describe('stockConsumptionPlan', () => {
   });
 });
 
+describe('remnantChoices', () => {
+  const layoutDeReferencia = () => armar(deposito()).layout;
+
+  it('lista los sobrantes de cada placa con su material y su medida sin ruido decimal', () => {
+    const layout = layoutDeReferencia();
+    const choices = remnantChoices(layout);
+    expect(choices).toHaveLength(
+      layout.groups.flatMap((g) => g.sheets.flatMap((s) => s.remnants)).length,
+    );
+    const nueva = layout.groups
+      .find((g) => g.materialId === 'mel')!
+      .sheets.find((s) => s.source.kind === 'new')!;
+    expect(choices).toContainEqual({
+      materialId: 'mel',
+      sheetIndex: nueva.index,
+      lengthM: 1.011,
+      widthM: 1.063,
+      checked: true,
+    });
+  });
+
+  it('marca solo los que miden 300 mm o más de cada lado', () => {
+    const layout = layoutDeReferencia();
+    const mel = layout.groups.find((g) => g.materialId === 'mel')!;
+    const remnants = [
+      [0.3, 0.3],
+      // 0,30 con ruido decimal.
+      [0.1 + 0.2 - 1e-12, 1],
+      [0.299, 1],
+      [1, 0.299],
+      [0.15, 0.15],
+    ].map(([sizeX, sizeY]) => ({ x: 0, y: 0, sizeX, sizeY }));
+    const choices = remnantChoices({
+      ...layout,
+      groups: [{ ...mel, sheets: [{ ...mel.sheets[0], remnants }] }],
+    });
+    expect(choices.map((c) => c.checked)).toEqual([true, true, false, false, false]);
+  });
+
+  it('da sobrantes que el descuento acepta todos juntos', () => {
+    const elegidos = remnantChoices(layoutDeReferencia());
+    expect(elegidos.length).toBeGreaterThan(1);
+    const creados = plan(elegidos).newOffcuts.reduce((total, o) => total + o.qty, 0);
+    expect(creados).toBe(elegidos.length);
+  });
+});
+
 describe('stockUndoPlan', () => {
   const consumo = foto(plan([sobranteGrande()]));
 
@@ -340,6 +390,72 @@ describe('stockUndoPlan', () => {
       { kind: 'hardware', id: 'corredera-500', reason: 'deleted' },
       { kind: 'offcut', id: 'nuevo-1', reason: 'deleted' },
     ]);
+  });
+});
+
+describe('liveStockFromRows', () => {
+  it('trae todos los ítems del catálogo y cada retazo en su tablero', () => {
+    const retazo = {
+      id: 'r1',
+      lengthM: 0.9,
+      widthM: 0.6,
+      qty: 2,
+      note: 'a < b & "c"',
+      sourceProjectId: null,
+    };
+    expect(
+      liveStockFromRows({
+        materials: [
+          { id: 'hdf', stockSheets: 0 },
+          { id: 'mel', stockSheets: 1 },
+        ],
+        edgeBandings: [{ id: 'pvc2', stockMeters: 40.5 }],
+        hardware: [{ id: 'bisagra', stockQty: 5 }],
+        offcuts: [{ ...retazo, materialId: 'mel' }],
+      }),
+    ).toEqual({
+      materials: { hdf: { sheets: 0, offcuts: [] }, mel: { sheets: 1, offcuts: [retazo] } },
+      edges: { pvc2: 40.5 },
+      hardware: { bisagra: 5 },
+    });
+  });
+});
+
+describe('stockPlanKey', () => {
+  const clave = (mods: typeof modules, stock: ProjectStock = deposito()) => {
+    const layout = buildCutLayout(
+      mods,
+      ORDER_CATALOG,
+      DEFAULT_CUT_LAYOUT_SETTINGS,
+      undefined,
+      stock.materials,
+    );
+    const order = buildPurchaseOrder(mods, ORDER_CATALOG, layout, SUPPLIER_ORDER, stock);
+    // La página lo calcula con lo que responde la API, así que pasa por JSON.
+    return stockPlanKey(
+      JSON.parse(JSON.stringify(layout)),
+      JSON.parse(JSON.stringify(order.flatMap((g) => g.lines))),
+    );
+  };
+  const original = clave(modules);
+
+  it('es la misma con la foto del descuento y si solo se mueve un mueble', () => {
+    const { stock, edges, hardware } = plan();
+    expect(clave(modules, { materials: stock, edges, hardware })).toBe(original);
+    expect(clave(modules.map((m) => ({ ...m, posX: m.posX + 1 })))).toBe(original);
+    const { layout, order } = armar(deposito());
+    const alReves = order.flatMap((g) => g.lines).reverse();
+    expect(stockPlanKey(layout, alReves)).toBe(original);
+  });
+
+  it('cambia si se borra un mueble, cambia una medida o cambia un herraje', () => {
+    expect(clave(modules.slice(0, 2))).not.toBe(original);
+    expect(clave(modules.map((m, i) => (i ? m : { ...m, depth: 0.5 })))).not.toBe(original);
+    const sinManija = modules.map((m) => ({
+      ...m,
+      hardwareConfig: { ...m.hardwareConfig!, handleId: null },
+    }));
+    expect(clave(sinManija)).not.toBe(original);
   });
 });
 

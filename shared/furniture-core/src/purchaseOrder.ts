@@ -248,6 +248,25 @@ function neededText(line: PurchaseOrderLine): string {
   return `${needed} (${fromStock} del stock)`;
 }
 
+/**
+ * Necesario y Del stock para una tabla con columna propia de stock: «8 u.» y «5 u.», o «2 placas» y
+ * «1 placa y 3 retazos». `fromStock` es `''` si no sale nada del stock.
+ */
+export function purchaseOrderStockTexts(line: PurchaseOrderLine): {
+  needed: string;
+  fromStock: string;
+} {
+  const { fromStockQty, neededUnit, offcutsUsed = 0 } = line;
+  const parts = [
+    fromStockQty > 0 ? quantityText(fromStockQty, neededUnit) : '',
+    offcutsUsed > 0 ? `${offcutsUsed} ${plural(offcutsUsed, 'retazo', 'retazos')}` : '',
+  ];
+  return {
+    needed: quantityText(line.neededQty, neededUnit),
+    fromStock: parts.filter(Boolean).join(' y '),
+  };
+}
+
 /** Artículo, Necesario, Comprar y Sobra de una línea, listos para mostrar. */
 export function purchaseOrderLineTexts(line: PurchaseOrderLine): PurchaseOrderLineTexts {
   return {

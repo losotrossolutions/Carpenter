@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { buildPurchaseOrder } from '@core/purchaseOrder';
-import { stockConsumptionPlan, stockUndoPlan } from '@core/stock';
+import { stockConsumptionPlan, stockPlanKey, stockUndoPlan } from '@core/stock';
 import type { StockUndoPlan } from '@core/stock';
 import { buildProjectLayout, ProjectLayoutRows } from '../../furniture/domain/project-layout';
 import {
@@ -52,6 +52,10 @@ function consumptionOf(
       edges: plan.edges,
       hardware: plan.hardware,
       createdOffcuts,
+      planKey: stockPlanKey(
+        layout,
+        order.flatMap((g) => g.lines),
+      ),
     },
   };
 }
