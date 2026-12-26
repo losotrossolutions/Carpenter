@@ -210,6 +210,12 @@ export function ProjectCutLayoutPage() {
         >
           Etiquetas
         </Link>
+        <Link
+          to={`/project/${projectId}/pedido`}
+          className="rounded-lg border border-surface-border bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-surface"
+        >
+          Pedido
+        </Link>
         <Button
           variant="ghost"
           disabled={exporting || status !== 'idle' || groups.length === 0}

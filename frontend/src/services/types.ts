@@ -8,6 +8,7 @@ import type { CutListRow, CutListSummary } from '@core/cutListGroup';
 import type { QuoteDrawingsSetting } from '@core/furnitureDrawing';
 import type { HardwareItem } from '@core/hardware';
 import type { LabelFormatId, PieceLabel } from '@core/labels';
+import type { PurchaseOrderDocument } from '@core/purchaseOrder';
 import type {
   EdgeConfig,
   FurnitureConstruction,
@@ -32,6 +33,26 @@ export type {
 } from '@core/clientQuote';
 
 export type { LabelFormatId, PieceLabel };
+/** Pedido de materiales del proyecto (`GET /furniture/purchase-order`). */
+export type { PurchaseOrderDocument };
+
+/** Proveedor del catálogo de la API. */
+export type Supplier = {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  notes: string | null;
+  createdAt: string;
+};
+
+/** Alta de un proveedor (el PATCH acepta cualquier subconjunto; `null` borra el dato). */
+export type SupplierInput = {
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  notes?: string | null;
+};
 
 /** Etiquetas de las piezas del proyecto (`GET /furniture/labels`). */
 export type ProjectLabels = {
@@ -127,6 +148,10 @@ export type Material = {
   boardHeight: number;
   /** Si el tablero tiene veta (las piezas no se giran en el plan de corte). */
   hasGrain?: boolean;
+  /** Proveedor del artículo (null = sin proveedor). */
+  supplierId: string | null;
+  /** Código del artículo en el proveedor. */
+  supplierCode: string | null;
 };
 
 /** Tapacanto del catálogo de la API (medidas en metros; el precio llega como string). */
@@ -143,6 +168,12 @@ export type EdgeBanding = {
   discount: boolean;
   /** Precio por metro lineal (ARS). */
   pricePerMeter: string;
+  /** Metros por rollo; null = se compra por metro. */
+  rollLengthM: number | null;
+  /** Proveedor del artículo (null = sin proveedor). */
+  supplierId: string | null;
+  /** Código del artículo en el proveedor. */
+  supplierCode: string | null;
 };
 
 /** Herraje del catálogo de la API (el precio llega como string). */
@@ -163,6 +194,12 @@ export type Hardware = {
   sideClearanceM: number | null;
   /** Solo bisagras y correderas: medidas de perforación; null = las del motor. */
   drilling: HingeDrilling | SlideDrilling | null;
+  /** Unidades o pares por caja; null = suelto. */
+  packQty: number | null;
+  /** Proveedor del artículo (null = sin proveedor). */
+  supplierId: string | null;
+  /** Código del artículo en el proveedor. */
+  supplierCode: string | null;
 };
 
 /** Alta de un tablero (el PATCH acepta cualquier subconjunto; `code: null` lo borra). */
@@ -176,6 +213,8 @@ export type MaterialInput = {
   boardWidth?: number;
   boardHeight?: number;
   hasGrain?: boolean;
+  supplierId?: string | null;
+  supplierCode?: string | null;
 };
 
 export type EdgeBandingInput = {
@@ -186,6 +225,9 @@ export type EdgeBandingInput = {
   height?: number;
   color?: string;
   discount?: boolean;
+  rollLengthM?: number | null;
+  supplierId?: string | null;
+  supplierCode?: string | null;
 };
 
 export type HardwareInput = {
@@ -200,6 +242,9 @@ export type HardwareInput = {
   sideClearanceM?: number | null;
   /** Solo bisagras y correderas; reemplaza el objeto entero y `null` vuelve a las del motor. */
   drilling?: HingeDrilling | SlideDrilling | null;
+  packQty?: number | null;
+  supplierId?: string | null;
+  supplierCode?: string | null;
 };
 
 /** Cambio de precio calculado o aplicado por un ajuste masivo (importes con 2 decimales). */

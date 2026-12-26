@@ -26,8 +26,11 @@ import type {
   ProjectCutLayout,
   ProjectCutList,
   ProjectLabels,
+  PurchaseOrderDocument,
   QuoteWithLines,
   Room,
+  Supplier,
+  SupplierInput,
   UndoResult,
 } from './types';
 
@@ -268,6 +271,31 @@ export async function deleteEdgeBanding(id: string): Promise<void> {
   await httpClient.delete(`/edge-bandings/${id}`);
 }
 
+// ——— Proveedores ———
+
+export async function listSuppliers(): Promise<Supplier[]> {
+  const { data } = await httpClient.get<Supplier[]>('/suppliers');
+  return data;
+}
+
+export async function createSupplier(input: SupplierInput): Promise<Supplier> {
+  const { data } = await httpClient.post<Supplier>('/suppliers', input);
+  return data;
+}
+
+export async function updateSupplier(
+  id: string,
+  patch: Partial<SupplierInput>,
+): Promise<Supplier> {
+  const { data } = await httpClient.patch<Supplier>(`/suppliers/${id}`, patch);
+  return data;
+}
+
+/** Sus artículos quedan sin proveedor. */
+export async function deleteSupplier(id: string): Promise<void> {
+  await httpClient.delete(`/suppliers/${id}`);
+}
+
 // ——— Ajustes masivos e historial de precios ———
 
 export type PriceAdjustmentRequest = {
@@ -387,6 +415,14 @@ export async function getProjectCutList(projectId: string): Promise<ProjectCutLi
 /** Plan de corte multi-placa de los muebles guardados del proyecto. */
 export async function getProjectCutLayout(projectId: string): Promise<ProjectCutLayout> {
   const { data } = await httpClient.get<ProjectCutLayout>('/furniture/cut-layout', {
+    params: { projectId },
+  });
+  return data;
+}
+
+/** Pedido de materiales de los muebles guardados, agrupado por proveedor. */
+export async function getProjectPurchaseOrder(projectId: string): Promise<PurchaseOrderDocument> {
+  const { data } = await httpClient.get<PurchaseOrderDocument>('/furniture/purchase-order', {
     params: { projectId },
   });
   return data;

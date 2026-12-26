@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { CatalogBoardsTable } from '@/components/CatalogBoardsTable';
 import { CatalogEdgesTable } from '@/components/CatalogEdgesTable';
 import { CatalogHardwareTable } from '@/components/CatalogHardwareTable';
+import { CatalogSuppliersTable } from '@/components/CatalogSuppliersTable';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { PriceAdjustmentList } from '@/components/PriceAdjustmentList';
@@ -14,10 +15,14 @@ import { listLatestPriceChanges } from '@/services/api';
 import type { CatalogEntity, PriceChange } from '@/services/types';
 import { useAppStore } from '@/store/useAppStore';
 
-const TABS: { entity: CatalogEntity; label: string }[] = [
+/** Los proveedores no tienen precios: quedan fuera del ajuste, la selección y el historial. */
+type Tab = CatalogEntity | 'supplier';
+
+const TABS: { entity: Tab; label: string }[] = [
   { entity: 'material', label: 'Tableros' },
   { entity: 'edgeBanding', label: 'Tapacantos' },
   { entity: 'hardware', label: 'Herrajes' },
+  { entity: 'supplier', label: 'Proveedores' },
 ];
 
 const noSelection = (): Record<CatalogEntity, Set<string>> => ({
@@ -31,11 +36,11 @@ export function CatalogPage() {
   const materials = useAppStore((s) => s.materials);
   const edgeBandings = useAppStore((s) => s.edgeBandings);
   const hardware = useAppStore((s) => s.hardware);
-  const loading = useAppStore((s) => s.loading.catalog);
+  const loading = useAppStore((s) => s.loading.catalog || s.loading.suppliers);
   const error = useAppStore((s) => s.error);
   const clearError = useAppStore((s) => s.clearError);
   const loadCatalog = useAppStore((s) => s.loadCatalog);
-  const [tab, setTab] = useState<CatalogEntity>('material');
+  const [tab, setTab] = useState<Tab>('material');
   const [selected, setSelected] = useState(noSelection);
   const [latest, setLatest] = useState<Map<string, PriceChange>>(() => new Map());
   const [latestError, setLatestError] = useState<string | null>(null);
@@ -90,7 +95,7 @@ export function CatalogPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Catálogo</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Tableros, tapacantos y herrajes con sus precios.
+            Tableros, tapacantos y herrajes con sus precios, y sus proveedores.
           </p>
         </div>
         <button
@@ -114,18 +119,22 @@ export function CatalogPage() {
         </p>
       ) : null}
 
-      <Button variant="ghost" aria-expanded={adjusting} onClick={() => setAdjusting((v) => !v)}>
-        Actualizar precios
-      </Button>
-      {adjusting ? (
-        <Card className="space-y-6">
-          <PriceAdjustmentPanel
-            tab={tab}
-            selected={selected}
-            onApplied={() => setAdjustmentsVersion((v) => v + 1)}
-          />
-          <PriceAdjustmentList version={adjustmentsVersion} />
-        </Card>
+      {tab !== 'supplier' ? (
+        <>
+          <Button variant="ghost" aria-expanded={adjusting} onClick={() => setAdjusting((v) => !v)}>
+            Actualizar precios
+          </Button>
+          {adjusting ? (
+            <Card className="space-y-6">
+              <PriceAdjustmentPanel
+                tab={tab}
+                selected={selected}
+                onApplied={() => setAdjustmentsVersion((v) => v + 1)}
+              />
+              <PriceAdjustmentList version={adjustmentsVersion} />
+            </Card>
+          ) : null}
+        </>
       ) : null}
 
       <div className="flex items-center gap-2" role="tablist">
@@ -152,6 +161,7 @@ export function CatalogPage() {
         {tab === 'material' ? <CatalogBoardsTable {...tableProps('material')} /> : null}
         {tab === 'edgeBanding' ? <CatalogEdgesTable {...tableProps('edgeBanding')} /> : null}
         {tab === 'hardware' ? <CatalogHardwareTable {...tableProps('hardware')} /> : null}
+        {tab === 'supplier' ? <CatalogSuppliersTable /> : null}
       </Card>
 
       {history ? (

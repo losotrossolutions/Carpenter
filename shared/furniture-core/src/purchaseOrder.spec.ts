@@ -1,6 +1,8 @@
 import { buildCutLayout, DEFAULT_CUT_LAYOUT_SETTINGS } from './cutLayout';
 import {
   buildPurchaseOrder,
+  purchaseOrderFileName,
+  purchaseOrderLineTexts,
   purchaseOrderMessage,
   purchaseOrderToCsv,
   type PurchaseOrderDocument,
@@ -280,5 +282,111 @@ describe('purchaseOrderToCsv', () => {
     it('con «;» o comillas la celda sigue bien entrecomillada junto con el apóstrofo', () => {
       expect(filaMelamina({ name: '=A;"B"' })).toContain(`"'=A;""B"""`);
     });
+  });
+});
+
+describe('purchaseOrderLineTexts', () => {
+  const textos = (itemId: string, catalog: FurnitureCatalog = ORDER_CATALOG) =>
+    purchaseOrderLineTexts(linea(pedido(catalog), itemId));
+
+  it('en los tableros pone la medida de la placa y deja vacío lo que sobra', () => {
+    expect(textos('mel')).toEqual({
+      article: 'Melamina blanca (2750 × 1830 × 18 mm)',
+      needed: '3 placas',
+      buy: '3 placas',
+      surplus: '',
+    });
+    expect(textos('hdf')).toMatchObject({ needed: '1 placa', buy: '1 placa', surplus: '' });
+  });
+
+  it('en el PVC con rollo da los metros con un decimal y lo que sobra', () => {
+    expect(textos('pvc2')).toEqual({
+      article: 'PVC 2 mm blanco',
+      needed: '32,6 m',
+      buy: '1 rollo (50 m)',
+      surplus: 'sobran 17,4 m',
+    });
+  });
+
+  it('sin rollo compra metros enteros', () => {
+    expect(textos('pvc2', conCanto({ rollLengthM: null }))).toMatchObject({
+      buy: '33 m',
+      surplus: 'sobran 0,4 m',
+    });
+  });
+
+  it('en la bisagra en caja dice cuántas sobran', () => {
+    expect(textos('bisagra')).toEqual({
+      article: 'Bisagra cazoleta 35 mm',
+      needed: '8 u.',
+      buy: '1 caja (de 10 u.)',
+      surplus: 'sobran 2 u.',
+    });
+    expect(textos('bisagra', conHerraje('bisagra', { packQty: 9 })).surplus).toBe('sobra 1 u.');
+  });
+
+  it('escribe los pares en plural y en singular', () => {
+    expect(textos('corredera-500')).toMatchObject({
+      needed: '3 pares',
+      buy: '3 pares',
+      surplus: '',
+    });
+    expect(textos('corredera-500', conHerraje('corredera-500', { packQty: 5 }))).toMatchObject({
+      buy: '1 caja (de 5 pares)',
+      surplus: 'sobran 2 pares',
+    });
+    expect(textos('corredera-500', conHerraje('corredera-500', { packQty: 4 })).surplus).toBe(
+      'sobra 1 par',
+    );
+  });
+
+  it('sin sobrante la celda va vacía', () => {
+    expect(textos('manija').surplus).toBe('');
+    expect(textos('bisagra', conHerraje('bisagra', { packQty: 8 })).surplus).toBe('');
+    expect(textos('pvc2', conCanto({ rollLengthM: 32.644 })).surplus).toBe('');
+  });
+});
+
+describe('purchaseOrderFileName', () => {
+  it('pasa a minúsculas, sin tildes y con guiones', () => {
+    expect(purchaseOrderFileName('Cocina de Ñandú (2.ª etapa)')).toBe(
+      'cocina-de-nandu-2-etapa-pedido.csv',
+    );
+  });
+
+  it('usa «proyecto» si no queda nada', () => {
+    expect(purchaseOrderFileName('<&">')).toBe('proyecto-pedido.csv');
+    expect(purchaseOrderFileName('')).toBe('proyecto-pedido.csv');
+  });
+
+  it('corta el nombre a 60 caracteres, sin guion al final', () => {
+    expect(purchaseOrderFileName(`${'a'.repeat(59)} bcd`)).toBe(`${'a'.repeat(59)}-pedido.csv`);
+  });
+});
+
+describe('textos del usuario con <, & y comillas', () => {
+  const proyecto = 'Baño <1> & "toilette"';
+  const proveedor = 'Maderas <Sur> & "Hijos"';
+  const articulo = 'Melamina <b> & "roble"';
+  const doc: PurchaseOrderDocument = {
+    ...documento(pedido(conTablero('mel', { name: articulo })), {
+      ...NOMBRES,
+      [MADERERA]: proveedor,
+    }),
+    projectName: proyecto,
+  };
+
+  it('salen literales en el mensaje y en los textos de la línea', () => {
+    const mensaje = purchaseOrderMessage(doc, 1);
+    expect(mensaje).toContain(`para ${proyecto}:`);
+    expect(mensaje).toContain(`3 placas ${articulo} (2750 × 1830 × 18 mm)`);
+    const fila = doc.groups[1].lines.find((l) => l.itemId === 'mel')!;
+    expect(purchaseOrderLineTexts(fila).article).toBe(`${articulo} (2750 × 1830 × 18 mm)`);
+  });
+
+  it('van bien entrecomillados en el CSV', () => {
+    expect(purchaseOrderToCsv(doc)).toContain(
+      '"Maderas <Sur> & ""Hijos""";;"Melamina <b> & ""roble""";3;placa',
+    );
   });
 });

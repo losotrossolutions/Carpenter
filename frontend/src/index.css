@@ -37,6 +37,37 @@ body {
   margin: 15mm;
 }
 
+/* Pedido de materiales: A4 vertical, un proveedor por hoja. */
+@page purchaseorder {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  .purchaseorder-page {
+    page: purchaseorder;
+    max-width: none;
+    padding: 0;
+    color: #000;
+    background: #fff;
+    font-size: 10pt;
+  }
+
+  .purchaseorder-page .purchaseorder-card + .purchaseorder-card {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .purchaseorder-page thead {
+    display: table-header-group;
+  }
+
+  .purchaseorder-page tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
 /* Etiquetas: sin márgenes, para que cada una caiga en su recuadro (A4 o rollo térmico). */
 @page labels {
   size: A4;

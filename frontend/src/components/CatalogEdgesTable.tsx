@@ -10,11 +10,16 @@ import { useDraftRow } from '@/hooks/useDraftRow';
 import {
   edgeBandingPayload,
   formatPriceText,
+  formatQtyText,
   parseCode,
   parseMm,
   parseName,
   parsePrice,
+  parseRollLength,
+  parseSupplierCode,
+  parseSupplierId,
   priceChangeKey,
+  supplierOptions,
   type EdgeBandingDraft,
 } from '@/lib/catalogEditor';
 import { formatSettingMm } from '@/lib/cutLayoutSettings';
@@ -36,6 +41,9 @@ const EMPTY: EdgeBandingDraft = {
   heightMm: '',
   discount: false,
   pricePerMeter: '',
+  rollLengthM: '',
+  supplierId: '',
+  supplierCode: '',
 };
 
 const HEADERS = [
@@ -47,6 +55,9 @@ const HEADERS = [
   'Alto (mm)',
   'Descuenta',
   'Precio por metro',
+  'Proveedor',
+  'Cód. proveedor',
+  'Rollo (m)',
   'Último cambio',
   '',
 ];
@@ -57,6 +68,7 @@ const parseColor = (text: string) => ({ ok: true as const, value: text });
 /** Tapacantos del catálogo, en el orden de la API. */
 export function CatalogEdgesTable({ latest, selected, onToggle, onHistory }: Props) {
   const edgeBandings = useAppStore((s) => s.edgeBandings);
+  const suppliers = supplierOptions(useAppStore((s) => s.suppliers));
   const create = useAppStore((s) => s.createEdgeBanding);
   const update = useAppStore((s) => s.updateEdgeBanding);
   const remove = useAppStore((s) => s.deleteEdgeBanding);
@@ -164,6 +176,38 @@ export function CatalogEdgesTable({ latest, selected, onToggle, onHistory }: Pro
                       />
                     </td>
                     <td className="px-2 py-1">
+                      <CatalogCell
+                        key={`${b.id}:supplier`}
+                        type="select"
+                        options={suppliers}
+                        label="Proveedor"
+                        className="w-40"
+                        value={b.supplierId ?? ''}
+                        parse={parseSupplierId}
+                        onSave={(supplierId) => update(b.id, { supplierId })}
+                      />
+                    </td>
+                    <td className="px-2 py-1">
+                      <CatalogCell
+                        key={`${b.id}:supplierCode`}
+                        label="Cód. proveedor"
+                        className="w-32"
+                        value={b.supplierCode ?? ''}
+                        parse={parseSupplierCode}
+                        onSave={(supplierCode) => update(b.id, { supplierCode })}
+                      />
+                    </td>
+                    <td className="px-2 py-1">
+                      <CatalogCell
+                        key={`${b.id}:rollLength`}
+                        label="Rollo (m)"
+                        className="w-20"
+                        value={formatQtyText(b.rollLengthM)}
+                        parse={parseRollLength}
+                        onSave={(rollLengthM) => update(b.id, { rollLengthM })}
+                      />
+                    </td>
+                    <td className="px-2 py-1">
                       <CatalogLastChange
                         change={latest.get(priceChangeKey('edgeBanding', b.id))}
                         onOpen={() => onHistory(b.id, b.name)}
@@ -250,6 +294,34 @@ export function CatalogEdgesTable({ latest, selected, onToggle, onHistory }: Pro
                     value={draft.pricePerMeter}
                     error={errors.pricePerMeter}
                     onChange={(v) => row.set('pricePerMeter', v)}
+                  />
+                </td>
+                <td className="px-2 py-1">
+                  <CatalogDraftField
+                    type="select"
+                    options={suppliers}
+                    label="Proveedor"
+                    className="w-40"
+                    value={draft.supplierId}
+                    onChange={(v) => row.set('supplierId', v)}
+                  />
+                </td>
+                <td className="px-2 py-1">
+                  <CatalogDraftField
+                    label="Cód. proveedor"
+                    className="w-32"
+                    value={draft.supplierCode}
+                    error={errors.supplierCode}
+                    onChange={(v) => row.set('supplierCode', v)}
+                  />
+                </td>
+                <td className="px-2 py-1">
+                  <CatalogDraftField
+                    label="Rollo (m)"
+                    className="w-20"
+                    value={draft.rollLengthM}
+                    error={errors.rollLengthM}
+                    onChange={(v) => row.set('rollLengthM', v)}
                   />
                 </td>
                 <td />

@@ -10,6 +10,8 @@ import type {
   InUseConflict,
   MaterialInput,
   PriceChange,
+  Supplier,
+  SupplierInput,
 } from '@/services/types';
 
 /** El detalle del 409 «en uso», o null si el error es otra cosa. */
@@ -70,6 +72,7 @@ export function catalogErrorText(e: unknown): string {
   if (e.status === 400) {
     const drilling = drillingErrorText(e.message);
     if (drilling) return drilling;
+    if (/email must be an email/.test(e.message)) return 'el mail no es válido';
     const data = e.data as { message?: unknown } | undefined;
     return data?.message ? e.message : 'datos no válidos';
   }
@@ -163,6 +166,117 @@ export function parseFamily(text: string): FieldParse<string> {
   return parseText(text, 100);
 }
 
+/** Texto opcional de hasta `max` caracteres: vacío es null. */
+export function parseOptionalText(text: string, max: number): FieldParse<string | null> {
+  if (text.trim() === '') return { ok: true, value: null };
+  return parseText(text, max);
+}
+
+/** Valor de la lista «Proveedor»: vacío («Sin proveedor») es null. */
+export function parseSupplierId(text: string): FieldParse<string | null> {
+  return { ok: true, value: text === '' ? null : text };
+}
+
+/** Código del artículo en el proveedor. */
+export function parseSupplierCode(text: string): FieldParse<string | null> {
+  return parseOptionalText(text, CATALOG_LIMITS.supplierCode.max);
+}
+
+/** Nombre obligatorio de un proveedor. */
+export function parseSupplierName(text: string): FieldParse<string> {
+  return parseText(text, CATALOG_LIMITS.supplier.name.max);
+}
+
+export function parsePhone(text: string): FieldParse<string | null> {
+  return parseOptionalText(text, CATALOG_LIMITS.supplier.phone.max);
+}
+
+export function parseNotes(text: string): FieldParse<string | null> {
+  return parseOptionalText(text, CATALOG_LIMITS.supplier.notes.max);
+}
+
+export function parseEmail(text: string): FieldParse<string | null> {
+  const parsed = parseOptionalText(text, CATALOG_LIMITS.supplier.email.max);
+  if (!parsed.ok || parsed.value === null) return parsed;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parsed.value)) {
+    return fail('Ingresá un mail, p. ej. ventas@maderas.com.');
+  }
+  return parsed;
+}
+
+/** Metros por rollo de tapacanto; vacío es null (se compra por metro). */
+export function parseRollLength(text: string): FieldParse<number | null> {
+  const clean = text.trim();
+  if (clean === '') return { ok: true, value: null };
+  const value = parseEsAr(clean);
+  const { min, max } = CATALOG_LIMITS.rollLengthM;
+  if (value === null || value < min || value > max) {
+    return fail(`Debe estar entre ${formatNumber(min)} y ${formatNumber(max)} m.`);
+  }
+  return { ok: true, value };
+}
+
+/** Unidades o pares por caja (entero); vacío es null (suelto). */
+export function parsePackQty(text: string): FieldParse<number | null> {
+  const clean = text.trim();
+  if (clean === '') return { ok: true, value: null };
+  const value = parseEsAr(clean);
+  const { min, max } = CATALOG_LIMITS.packQty;
+  if (value === null || !Number.isInteger(value) || value < min || value > max) {
+    return fail(`Debe ser un entero entre ${formatNumber(min)} y ${formatNumber(max)}.`);
+  }
+  return { ok: true, value };
+}
+
+/** Texto de una cantidad (metros por rollo, unidades por caja) para su celda. */
+export function formatQtyText(qty: number | null): string {
+  return qty === null ? '' : formatNumber(qty);
+}
+
+/** Opciones de la lista «Proveedor» de las tablas del catálogo. */
+export function supplierOptions(suppliers: Supplier[]): { value: string; label: string }[] {
+  return [
+    { value: '', label: 'Sin proveedor' },
+    ...suppliers.map((s) => ({ value: s.id, label: s.name })),
+  ];
+}
+
+/** Cuántos ítems de los tres catálogos tienen ese proveedor. */
+export function supplierItemCount(
+  supplierId: string,
+  catalogs: Record<'materials' | 'edgeBandings' | 'hardware', { supplierId: string | null }[]>,
+): number {
+  const { materials, edgeBandings, hardware } = catalogs;
+  return [...materials, ...edgeBandings, ...hardware].filter((i) => i.supplierId === supplierId)
+    .length;
+}
+
+/** Confirmación de borrado de un proveedor, con los ítems que quedan sin él. */
+export function supplierDeleteText(name: string, items: number): string {
+  const effect =
+    items === 0
+      ? 'Ningún ítem lo tiene asignado.'
+      : items === 1
+        ? '1 ítem queda sin proveedor.'
+        : `${items} ítems quedan sin proveedor.`;
+  return `¿Borrar «${name}»? ${effect}`;
+}
+
+/** Campos escritos en la fila nueva de un proveedor. */
+export type SupplierDraft = {
+  name: string;
+  phone: string;
+  email: string;
+  notes: string;
+};
+
+/** Campos de proveedor comunes a las filas nuevas de los tres catálogos. */
+type ArticleDraft = {
+  /** '' = sin proveedor. */
+  supplierId: string;
+  supplierCode: string;
+};
+
 /** Campos escritos en la fila nueva de un tablero (medidas en mm). */
 export type MaterialDraft = {
   name: string;
@@ -174,7 +288,7 @@ export type MaterialDraft = {
   hasGrain: boolean;
   /** Precio por m². */
   price: string;
-};
+} & ArticleDraft;
 
 export type EdgeBandingDraft = {
   name: string;
@@ -184,7 +298,8 @@ export type EdgeBandingDraft = {
   heightMm: string;
   discount: boolean;
   pricePerMeter: string;
-};
+  rollLengthM: string;
+} & ArticleDraft;
 
 export type HardwareDraft = {
   name: string;
@@ -196,7 +311,9 @@ export type HardwareDraft = {
   family: string;
   lengthMm: string;
   sideClearanceMm: string;
-};
+  /** Unidades o pares por caja. */
+  packQty: string;
+} & ArticleDraft;
 
 export type DraftResult<D, I> =
   | { ok: true; input: I }
@@ -218,6 +335,24 @@ function draftResult<D, I>(
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, input: build() };
 }
 
+/** Alta de un proveedor. Obligatorio: nombre. */
+export function supplierPayload(draft: SupplierDraft): DraftResult<SupplierDraft, SupplierInput> {
+  const errors: Partial<Record<keyof SupplierDraft, string>> = {};
+  const read = reader<SupplierDraft>(errors);
+
+  const name = read('name', parseSupplierName(draft.name));
+  const phone = read('phone', parsePhone(draft.phone));
+  const email = read('email', parseEmail(draft.email));
+  const notes = read('notes', parseNotes(draft.notes));
+
+  return draftResult(errors, () => ({
+    name: name!,
+    phone: phone!,
+    email: email!,
+    notes: notes!,
+  }));
+}
+
 /** Alta de un tablero. Obligatorios: nombre y precio; las medidas vacías usan las de la API. */
 export function materialPayload(draft: MaterialDraft): DraftResult<MaterialDraft, MaterialInput> {
   const errors: Partial<Record<keyof MaterialDraft, string>> = {};
@@ -233,6 +368,7 @@ export function materialPayload(draft: MaterialDraft): DraftResult<MaterialDraft
   const thickness = optionalMm('thicknessMm', CATALOG_LIMITS.boardThicknessM);
   const boardWidth = optionalMm('boardLengthMm', CATALOG_LIMITS.boardSideM);
   const boardHeight = optionalMm('boardWidthMm', CATALOG_LIMITS.boardSideM);
+  const supplierCode = read('supplierCode', parseSupplierCode(draft.supplierCode));
 
   return draftResult(errors, () => ({
     name: name!,
@@ -243,6 +379,8 @@ export function materialPayload(draft: MaterialDraft): DraftResult<MaterialDraft
     boardWidth,
     boardHeight,
     hasGrain: draft.hasGrain,
+    supplierId: draft.supplierId || null,
+    supplierCode: supplierCode!,
   }));
 }
 
@@ -264,6 +402,8 @@ export function edgeBandingPayload(
       ? undefined
       : read('heightMm', parseMm(draft.heightMm, CATALOG_LIMITS.edgeHeightM));
   const pricePerMeter = read('pricePerMeter', parsePrice(draft.pricePerMeter));
+  const rollLengthM = read('rollLengthM', parseRollLength(draft.rollLengthM));
+  const supplierCode = read('supplierCode', parseSupplierCode(draft.supplierCode));
 
   return draftResult(errors, () => ({
     name: name!,
@@ -273,6 +413,9 @@ export function edgeBandingPayload(
     color: draft.color || undefined,
     height,
     discount: draft.discount,
+    rollLengthM: rollLengthM!,
+    supplierId: draft.supplierId || null,
+    supplierCode: supplierCode!,
   }));
 }
 
@@ -284,6 +427,8 @@ export function hardwarePayload(draft: HardwareDraft): DraftResult<HardwareDraft
   const name = read('name', parseName(draft.name));
   const code = read('code', parseCode(draft.code));
   const price = read('price', parsePrice(draft.price));
+  const packQty = read('packQty', parsePackQty(draft.packQty));
+  const supplierCode = read('supplierCode', parseSupplierCode(draft.supplierCode));
   const slide =
     draft.kind === 'slide'
       ? {
@@ -303,6 +448,9 @@ export function hardwarePayload(draft: HardwareDraft): DraftResult<HardwareDraft
     price: price!,
     code: code ?? undefined,
     ...slide,
+    packQty: packQty!,
+    supplierId: draft.supplierId || null,
+    supplierCode: supplierCode!,
   }));
 }
 
