@@ -1,6 +1,7 @@
 import type { ClientQuoteDocumentStrings } from '@core/clientQuote';
 import { formatDate } from '@/lib/formatDate';
 import { formatArs } from '@/lib/formatMoney';
+import { svgDataUrl, svgFitMm } from '@/lib/svgDataUrl';
 
 type Props = {
   document: ClientQuoteDocumentStrings;
@@ -14,6 +15,19 @@ function ars(text: string): string {
 
 function percent(fraction: number): string {
   return `${String(Math.round(fraction * 1e6) / 1e4).replace('.', ',')} %`;
+}
+
+/** Dibujo de un mueble, de hasta 45 × 40 mm en pantalla y en papel. */
+function Drawing({ svg, alt }: { svg: string; alt: string }) {
+  const size = svgFitMm(svg, 45, 40);
+  return (
+    <img
+      src={svgDataUrl(svg)}
+      alt={alt}
+      className="max-w-none shrink-0 object-contain"
+      style={{ width: `${size?.widthMm ?? 45}mm`, height: `${size?.heightMm ?? 40}mm` }}
+    />
+  );
 }
 
 /** Presupuesto para el cliente, listo para imprimir en A4. */
@@ -87,8 +101,26 @@ export function ClientQuoteDocumentView({ document: doc, voided = false }: Props
           {doc.lines.map((l) => (
             <tr key={l.furnitureId} className="border-b border-surface-border align-top">
               <td className="py-2 pr-2">
-                <p className="font-medium">{l.description}</p>
-                {l.detail ? <p className="text-xs text-ink-muted">{l.detail}</p> : null}
+                {l.drawings ? (
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-[10rem] flex-1">
+                      <p className="font-medium">{l.description}</p>
+                      {l.detail ? <p className="text-xs text-ink-muted">{l.detail}</p> : null}
+                    </div>
+                    <Drawing svg={l.drawings.elevation} alt={`Vista de frente de ${l.description}`} />
+                    {l.drawings.isometric ? (
+                      <Drawing
+                        svg={l.drawings.isometric}
+                        alt={`Vista en perspectiva de ${l.description}`}
+                      />
+                    ) : null}
+                  </div>
+                ) : (
+                  <>
+                    <p className="font-medium">{l.description}</p>
+                    {l.detail ? <p className="text-xs text-ink-muted">{l.detail}</p> : null}
+                  </>
+                )}
               </td>
               <td className="py-2 pl-2 text-right tabular-nums">{ars(l.amount)}</td>
             </tr>

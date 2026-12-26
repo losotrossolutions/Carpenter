@@ -6,6 +6,7 @@ import { Card } from '@/components/Card';
 import { TextField } from '@/components/TextField';
 import { logoFileError, readLogoFile } from '@/lib/logoFile';
 import {
+  DRAWINGS_OPTIONS,
   VAT_OPTIONS,
   formatNumber,
   formatPercent,
@@ -275,6 +276,25 @@ export function BusinessProfilePage() {
                     return true;
                   }}
                 />
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-muted">
+                    Dibujos en el presupuesto
+                  </span>
+                  <select
+                    className={areaClass}
+                    value={profile.quoteDrawings}
+                    onChange={(e) => {
+                      const o = DRAWINGS_OPTIONS.find((x) => x.value === e.target.value);
+                      if (o) update({ quoteDrawings: o.value });
+                    }}
+                  >
+                    {DRAWINGS_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
               <label className="block">
                 <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-muted">

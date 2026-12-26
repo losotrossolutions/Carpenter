@@ -1,6 +1,6 @@
 # 009 · Imágenes en el presupuesto
 
-- **Estado:** Lista para implementar
+- **Estado:** Implementada
 - **Prioridad:** 9 (el presupuesto para el cliente es solo texto e importes; el cliente no ve qué
   mueble está comprando)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/009-imagenes`):
@@ -176,11 +176,52 @@ izquierda y derecha, trasera en ranura).
 
 ### Criterios de aceptación (B)
 
-- [ ] La vista previa y el emitido muestran los dos dibujos por línea; con "Ninguno", ninguno.
-- [ ] Impreso en A4 (o en la vista previa de impresión), cada dibujo entra en 45 × 40 mm y ninguna
+- [x] La vista previa y el emitido muestran los dos dibujos por línea; con "Ninguno", ninguno.
+- [x] Impreso en A4 (o en la vista previa de impresión), cada dibujo entra en 45 × 40 mm y ninguna
       línea queda partida entre dos páginas.
-- [ ] Un emitido de antes de esta spec se ve igual que antes.
-- [ ] En el código del frontend no hay `dangerouslySetInnerHTML` para los dibujos.
+- [x] Un emitido de antes de esta spec se ve igual que antes.
+- [x] En el código del frontend no hay `dangerouslySetInnerHTML` para los dibujos.
+
+### Notas de la implementación (B)
+
+- Archivos: `frontend/src/lib/svgDataUrl.ts` (`svgDataUrl` y `svgFitMm`), `ClientQuoteDocumentView`,
+  `ClientQuoteForm`, `BusinessProfilePage`, `lib/quoteForm.ts` (`DRAWINGS_OPTIONS`), `index.css` y
+  `shared/furniture-core/src/furnitureDrawing.ts` (fondo de la vista de frente) con su test.
+- El tamaño de cada dibujo sale del `viewBox` (`svgFitMm`): la escala es la mayor que entra en
+  45 × 40 mm y va como `width` y `height` en mm. Sin `viewBox` queda 45 × 40 con `object-contain`.
+- Los dibujos van en la celda de la descripción, a la derecha del texto. Una línea sin `drawings`
+  (emitido anterior o "Ninguno") tiene el mismo marcado que antes. Los emitidos usan el mismo
+  componente que la vista previa.
+- El documento ya no lleva `break-inside: avoid` (ahora ocupa varias hojas); lo llevan las filas.
+- La vista de frente pinta el hueco interior con el color de la trasera, como la isométrica; sin
+  trasera queda sin fondo.
+- **Prueba de impresión**: presupuesto de 14 muebles (bajos y cajoneras, de 0,48 a 2,08 m de alto y
+  de 0,50 a 2,40 m de ancho) con los dos dibujos, renderizado con `ClientQuoteDocumentView` y el CSS
+  de la aplicación e impreso a PDF A4 con Chrome headless (`--print-to-pdf`). Salen 4 hojas; los 28
+  dibujos entran en 45 × 40 mm, ninguna línea queda partida y el encabezado de la tabla se repite.
+- **Prueba con la aplicación**: API y frontend levantados contra una base temporal. El proyecto tenía
+  7 muebles: bajo de 2 puertas, cajonera, columna de 3 vanos, biblioteca abierta con baldas, alacena
+  de puerta doble, bajo mixto y ropero. El nombre del mueble y el del cliente tenían `<`, `&` y
+  comillas. El emitido (`IssuedQuotePage`) se imprimió a PDF A4 con Chrome headless.
+  - Salen 2 hojas: 4 líneas en la primera y 3 más los totales en la segunda, con el encabezado de
+    la tabla repetido.
+  - Ninguna línea queda partida y cada dibujo entra en 45 × 40 mm con su proporción.
+  - Las líneas de apertura van del lado de las bisagras, las baldas se ven en los vanos abiertos y
+    la cajonera no muestra las cajas.
+  - Los nombres con `<`, `&` y comillas salen como texto en el documento.
+
+  En el navegador, sobre esa misma base:
+  - "Dibujos en el presupuesto" del proyecto guarda `elevation`, `none` o `null` ("Como el taller")
+    y la vista previa cambia sin recargar: 7 dibujos de frente, ninguno o 14. Al recargar conserva
+    el valor.
+  - En `/taller`, "Solo frente" guarda `quoteDrawings` = `elevation`, y el proyecto en "Como el
+    taller" pasa a mostrar "Como el taller (Solo frente)" con solo los 7 frentes.
+  - Todas las imágenes son `<img>` con data URL `image/svg+xml` y medidas en mm (por ejemplo,
+    37,1 × 40 mm el bajo de 2 puertas), sin SVG en línea en el DOM.
+  - Un emitido sin `drawings` (copia del documento sin esa clave) se ve como antes, sin imágenes.
+- Observado en esa prueba: las cotas se leen chicas a este tamaño (sobre todo en muebles muy anchos,
+  donde el dibujo queda de unos 14 mm de alto) y el título "Forma de pago" puede quedar al pie de una
+  hoja con su texto en la siguiente.
 
 ## Tests
 

@@ -9,6 +9,7 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { TextField } from '@/components/TextField';
 import {
+  DRAWINGS_OPTIONS,
   extraToDraft,
   formatNumber,
   formatPercent,
@@ -213,6 +214,32 @@ export function ClientQuoteForm({ project, defaults, onClient, onSettings }: Pro
             />
           </div>
         </div>
+      </Card>
+
+      <Card>
+        <label className="block">
+          <span className="mb-2 block text-sm font-semibold text-ink">
+            Dibujos en el presupuesto
+          </span>
+          <select
+            className={areaClass}
+            value={isInherited(settings, 'drawings') ? '' : resolved.drawings}
+            onChange={(e) =>
+              setAndEmit({
+                drawings: DRAWINGS_OPTIONS.find((o) => o.value === e.target.value)?.value ?? null,
+              })
+            }
+          >
+            {DRAWINGS_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+            <option value="">
+              Como el taller ({DRAWINGS_OPTIONS.find((o) => o.value === defaults.drawings)?.label})
+            </option>
+          </select>
+        </label>
       </Card>
 
       <Card>
