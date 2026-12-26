@@ -1,6 +1,7 @@
-import type { Furniture, Hardware, Material } from '@prisma/client';
+import type { EdgeBanding, Furniture, Hardware, Material } from '@prisma/client';
 import { DEFAULT_CONSTRUCTION } from '@core/types';
 import {
+  edgeBandingsToCatalog,
   furnitureToCoreModule,
   hardwareToCatalog,
   materialsToCatalog,
@@ -176,6 +177,47 @@ describe('furniture-core.mapper', () => {
     expect(sum).toBeCloseTo(0.6, 6);
     expect(mod.id).toBe('22222222-2222-4222-8222-222222222222');
     expect(mod.materialConfig?.defaultMaterialId).toBe(MAT_A);
+  });
+});
+
+describe('proveedor y unidades de compra', () => {
+  const withSupplier = { supplierId: 'sup-1', supplierCode: 'ART-9' };
+  const without = { supplierId: null, supplierCode: null };
+
+  it('los tableros pasan el proveedor y su código, o null', () => {
+    const rows = [withSupplier, without].map(
+      (extra) =>
+        ({ id: MAT_A, price: '1', boardWidth: 1.83, boardHeight: 2.75, ...extra }) as unknown as Material,
+    );
+    const boards = materialsToCatalog(rows);
+    expect(boards.map((b) => [b.supplierId, b.supplierCode])).toEqual([
+      ['sup-1', 'ART-9'],
+      [null, null],
+    ]);
+  });
+
+  it('los tapacantos pasan además los metros por rollo', () => {
+    const rows = [
+      { ...withSupplier, rollLengthM: 50 },
+      { ...without, rollLengthM: null },
+    ].map((extra) => ({ id: 'e1', pricePerMeter: '1', ...extra }) as unknown as EdgeBanding);
+    const edges = edgeBandingsToCatalog(rows);
+    expect(edges.map((e) => [e.supplierId, e.supplierCode, e.rollLengthM])).toEqual([
+      ['sup-1', 'ART-9', 50],
+      [null, null, null],
+    ]);
+  });
+
+  it('los herrajes pasan además las unidades por caja', () => {
+    const rows = [
+      { ...withSupplier, packQty: 10 },
+      { ...without, packQty: null },
+    ].map((extra) => ({ id: 'h1', kind: 'hinge', price: 1, ...extra }) as unknown as Hardware);
+    const hardware = hardwareToCatalog(rows);
+    expect(hardware.map((h) => [h.supplierId, h.supplierCode, h.packQty])).toEqual([
+      ['sup-1', 'ART-9', 10],
+      [null, null, null],
+    ]);
   });
 });
 

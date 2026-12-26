@@ -13,6 +13,8 @@ import { hardwareList, mergeHardwareLists } from '@core/hardware';
 import type { HardwareItem } from '@core/hardware';
 import { buildPieceLabels } from '@core/labels';
 import type { PieceLabel } from '@core/labels';
+import { buildPurchaseOrder } from '@core/purchaseOrder';
+import type { PurchaseOrderDocument } from '@core/purchaseOrder';
 import { resolveConstruction, withBackPanel } from '@core/construction';
 import { normalizeFurnitureModule } from '@core/structure';
 import type {
@@ -26,11 +28,18 @@ import type {
   HardwareConfig,
 } from '@core/types';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
-import { EDGE_BANDING_ORDER, HARDWARE_ORDER, MATERIAL_ORDER } from '../domain/catalog-order';
+import { BusinessProfileService } from '../../business-profile/application/business-profile.service';
+import {
+  EDGE_BANDING_ORDER,
+  HARDWARE_ORDER,
+  MATERIAL_ORDER,
+  SUPPLIER_ORDER,
+} from '../domain/catalog-order';
 import { buildCncExport, zipCncExport } from '../domain/cnc-export';
 import { collectEdgeBandingIds } from '../domain/collect-edge-banding-ids';
 import { collectMaterialIds } from '../domain/collect-material-ids';
 import { furnitureToCoreModule, toFurnitureCatalog } from '../domain/furniture-core.mapper';
+import { purchaseOrderDocument } from '../domain/purchase-order-amounts';
 import { sheetsCost } from '../domain/sheets-cost';
 import { FurnitureRepository, UpdateFurnitureData } from '../domain/furniture.repository';
 import {
@@ -69,6 +78,7 @@ export class FurnitureService {
   constructor(
     private readonly furnitureRepository: FurnitureRepository,
     private readonly prisma: PrismaService,
+    private readonly businessProfileService: BusinessProfileService,
   ) {}
 
   async create(dto: CreateFurnitureDto): Promise<Furniture> {
@@ -213,6 +223,24 @@ export class FurnitureService {
     }
     const { fileName, files } = buildCncExport(project.name, modules, catalog, layout);
     return { fileName, data: zipCncExport(files) };
+  }
+
+  /** Shopping list of the project by supplier, with the same layout as its cut layout. */
+  async getPurchaseOrder(projectId: string): Promise<PurchaseOrderDocument> {
+    const { project, modules, catalog, layout } = await this.loadProjectLayout(projectId);
+    const [suppliers, business] = await Promise.all([
+      this.prisma.supplier.findMany({ orderBy: SUPPLIER_ORDER }),
+      this.businessProfileService.get(),
+    ]);
+    const supplierIds = suppliers.map((s) => s.id);
+    return purchaseOrderDocument(
+      buildPurchaseOrder(modules, catalog, layout, supplierIds),
+      catalog,
+      suppliers,
+      project.name,
+      business.name,
+      modules.length,
+    );
   }
 
   /** Project (404 if missing), its modules, the catalog and the cut layout with its settings. */

@@ -95,8 +95,21 @@ model Module {
   material   Material @relation(fields: [materialId], references: [id], onDelete: Restrict)
 }
 
+/// Proveedor del catálogo.
+model Supplier {
+  id           String        @id @default(uuid())
+  name         String
+  phone        String?
+  email        String?
+  notes        String?
+  createdAt    DateTime      @default(now())
+  materials    Material[]
+  edgeBandings EdgeBanding[]
+  hardware     Hardware[]
+}
+
 model Material {
-  id          String   @id @default(uuid())
+  id         String   @id @default(uuid())
   /// Código estable para seeds y referencias legibles, p. ej. "melamine-white".
   code        String?  @unique
   name        String
@@ -113,6 +126,10 @@ model Material {
   /// Si el tablero tiene veta (madera, enchapado, melamina con dibujo): las piezas no se giran.
   hasGrain    Boolean  @default(false)
   modules     Module[]
+  supplierId   String?
+  supplier     Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  /// Código del artículo en el proveedor.
+  supplierCode String?
 }
 
 model EdgeBanding {
@@ -128,6 +145,12 @@ model EdgeBanding {
   discount      Boolean @default(false)
   /// Precio por metro lineal (ARS).
   pricePerMeter Decimal @db.Decimal(12, 2)
+  /// Metros por rollo; null = se compra por metro.
+  rollLengthM   Float?
+  supplierId    String?
+  supplier      Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  /// Código del artículo en el proveedor.
+  supplierCode  String?
 }
 
 model Hardware {
@@ -149,6 +172,12 @@ model Hardware {
   sideClearanceM Float?
   /// Medidas de perforación (bisagras y correderas); null = las del motor.
   drilling       Json?
+  /// Unidades o pares por caja; null = suelto.
+  packQty        Int?
+  supplierId     String?
+  supplier       Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  /// Código del artículo en el proveedor.
+  supplierCode   String?
 }
 
 /// Ajuste masivo de precios del catálogo.

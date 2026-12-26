@@ -1,9 +1,11 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
+import { SupplierRepository } from '../../supplier/domain/supplier.repository';
 import { HardwareRepository } from '../domain/hardware.repository';
 import { HardwareService } from './hardware.service';
 
+const SUPPLIER_ID = '66666666-6666-4666-8666-666666666666';
 const ID = '55555555-5555-4555-8555-555555555555';
 
 const SLIDE = {
@@ -47,11 +49,15 @@ function setup(options: {
     countReferencingHardware: jest.fn().mockResolvedValue(options.references ?? 0),
     findReferencingHardware: jest.fn().mockResolvedValue(USED_BY),
   };
+  const supplierRepository = {
+    findById: jest.fn().mockResolvedValue({ id: SUPPLIER_ID }),
+  };
   const service = new HardwareService(
     hardwareRepository as unknown as HardwareRepository,
     furnitureRepository as unknown as FurnitureRepository,
+    supplierRepository as unknown as SupplierRepository,
   );
-  return { service, hardwareRepository, furnitureRepository };
+  return { service, hardwareRepository, furnitureRepository, supplierRepository };
 }
 
 describe('HardwareService.remove', () => {
@@ -321,5 +327,40 @@ describe('HardwareService medidas de perforación', () => {
     const { service, hardwareRepository } = setup({ stored: slide({ axisHeightM: 0.03 }) });
     await service.update(ID, { drilling: null });
     expect(hardwareRepository.update).toHaveBeenCalledWith(ID, { drilling: null });
+  });
+});
+
+describe('HardwareService proveedor', () => {
+  const missing = new BadRequestException(`Supplier with id ${SUPPLIER_ID} not found`);
+
+  it('responde 400 en el alta y en el cambio si el proveedor no existe', async () => {
+    const { service, hardwareRepository, supplierRepository } = setup({});
+    supplierRepository.findById.mockResolvedValue(null);
+    await expect(
+      service.create({ name: 'Manija', kind: 'handle', price: 10, supplierId: SUPPLIER_ID }),
+    ).rejects.toThrow(missing);
+    await expect(service.update(ID, { supplierId: SUPPLIER_ID })).rejects.toThrow(missing);
+    expect(hardwareRepository.create).not.toHaveBeenCalled();
+    expect(hardwareRepository.update).not.toHaveBeenCalled();
+  });
+
+  it('guarda los campos nuevos en el alta y en el cambio', async () => {
+    const { service, hardwareRepository, supplierRepository } = setup({});
+    const fields = { supplierId: SUPPLIER_ID, supplierCode: 'MAN-1', packQty: 20 };
+    await service.create({ name: 'Manija', kind: 'handle', price: 10, ...fields });
+    await service.update(ID, fields);
+    expect(supplierRepository.findById).toHaveBeenCalledWith(SUPPLIER_ID);
+    expect(hardwareRepository.create).toHaveBeenCalledWith(expect.objectContaining(fields));
+    expect(hardwareRepository.update).toHaveBeenCalledWith(ID, expect.objectContaining(fields));
+  });
+
+  it('deja borrar el proveedor con null sin buscarlo', async () => {
+    const { service, hardwareRepository, supplierRepository } = setup({});
+    await service.update(ID, { supplierId: null });
+    expect(supplierRepository.findById).not.toHaveBeenCalled();
+    expect(hardwareRepository.update).toHaveBeenCalledWith(
+      ID,
+      expect.objectContaining({ supplierId: null }),
+    );
   });
 });

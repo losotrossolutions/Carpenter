@@ -162,3 +162,34 @@ describe('drilling en el DTO de herrajes', () => {
     await rejected({ holesFromFrontM: 'abc' });
   });
 });
+
+describe('CreateHardwareDto / UpdateHardwareDto: proveedor y caja', () => {
+  const supplierId = '66666666-6666-4666-8666-666666666666';
+  const { packQty, supplierCode } = CATALOG_LIMITS;
+
+  it('acepta los campos nuevos, y null para borrarlos', async () => {
+    const ok = [
+      { supplierId, supplierCode: 'BIS-35', packQty: packQty.min },
+      { packQty: packQty.max },
+      { supplierId: null, supplierCode: null, packQty: null },
+    ];
+    for (const patch of ok) {
+      await expect(create({ ...valid, ...patch })).resolves.toMatchObject(patch);
+      await expect(update(patch)).resolves.toMatchObject(patch);
+    }
+  });
+
+  it('rechaza packQty 0, 2,5 o excesivo, y un supplierId o un código inválidos', async () => {
+    const invalid = [
+      { packQty: 0 },
+      { packQty: 2.5 },
+      { packQty: packQty.max + 1 },
+      { supplierId: 'abc' },
+      { supplierCode: 'a'.repeat(supplierCode.max + 1) },
+    ];
+    for (const patch of invalid) {
+      await expect(create({ ...valid, ...patch })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(update(patch)).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+});

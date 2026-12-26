@@ -28,6 +28,8 @@ export function materialsToCatalog(materials: readonly Material[]): BoardMateria
     boardWidthM: Math.min(m.boardWidth, m.boardHeight),
     hasGrain: m.hasGrain,
     color: m.color,
+    supplierId: m.supplierId,
+    supplierCode: m.supplierCode,
   }));
 }
 
@@ -39,6 +41,9 @@ export function edgeBandingsToCatalog(edgeBandings: readonly EdgeBanding[]): Edg
     thickness: e.thickness,
     discount: e.discount,
     pricePerMeter: Number(e.pricePerMeter),
+    supplierId: e.supplierId,
+    supplierCode: e.supplierCode,
+    rollLengthM: e.rollLengthM,
   }));
 }
 
@@ -54,6 +59,9 @@ export function hardwareToCatalog(hardware: readonly Hardware[]): HardwareRef[] 
     family: h.family,
     sideClearanceM: h.sideClearanceM,
     drilling: h.drilling as HardwareRef['drilling'],
+    supplierId: h.supplierId,
+    supplierCode: h.supplierCode,
+    packQty: h.packQty,
   }));
 }
 

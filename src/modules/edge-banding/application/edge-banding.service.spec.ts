@@ -1,9 +1,11 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { FurnitureRepository } from '../../furniture/domain/furniture.repository';
+import { SupplierRepository } from '../../supplier/domain/supplier.repository';
 import { EdgeBandingRepository } from '../domain/edge-banding.repository';
 import { EdgeBandingService } from './edge-banding.service';
 
+const SUPPLIER_ID = '66666666-6666-4666-8666-666666666666';
 const EDGE_ID = '44444444-4444-4444-8444-444444444444';
 
 function duplicatedCode() {
@@ -27,11 +29,15 @@ function setup(options: { exists?: boolean; references?: number; writeError?: Er
     countReferencingEdgeBanding: jest.fn().mockResolvedValue(options.references ?? 0),
     findReferencingEdgeBanding: jest.fn().mockResolvedValue(USED_BY),
   };
+  const supplierRepository = {
+    findById: jest.fn().mockResolvedValue({ id: SUPPLIER_ID }),
+  };
   const service = new EdgeBandingService(
     edgeBandingRepository as unknown as EdgeBandingRepository,
     furnitureRepository as unknown as FurnitureRepository,
+    supplierRepository as unknown as SupplierRepository,
   );
-  return { service, edgeBandingRepository, furnitureRepository };
+  return { service, edgeBandingRepository, furnitureRepository, supplierRepository };
 }
 
 const USED_BY = ['f1', 'f2'].map((furnitureId) => ({
@@ -102,6 +108,41 @@ describe('EdgeBandingService código duplicado', () => {
     const { service } = setup({ exists: false });
     await expect(service.update(EDGE_ID, { name: 'x' })).rejects.toBeInstanceOf(
       NotFoundException,
+    );
+  });
+});
+
+describe('EdgeBandingService proveedor', () => {
+  const missing = new BadRequestException(`Supplier with id ${SUPPLIER_ID} not found`);
+
+  it('responde 400 en el alta y en el cambio si el proveedor no existe', async () => {
+    const { service, edgeBandingRepository, supplierRepository } = setup({});
+    supplierRepository.findById.mockResolvedValue(null);
+    await expect(
+      service.create({ name: 'PVC', thickness: 0.002, pricePerMeter: 10, supplierId: SUPPLIER_ID }),
+    ).rejects.toThrow(missing);
+    await expect(service.update(EDGE_ID, { supplierId: SUPPLIER_ID })).rejects.toThrow(missing);
+    expect(edgeBandingRepository.create).not.toHaveBeenCalled();
+    expect(edgeBandingRepository.update).not.toHaveBeenCalled();
+  });
+
+  it('guarda los campos nuevos en el alta y en el cambio', async () => {
+    const { service, edgeBandingRepository, supplierRepository } = setup({});
+    const fields = { supplierId: SUPPLIER_ID, supplierCode: 'PVC-22', rollLengthM: 50 };
+    await service.create({ name: 'PVC', thickness: 0.002, pricePerMeter: 10, ...fields });
+    await service.update(EDGE_ID, fields);
+    expect(supplierRepository.findById).toHaveBeenCalledWith(SUPPLIER_ID);
+    expect(edgeBandingRepository.create).toHaveBeenCalledWith(expect.objectContaining(fields));
+    expect(edgeBandingRepository.update).toHaveBeenCalledWith(EDGE_ID, expect.objectContaining(fields));
+  });
+
+  it('deja borrar el proveedor con null sin buscarlo', async () => {
+    const { service, edgeBandingRepository, supplierRepository } = setup({});
+    await service.update(EDGE_ID, { supplierId: null });
+    expect(supplierRepository.findById).not.toHaveBeenCalled();
+    expect(edgeBandingRepository.update).toHaveBeenCalledWith(
+      EDGE_ID,
+      expect.objectContaining({ supplierId: null }),
     );
   });
 });

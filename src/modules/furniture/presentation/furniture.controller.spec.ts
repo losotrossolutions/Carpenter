@@ -14,6 +14,7 @@ describe('FurnitureController (orden de rutas)', () => {
     getProjectCutList: jest.fn().mockResolvedValue({ rows: [], summary: {}, hardware: [] }),
     getProjectCutLayout: jest.fn().mockResolvedValue({ settings: {}, groups: [] }),
     getProjectLabels: jest.fn().mockResolvedValue({ projectName: 'Cocina', labels: [] }),
+    getPurchaseOrder: jest.fn().mockResolvedValue({ groups: [], total: '0.00' }),
     findOne: jest.fn(),
     findAllByProject: jest.fn().mockResolvedValue([]),
     getProjectCncExport: jest.fn().mockResolvedValue({
@@ -68,6 +69,17 @@ describe('FurnitureController (orden de rutas)', () => {
     expect((await fetch(`${baseUrl}/furniture/labels?projectId=abc`)).status).toBe(400);
     expect((await fetch(`${baseUrl}/furniture/labels`)).status).toBe(400);
     expect(service.getProjectLabels).toHaveBeenCalledTimes(1);
+  });
+
+  it('GET /furniture/purchase-order llega a getPurchaseOrder y no a :id', async () => {
+    const res = await fetch(`${baseUrl}/furniture/purchase-order?projectId=${PROJECT_ID}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ groups: [], total: '0.00' });
+    expect(service.getPurchaseOrder).toHaveBeenCalledWith(PROJECT_ID);
+    expect(service.findOne).not.toHaveBeenCalled();
+    expect((await fetch(`${baseUrl}/furniture/purchase-order?projectId=abc`)).status).toBe(400);
+    expect((await fetch(`${baseUrl}/furniture/purchase-order`)).status).toBe(400);
+    expect(service.getPurchaseOrder).toHaveBeenCalledTimes(1);
   });
 
   it('GET /furniture/cnc-export descarga el ZIP y no cae en :id', async () => {

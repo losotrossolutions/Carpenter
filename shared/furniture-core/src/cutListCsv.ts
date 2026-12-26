@@ -47,7 +47,7 @@ export function cutListRowCells(row: CutListRow, catalog: FurnitureCatalog): str
 }
 
 /** Entrecomilla (RFC 4180) la celda que tenga `;`, comillas o saltos de línea. */
-function csvCell(text: string): string {
+export function csvCell(text: string): string {
   return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -55,7 +55,7 @@ function csvCell(text: string): string {
  * Celda de texto del CSV: si empieza con `=`, `+`, `-`, `@`, tab o retorno de carro, Excel la
  * tomaría por una fórmula; un apóstrofo delante la deja como texto. Después se entrecomilla.
  */
-function csvText(text: string): string {
+export function csvText(text: string): string {
   return csvCell(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
 }
 

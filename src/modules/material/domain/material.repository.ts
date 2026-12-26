@@ -9,6 +9,8 @@ export type CreateMaterialData = {
   boardWidth?: number;
   boardHeight?: number;
   hasGrain?: boolean;
+  supplierId?: string | null;
+  supplierCode?: string | null;
 };
 
 export type UpdateMaterialData = {
@@ -20,6 +22,8 @@ export type UpdateMaterialData = {
   boardWidth?: number;
   boardHeight?: number;
   hasGrain?: boolean;
+  supplierId?: string | null;
+  supplierCode?: string | null;
 };
 
 export abstract class MaterialRepository {

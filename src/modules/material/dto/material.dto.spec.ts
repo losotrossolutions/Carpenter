@@ -85,3 +85,31 @@ describe('CreateMaterialDto: límites del catálogo', () => {
     }
   });
 });
+
+describe('CreateMaterialDto / UpdateMaterialDto: proveedor', () => {
+  const supplierId = '66666666-6666-4666-8666-666666666666';
+  const { max } = CATALOG_LIMITS.supplierCode;
+
+  it('acepta supplierId y supplierCode, y null para borrarlos', async () => {
+    const ok = [
+      { supplierId, supplierCode: 'a'.repeat(max) },
+      { supplierId: null, supplierCode: null },
+    ];
+    for (const patch of ok) {
+      await expect(create({ ...BASE, ...patch })).resolves.toMatchObject(patch);
+      await expect(update(patch)).resolves.toMatchObject(patch);
+    }
+  });
+
+  it('rechaza un supplierId que no es UUID y un supplierCode largo o que no es texto', async () => {
+    const invalid = [
+      { supplierId: 'abc' },
+      { supplierId: '' },
+      { supplierCode: 'a'.repeat(max + 1) },
+    ];
+    for (const patch of invalid) {
+      await expect(create({ ...BASE, ...patch })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(update(patch)).rejects.toBeInstanceOf(BadRequestException);
+    }
+  });
+});

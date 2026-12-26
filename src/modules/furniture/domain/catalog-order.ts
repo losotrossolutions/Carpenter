@@ -19,3 +19,8 @@ export const HARDWARE_ORDER: Prisma.HardwareOrderByWithRelationInput[] = [
   { name: 'asc' },
   { id: 'asc' },
 ];
+
+export const SUPPLIER_ORDER: Prisma.SupplierOrderByWithRelationInput[] = [
+  { name: 'asc' },
+  { id: 'asc' },
+];

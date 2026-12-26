@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -53,4 +54,22 @@ export class CreateEdgeBandingDto {
   @Transform(({ obj }) => (obj as { discount?: unknown }).discount)
   @IsBoolean()
   discount?: boolean;
+
+  /** Supplier of the item; null clears it. */
+  @IsOptional()
+  @IsUUID()
+  supplierId?: string | null;
+
+  /** Article code at the supplier; null clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(CATALOG_LIMITS.supplierCode.max)
+  supplierCode?: string | null;
+
+  /** Meters per roll; null = bought by the meter. */
+  @IsOptional()
+  @IsNumber()
+  @Min(CATALOG_LIMITS.rollLengthM.min)
+  @Max(CATALOG_LIMITS.rollLengthM.max)
+  rollLengthM?: number | null;
 }

@@ -2,11 +2,13 @@ import { CATALOG_LIMITS } from '@core/catalogLimits';
 import { Type } from 'class-transformer';
 import {
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsObject,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -71,4 +73,22 @@ export class CreateHardwareDto {
   @ValidateNested()
   @Type(() => HardwareDrillingDto)
   drilling?: HardwareDrillingDto | null;
+
+  /** Supplier of the item; null clears it. */
+  @IsOptional()
+  @IsUUID()
+  supplierId?: string | null;
+
+  /** Article code at the supplier; null clears it. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(CATALOG_LIMITS.supplierCode.max)
+  supplierCode?: string | null;
+
+  /** Units or pairs per box; null = sold loose. */
+  @IsOptional()
+  @IsInt()
+  @Min(CATALOG_LIMITS.packQty.min)
+  @Max(CATALOG_LIMITS.packQty.max)
+  packQty?: number | null;
 }
