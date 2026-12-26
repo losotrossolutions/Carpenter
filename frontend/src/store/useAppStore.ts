@@ -8,6 +8,8 @@ import type {
   EdgeBandingInput,
   Hardware,
   HardwareInput,
+  Supplier,
+  SupplierInput,
   Material,
   MaterialInput,
   ModuleItem,
@@ -81,7 +83,8 @@ export type LoadingKey =
   | 'quote'
   | 'businessProfile'
   | 'selectingRoom'
-  | 'catalog';
+  | 'catalog'
+  | 'suppliers';
 
 export type LoadingState = Record<LoadingKey, boolean>;
 
@@ -98,6 +101,7 @@ const initialLoading = (): LoadingState => ({
   businessProfile: false,
   selectingRoom: false,
   catalog: false,
+  suppliers: false,
 });
 
 /** Operaciones en curso por clave: el flag es true mientras haya alguna. */
@@ -164,6 +168,8 @@ type AppState = {
   edgeBandings: EdgeBanding[];
   /** Catálogo de herrajes (bisagras, correderas, manijas). */
   hardware: Hardware[];
+  /** Proveedores del catálogo. */
+  suppliers: Supplier[];
   quote: QuoteWithLines | null;
   /**
    * Si el presupuesto guardado refleja los muebles en pantalla: 'pending' mientras haya cambios
@@ -317,10 +323,10 @@ type AppState = {
   updateModulePosition: (moduleId: string, pos: PlacementDraft) => Promise<void>;
   removeModule: (moduleId: string) => Promise<void>;
   refreshQuote: () => Promise<void>;
-  /** Carga los tres catálogos (la pantalla del catálogo se abre también sin proyecto). */
+  /** Carga catálogos y proveedores (la pantalla del catálogo se abre también sin proyecto). */
   loadCatalog: () => Promise<void>;
   /**
-   * Relee los tres catálogos tras un cambio y recalcula el presupuesto del proyecto abierto. No
+   * Relee catálogos y proveedores tras un cambio y recalcula el presupuesto del proyecto abierto. No
    * lanza: el cambio ya se guardó y un fallo acá queda en `error`.
    */
   refreshCatalog: () => Promise<void>;
@@ -334,6 +340,12 @@ type AppState = {
   createHardware: (input: HardwareInput) => Promise<void>;
   updateHardware: (id: string, patch: Partial<HardwareInput>) => Promise<void>;
   deleteHardware: (id: string) => Promise<void>;
+  /** Carga solo los proveedores. No lanza: un fallo queda en `error`. */
+  loadSuppliers: () => Promise<void>;
+  createSupplier: (input: SupplierInput) => Promise<void>;
+  updateSupplier: (id: string, patch: Partial<SupplierInput>) => Promise<void>;
+  /** Sus artículos quedan sin proveedor, así que relee todos los catálogos. */
+  deleteSupplier: (id: string) => Promise<void>;
   applyPriceAdjustment: (
     request: api.PriceAdjustmentRequest,
   ) => Promise<PriceAdjustmentChange[]>;
@@ -401,23 +413,48 @@ let catalogReadSeq = 0;
 /** Veces que se escribió una relectura del catálogo (loadWorkspace no la pisa con datos viejos). */
 let catalogVersion = 0;
 
-/** Lee los tres catálogos y los deja en el store. */
+/** Secuencia de lecturas de proveedores: solo la más reciente los escribe en el store. */
+let supplierReadSeq = 0;
+
+/** Lee los catálogos y los proveedores y los deja en el store. */
 async function readCatalog(): Promise<void> {
   const seq = ++catalogReadSeq;
+  const supplierSeq = ++supplierReadSeq;
   trackLoading('catalog', 1);
   try {
-    const [materials, edgeBandings, hardware] = await Promise.all([
+    const [materials, edgeBandings, hardware, suppliers] = await Promise.all([
       api.listMaterials(),
       api.listEdgeBandings(),
       api.listHardware(),
+      api.listSuppliers(),
     ]);
     if (seq !== catalogReadSeq) return;
     catalogVersion += 1;
-    useAppStore.setState({ materials, edgeBandings, hardware });
+    useAppStore.setState({
+      materials,
+      edgeBandings,
+      hardware,
+      // Una lectura de proveedores posterior es más nueva que esta.
+      ...(supplierSeq === supplierReadSeq ? { suppliers } : {}),
+    });
   } catch (e) {
     if (seq === catalogReadSeq) useAppStore.setState({ error: errMessage(e) });
   } finally {
     trackLoading('catalog', -1);
+  }
+}
+
+/** Lee solo los proveedores y los deja en el store. */
+async function readSuppliers(): Promise<void> {
+  const seq = ++supplierReadSeq;
+  trackLoading('suppliers', 1);
+  try {
+    const suppliers = await api.listSuppliers();
+    if (seq === supplierReadSeq) useAppStore.setState({ suppliers });
+  } catch (e) {
+    if (seq === supplierReadSeq) useAppStore.setState({ error: errMessage(e) });
+  } finally {
+    trackLoading('suppliers', -1);
   }
 }
 
@@ -503,6 +540,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   materials: [],
   edgeBandings: [],
   hardware: [],
+  suppliers: [],
   quote: null,
   quoteStatus: 'fresh',
   pendingPlacement: null,
@@ -1348,6 +1386,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     await changeCatalog(() => api.updateHardware(id, patch));
   },
   deleteHardware: (id) => changeCatalog(() => api.deleteHardware(id)),
+
+  loadSuppliers: () => readSuppliers(),
+  createSupplier: async (input) => {
+    await api.createSupplier(input);
+    await readSuppliers();
+  },
+  updateSupplier: async (id, patch) => {
+    await api.updateSupplier(id, patch);
+    await readSuppliers();
+  },
+  deleteSupplier: (id) => changeCatalog(() => api.deleteSupplier(id)),
 
   applyPriceAdjustment: async (request) => {
     const { changes } = await changeCatalog(() => api.createPriceAdjustment(request));

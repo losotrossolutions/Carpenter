@@ -178,6 +178,12 @@ export function ProjectWorkspacePage() {
               Etiquetas
             </Link>
             <Link
+              to={`/project/${projectId}/pedido`}
+              className="rounded-lg border border-surface-border bg-white px-4 py-2 text-sm font-medium text-ink transition hover:bg-surface"
+            >
+              Pedido
+            </Link>
+            <Link
               to={`/project/${projectId}/presupuesto`}
               className="rounded-lg border border-surface-border bg-white px-4 py-2 text-sm font-medium text-ink transition hover:bg-surface"
             >

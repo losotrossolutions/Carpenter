@@ -1,6 +1,7 @@
 import { buildCutList } from '@core/cutList';
 import { cutPieceRef, furnitureDisplayNames, type CutLayout } from '@core/cutLayout';
 import { pieceToDxf, sheetToDxf } from '@core/dxf';
+import { slug } from '@core/fileName';
 import { pieceMachining, type PieceMachining } from '@core/machining';
 import type { FurnitureCatalog, FurnitureModule } from '@core/types';
 import { strToU8, zipSync } from 'fflate';
@@ -39,22 +40,6 @@ const README = [
   'X corre a lo largo de la placa o de la pieza e Y a lo ancho.',
   '',
 ].join('\r\n');
-
-/** Keeps each file name well under the 255 characters that NTFS and ext4 allow. */
-const SLUG_MAX_LENGTH = 60;
-
-/** Lowercase, without accents and with hyphens, safe for file names and headers. */
-function slug(text: string, fallback: string): string {
-  const clean = text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+/, '')
-    .slice(0, SLUG_MAX_LENGTH)
-    .replace(/-+$/, '');
-  return clean || fallback;
-}
 
 /** One DXF per board of the layout and one per piece, placed or not, plus LEEME.txt. */
 export function buildCncExport(

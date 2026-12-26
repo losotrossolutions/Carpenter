@@ -14,7 +14,10 @@ import {
   parseMm,
   parseName,
   parsePrice,
+  parseSupplierCode,
+  parseSupplierId,
   priceChangeKey,
+  supplierOptions,
   type MaterialDraft,
 } from '@/lib/catalogEditor';
 import { formatSettingMm } from '@/lib/cutLayoutSettings';
@@ -37,6 +40,8 @@ const EMPTY: MaterialDraft = {
   boardWidthMm: '',
   hasGrain: false,
   price: '',
+  supplierId: '',
+  supplierCode: '',
 };
 
 const HEADERS = [
@@ -49,6 +54,8 @@ const HEADERS = [
   'Veta',
   'Precio m²',
   'Precio placa',
+  'Proveedor',
+  'Cód. proveedor',
   'Último cambio',
   '',
 ];
@@ -59,6 +66,7 @@ const parseColor = (text: string) => ({ ok: true as const, value: text });
 /** Tableros del catálogo, en el orden de la API. */
 export function CatalogBoardsTable({ latest, selected, onToggle, onHistory }: Props) {
   const materials = useAppStore((s) => s.materials);
+  const suppliers = supplierOptions(useAppStore((s) => s.suppliers));
   const create = useAppStore((s) => s.createMaterial);
   const update = useAppStore((s) => s.updateMaterial);
   const remove = useAppStore((s) => s.deleteMaterial);
@@ -193,6 +201,28 @@ export function CatalogBoardsTable({ latest, selected, onToggle, onHistory }: Pr
                       />
                     </td>
                     <td className="px-2 py-1">
+                      <CatalogCell
+                        key={`${m.id}:supplier`}
+                        type="select"
+                        options={suppliers}
+                        label="Proveedor"
+                        className="w-40"
+                        value={m.supplierId ?? ''}
+                        parse={parseSupplierId}
+                        onSave={(supplierId) => update(m.id, { supplierId })}
+                      />
+                    </td>
+                    <td className="px-2 py-1">
+                      <CatalogCell
+                        key={`${m.id}:supplierCode`}
+                        label="Cód. proveedor"
+                        className="w-32"
+                        value={m.supplierCode ?? ''}
+                        parse={parseSupplierCode}
+                        onSave={(supplierCode) => update(m.id, { supplierCode })}
+                      />
+                    </td>
+                    <td className="px-2 py-1">
                       <CatalogLastChange
                         change={latest.get(priceChangeKey('material', m.id))}
                         onOpen={() => onHistory(m.id, m.name)}
@@ -292,6 +322,25 @@ export function CatalogBoardsTable({ latest, selected, onToggle, onHistory }: Pr
                   />
                 </td>
                 <td />
+                <td className="px-2 py-1">
+                  <CatalogDraftField
+                    type="select"
+                    options={suppliers}
+                    label="Proveedor"
+                    className="w-40"
+                    value={draft.supplierId}
+                    onChange={(v) => row.set('supplierId', v)}
+                  />
+                </td>
+                <td className="px-2 py-1">
+                  <CatalogDraftField
+                    label="Cód. proveedor"
+                    className="w-32"
+                    value={draft.supplierCode}
+                    error={errors.supplierCode}
+                    onChange={(v) => row.set('supplierCode', v)}
+                  />
+                </td>
                 <td />
                 <td className="px-2 py-2">
                   <button

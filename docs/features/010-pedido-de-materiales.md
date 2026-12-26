@@ -1,6 +1,6 @@
 # 010 · Pedido de materiales
 
-- **Estado:** Parte A implementada (falta la B)
+- **Estado:** Implementada
 - **Prioridad:** 10 (el taller ya sabe qué cortar y cuánto cobrar, pero arma a mano qué tiene que
   comprar y a quién)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/010-pedido`):
@@ -321,14 +321,49 @@ La melamina, el fibrofácil y el PVC son de "Maderera Sur"; la bisagra y las cor
 
 ### Criterios de aceptación (B)
 
-- [ ] Con el proyecto de referencia, la página muestra las tres tarjetas en el orden de la parte A,
+- [x] Con el proyecto de referencia, la página muestra las tres tarjetas en el orden de la parte A,
       con los mismos importes y "sobran 17,4 m" en el PVC y "sobran 2 u." en la bisagra.
-- [ ] "Copiar mensaje" copia el texto de la parte A; el CSV abre en Excel con las columnas y los
+- [x] "Copiar mensaje" copia el texto de la parte A; el CSV abre en Excel con las columnas y los
       decimales con coma.
-- [ ] Al imprimir sale una hoja por proveedor, sin filas partidas.
-- [ ] Cambiar el proveedor de un ítem en el catálogo y volver a abrir el pedido lo mueve de grupo.
-- [ ] El nombre del proyecto, del proveedor o de un artículo con `<`, `&` o comillas sale como
+- [x] Al imprimir sale una hoja por proveedor, sin filas partidas.
+- [x] Cambiar el proveedor de un ítem en el catálogo y volver a abrir el pedido lo mueve de grupo.
+- [x] El nombre del proyecto, del proveedor o de un artículo con `<`, `&` o comillas sale como
       texto en la página, el mensaje y el CSV.
+
+### Notas de la implementación (B)
+
+- La rama es `feat/spec_010_parte_b_proveedores_en_el_catalogo_y_pagi`, desde `develop` (la parte
+  A ya estaba mergeada), y no `feat/010-pedido` como sugería la spec para las dos partes.
+- Los textos de cada línea (`purchaseOrderLineTexts`: artículo, Necesario, Comprar y Sobra) y el
+  nombre del CSV (`purchaseOrderFileName`) quedaron en `@core/purchaseOrder`, para probarlos con
+  Jest. Los metros de Necesario y Sobra van con 1 decimal; sin sobrante, y siempre en los tableros,
+  la celda Sobra va vacía.
+- Sin muebles quedan el aviso y el enlace "Volver al editor" (es navegación): no hay "Copiar
+  mensaje", "Exportar CSV" ni "Imprimir".
+
+Probado en una base temporal (`carpenter_pedido010`, borrada al terminar) con el proyecto de
+referencia cargado por la API, en Chrome headless:
+
+- Tarjetas en orden: Herrajes Norte (46.500,00: bisagra, 8 u., 1 caja de 10 a 18.000,00, "sobran
+  2 u."; corredera 500, 3 pares, 28.500,00), Maderera Sur (465.162,00: fibrofácil, 1 placa,
+  42.822,00; melamina, 3 placas a 120.780,00 = 362.340,00; PVC, 32,6 m, 1 rollo de 50 m,
+  60.000,00, "sobran 17,4 m"; con teléfono y enlace `mailto:`) y Sin proveedor (15.000,00: manija,
+  6 u.). Total 526.662,00.
+- "Copiar mensaje" en Maderera Sur dejó en el portapapeles el texto exacto de los criterios (A),
+  mostró "Copiado" y lo quitó unos segundos después. Con `writeText` forzado a fallar apareció el
+  cuadro con el mismo texto. El portapapeles fue el de Chrome headless: no se pegó a mano en
+  WhatsApp ni en el mail.
+- "Exportar CSV" descargó `cocina-pedido.csv` con BOM, `;`, CRLF, las nueve columnas y coma decimal
+  (`32,644`, `60000,00`). No se abrió en Excel (no está instalado en la máquina de la prueba).
+- PDF: 3 hojas A4 verticales, un proveedor por hoja, sin botones y con el total en la última.
+  Agrandando las filas a propósito, ninguna se partió y el encabezado de la tabla se repitió en la
+  hoja siguiente.
+- Con la placa de fibrofácil achicada, su línea mostró "1 pieza no entra en la placa y no se
+  cuenta." con el enlace al plan de corte.
+- Un proyecto, un proveedor y una manija con `<`, `&` y comillas salieron como texto en la página,
+  el mensaje y el CSV.
+- Pasar la manija a Herrajes Norte desde el catálogo la movió de grupo al reabrir el pedido
+  (subtotal 61.500,00, total sin cambios) y el grupo "Sin proveedor" desapareció.
 
 ## Tests
 

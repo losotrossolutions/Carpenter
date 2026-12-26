@@ -2,6 +2,7 @@ import { buildCutList } from './cutList';
 import { csvCell, csvText } from './cutListCsv';
 import { cutListSummary, groupCutList } from './cutListGroup';
 import { EPS, type CutLayout } from './cutLayout';
+import { slug } from './fileName';
 import { hardwareList, mergeHardwareLists } from './hardware';
 import type { FurnitureCatalog, FurnitureModule } from './types';
 
@@ -162,24 +163,84 @@ function decimalComma(n: number): string {
 
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
+/** Medida de la placa en mm enteros: largo × ancho × espesor. */
+function sheetSize(line: PurchaseOrderLine): string {
+  const { lengthM, widthM, thicknessM } = line.sheet!;
+  return [lengthM, widthM, thicknessM].map((m) => Math.round(m * 1000)).join(' × ');
+}
+
+/** Qué trae una caja: «u.», «par» o «pares». */
+const packContent = (line: PurchaseOrderLine): string =>
+  line.neededUnit === 'pair' ? plural(line.perBuyUnit, 'par', 'pares') : 'u.';
+
+/** Cantidad en la unidad del ítem; los metros, siempre con un decimal. */
+function quantityText(qty: number, unit: PurchaseOrderLine['neededUnit']): string {
+  switch (unit) {
+    case 'sheet':
+      return `${qty} ${plural(qty, 'placa', 'placas')}`;
+    case 'meter':
+      return `${qty.toFixed(1).replace('.', ',')} m`;
+    case 'pair':
+      return `${qty} ${plural(qty, 'par', 'pares')}`;
+    case 'unit':
+      return `${qty} u.`;
+  }
+}
+
+/** Celdas de texto de una línea en la tabla del pedido. */
+export type PurchaseOrderLineTexts = {
+  article: string;
+  needed: string;
+  buy: string;
+  /** `''` si no sobra nada; en los tableros, siempre. */
+  surplus: string;
+};
+
+function buyText(line: PurchaseOrderLine): string {
+  const { buyQty: qty, perBuyUnit } = line;
+  switch (line.buyUnit) {
+    case 'roll':
+      return `${qty} ${plural(qty, 'rollo', 'rollos')} (${decimalComma(perBuyUnit)} m)`;
+    case 'meter':
+      return `${qty} m`;
+    case 'pack':
+      return `${qty} ${plural(qty, 'caja', 'cajas')} (de ${perBuyUnit} ${packContent(line)})`;
+    default:
+      return quantityText(qty, line.buyUnit);
+  }
+}
+
+function surplusText(line: PurchaseOrderLine): string {
+  if (line.kind === 'board') return '';
+  const surplus = line.buyQty * line.perBuyUnit - line.neededQty;
+  // Los metros se muestran con un decimal: menos que eso es no sobrar nada.
+  if (surplus < (line.neededUnit === 'meter' ? 0.05 : EPS)) return '';
+  const verb = line.neededUnit !== 'meter' && surplus === 1 ? 'sobra' : 'sobran';
+  return `${verb} ${quantityText(surplus, line.neededUnit)}`;
+}
+
+/** Artículo, Necesario, Comprar y Sobra de una línea, listos para mostrar. */
+export function purchaseOrderLineTexts(line: PurchaseOrderLine): PurchaseOrderLineTexts {
+  return {
+    article: line.sheet ? `${line.name} (${sheetSize(line)} mm)` : line.name,
+    needed: quantityText(line.neededQty, line.neededUnit),
+    buy: buyText(line),
+    surplus: surplusText(line),
+  };
+}
+
 /** Texto de un artículo del mensaje, sin precios ni código. */
 function messageItem(line: PurchaseOrderLine): string {
   const { buyQty: qty, name, perBuyUnit } = line;
   switch (line.buyUnit) {
-    case 'sheet': {
-      const { lengthM, widthM, thicknessM } = line.sheet!;
-      const size = [lengthM, widthM, thicknessM].map((m) => Math.round(m * 1000)).join(' × ');
-      return `${qty} ${plural(qty, 'placa', 'placas')} ${name} (${size} mm)`;
-    }
+    case 'sheet':
+      return `${qty} ${plural(qty, 'placa', 'placas')} ${name} (${sheetSize(line)} mm)`;
     case 'roll':
       return `${qty} ${plural(qty, 'rollo', 'rollos')} ${name} (${decimalComma(perBuyUnit)} m)`;
     case 'meter':
       return `${qty} m ${name}`;
-    case 'pack': {
-      const content =
-        line.neededUnit === 'pair' ? plural(perBuyUnit, 'par', 'pares') : 'u.';
-      return `${qty} ${plural(qty, 'caja', 'cajas')} ${name} (de ${perBuyUnit} ${content})`;
-    }
+    case 'pack':
+      return `${qty} ${plural(qty, 'caja', 'cajas')} ${name} (de ${perBuyUnit} ${packContent(line)})`;
     case 'pair':
       return `${qty} ${plural(qty, 'par', 'pares')} ${name}`;
     case 'unit':
@@ -252,4 +313,9 @@ export function purchaseOrderToCsv(
   );
   const lines = [CSV_COLUMNS.join(';'), ...rows];
   return `${options.bom === false ? '' : '\uFEFF'}${lines.join('\r\n')}\r\n`;
+}
+
+/** `<proyecto>-pedido.csv`, con el mismo slug que el ZIP de CNC. */
+export function purchaseOrderFileName(projectName: string): string {
+  return `${slug(projectName, 'proyecto')}-pedido.csv`;
 }

@@ -12,13 +12,18 @@ import { SlideSeriesForm } from '@/components/SlideSeriesForm';
 import { useDraftRow } from '@/hooks/useDraftRow';
 import {
   formatPriceText,
+  formatQtyText,
   groupHardware,
   hardwarePayload,
   parseCode,
   parseMm,
   parseName,
+  parsePackQty,
   parsePrice,
+  parseSupplierCode,
+  parseSupplierId,
   priceChangeKey,
+  supplierOptions,
   type HardwareDraft,
 } from '@/lib/catalogEditor';
 import { formatSettingMm } from '@/lib/cutLayoutSettings';
@@ -41,6 +46,9 @@ const EMPTY: HardwareDraft = {
   family: '',
   lengthMm: '',
   sideClearanceMm: '',
+  packQty: '',
+  supplierId: '',
+  supplierCode: '',
 };
 
 const KIND_OPTIONS = [
@@ -63,6 +71,9 @@ const HEADERS = [
   'Largo (mm)',
   'Holgura (mm)',
   'Perforación',
+  'Proveedor',
+  'Cód. proveedor',
+  'Caja',
   'Último cambio',
   '',
 ];
@@ -72,6 +83,7 @@ const parseUnit = (text: string) => ({ ok: true as const, value: text as Hardwar
 /** Herrajes agrupados por tipo; las correderas, por familia y largo. */
 export function CatalogHardwareTable({ latest, selected, onToggle, onHistory }: Props) {
   const hardware = useAppStore((s) => s.hardware);
+  const suppliers = supplierOptions(useAppStore((s) => s.suppliers));
   const create = useAppStore((s) => s.createHardware);
   const update = useAppStore((s) => s.updateHardware);
   const remove = useAppStore((s) => s.deleteHardware);
@@ -203,6 +215,43 @@ export function CatalogHardwareTable({ latest, selected, onToggle, onHistory }: 
                           )}
                         </td>
                         <td className="px-2 py-1">
+                          <CatalogCell
+                            key={`${h.id}:supplier`}
+                            type="select"
+                            options={suppliers}
+                            label="Proveedor"
+                            className="w-40"
+                            value={h.supplierId ?? ''}
+                            parse={parseSupplierId}
+                            onSave={(supplierId) => update(h.id, { supplierId })}
+                          />
+                        </td>
+                        <td className="px-2 py-1">
+                          <CatalogCell
+                            key={`${h.id}:supplierCode`}
+                            label="Cód. proveedor"
+                            className="w-32"
+                            value={h.supplierCode ?? ''}
+                            parse={parseSupplierCode}
+                            onSave={(supplierCode) => update(h.id, { supplierCode })}
+                          />
+                        </td>
+                        <td className="px-2 py-1">
+                          <div className="flex items-start gap-1">
+                            <CatalogCell
+                              key={`${h.id}:packQty`}
+                              label={h.unit === 'pair' ? 'Caja (pares)' : 'Caja (u.)'}
+                              className="w-20"
+                              value={formatQtyText(h.packQty)}
+                              parse={parsePackQty}
+                              onSave={(packQty) => update(h.id, { packQty })}
+                            />
+                            <span className="pt-1 text-ink-muted">
+                              {h.unit === 'pair' ? 'pares' : 'u.'}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-2 py-1">
                           <CatalogLastChange
                             change={latest.get(priceChangeKey('hardware', h.id))}
                             onOpen={() => onHistory(h.id, h.name)}
@@ -307,6 +356,34 @@ export function CatalogHardwareTable({ latest, selected, onToggle, onHistory }: 
                   ) : null}
                 </td>
                 <td />
+                <td className="px-2 py-1">
+                  <CatalogDraftField
+                    type="select"
+                    options={suppliers}
+                    label="Proveedor"
+                    className="w-40"
+                    value={draft.supplierId}
+                    onChange={(v) => row.set('supplierId', v)}
+                  />
+                </td>
+                <td className="px-2 py-1">
+                  <CatalogDraftField
+                    label="Cód. proveedor"
+                    className="w-32"
+                    value={draft.supplierCode}
+                    error={errors.supplierCode}
+                    onChange={(v) => row.set('supplierCode', v)}
+                  />
+                </td>
+                <td className="px-2 py-1">
+                  <CatalogDraftField
+                    label={draft.unit === 'pair' ? 'Caja (pares)' : 'Caja (u.)'}
+                    className="w-20"
+                    value={draft.packQty}
+                    error={errors.packQty}
+                    onChange={(v) => row.set('packQty', v)}
+                  />
+                </td>
                 <td />
                 <td className="px-2 py-2">
                   <button

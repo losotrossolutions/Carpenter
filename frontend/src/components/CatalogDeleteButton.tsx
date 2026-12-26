@@ -6,18 +6,20 @@ import type { InUseConflict } from '@/services/types';
 type Props = {
   /** Nombre del ítem, para la confirmación. */
   name: string;
+  /** Mensaje de confirmación; por defecto, «¿Borrar «nombre»?». */
+  confirmText?: string;
   onDelete: () => Promise<void>;
   /** El 409 «en uso» (null al reintentar); lo pinta la tabla en una fila aparte. */
   onConflict: (conflict: InUseConflict | null) => void;
 };
 
 /** Borra con confirmación; si el ítem está en uso, lo informa con `onConflict`. */
-export function CatalogDeleteButton({ name, onDelete, onConflict }: Props) {
+export function CatalogDeleteButton({ name, confirmText, onDelete, onConflict }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const remove = async () => {
-    if (!window.confirm(`¿Borrar «${name}»?`)) return;
+    if (!window.confirm(confirmText ?? `¿Borrar «${name}»?`)) return;
     onConflict(null);
     setError(null);
     setBusy(true);
