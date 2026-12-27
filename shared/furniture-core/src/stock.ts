@@ -9,6 +9,7 @@ import {
   type CutLayoutStock,
   type MaterialStock,
 } from './cutLayout';
+import { fnv1aHex } from './hash';
 import type { PurchaseOrderGroup, PurchaseOrderLine, PurchaseOrderStock } from './purchaseOrder';
 import type { BoardMaterialRef } from './types';
 
@@ -112,12 +113,7 @@ export function stockPlanKey(layout: PlanKeyLayout, lines: readonly PlanKeyLine[
     .filter((l) => l.kind !== 'board')
     .map((l) => `${l.kind}:${l.itemId}:${l.neededQty}`)
     .sort();
-  // FNV-1a de 32 bits: alcanza para notar un cambio y no guarda el plan entero.
-  let hash = 0x811c9dc5;
-  for (const char of JSON.stringify([sheets, items])) {
-    hash = Math.imul(hash ^ char.codePointAt(0)!, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
+  return fnv1aHex(JSON.stringify([sheets, items]));
 }
 
 /** Sobrante del plan que se guarda como retazo; `lengthM` es su medida en X. */
