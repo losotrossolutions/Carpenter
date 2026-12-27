@@ -1,6 +1,6 @@
 # 012 · Órdenes de producción
 
-- **Estado:** Lista para implementar
+- **Estado:** Parte A implementada; falta la parte B
 - **Prioridad:** 12 (después de emitir el presupuesto, la aplicación no sabe si el cliente lo aceptó,
   cuánto pagó, en qué etapa está el trabajo ni cuándo hay que entregarlo)
 - **Implementación sugerida:** dos PRs desde la misma rama de feature (`feat/012-produccion`):
@@ -190,24 +190,52 @@ Los importes en `Decimal`, en `production-order/domain/order-balance.ts`.
 
 Un proyecto con un presupuesto emitido de ARS 500.000,00:
 
-- [ ] Crear la orden con entrega 2027-01-15 y seña de 200.000,00 en transferencia: número 1,
+- [x] Crear la orden con entrega 2027-01-15 y seña de 200.000,00 en transferencia: número 1,
       etapa `confirmed`, un evento, un pago, `paid` "200000.00" y `balance` "300000.00".
-- [ ] Una segunda orden del mismo proyecto responde 409. Después de cancelar la primera, se puede
+- [x] Una segunda orden del mismo proyecto responde 409. Después de cancelar la primera, se puede
       crear otra (número 2).
-- [ ] `allowedTransitions('confirmed')` = `cutting`, `assembly`, `ready`, `delivered`,
+- [x] `allowedTransitions('confirmed')` = `cutting`, `assembly`, `ready`, `delivered`,
       `cancelled`; `allowedTransitions('assembly')` = `ready`, `delivered`, `cutting`, `cancelled`;
       `allowedTransitions('delivered')` = [].
-- [ ] Pasar de `cutting` a `confirmed` funciona; de `assembly` a `confirmed`, 400.
-- [ ] Entregar y deshacer vuelve a `ready` y borra el evento; deshacer hasta la creación responde
+- [x] Pasar de `cutting` a `confirmed` funciona; de `assembly` a `confirmed`, 400.
+- [x] Entregar y deshacer vuelve a `ready` y borra el evento; deshacer hasta la creación responde
       409 en el último intento.
-- [ ] Un pago de 300.000,01 responde 400; uno de 300.000,00 deja `balance` "0.00". Borrar ese pago
+- [x] Un pago de 300.000,01 responde 400; uno de 300.000,00 deja `balance` "0.00". Borrar ese pago
       vuelve el saldo a 300.000,00.
-- [ ] `dueState('2027-01-15', 'cutting', '2027-01-16')` = `overdue`; con `'2027-01-12'`, `soon`;
+- [x] `dueState('2027-01-15', 'cutting', '2027-01-16')` = `overdue`; con `'2027-01-12'`, `soon`;
       con `'2027-01-11'`, `ok`; con `'delivered'` y cualquier fecha, `closed`.
-- [ ] Anular el presupuesto emitido con la orden activa responde 409; con la orden cancelada, se
+- [x] Anular el presupuesto emitido con la orden activa responde 409; con la orden cancelada, se
       anula. Crear una orden desde un presupuesto anulado responde 400.
-- [ ] `furnitureKey` no cambia al mover un mueble (`posX`, `posZ`) y cambia al cambiar su ancho;
+- [x] `furnitureKey` no cambia al mover un mueble (`posX`, `posZ`) y cambia al cambiar su ancho;
       `furnitureChanged` lo refleja.
+
+### Notas de la implementación (A)
+
+- La rama es `feat/spec_012_parte_a_ordenes_de_produccion_datos_domin`, desde `develop`, y no
+  `feat/012-produccion`.
+- Ningún número ni fecha de los criterios cambió.
+- **D1, deshacer una cancelación:** la orden vuelve a estar activa, así que valen las reglas de la
+  creación. `POST …/status/undo` responde 409 si el proyecto tiene otra orden no cancelada o si el
+  presupuesto está anulado; en el resto de los casos funciona como dice la decisión 4.
+- La lista y el detalle suman `deliveredAt` (la fecha del evento de entrega; `null` si la orden no
+  está entregada), para las "entregadas de los últimos 30 días" del tablero de la parte B.
+- La huella de los muebles usa el mismo FNV-1a que `stockPlanKey`, que pasó a
+  `@core/hash`. `furnitureKey` se calcula sobre los muebles normalizados con el catálogo actual, con
+  las claves ordenadas (la base no conserva el orden del `Json`), y no incluye el nombre, el color ni
+  la posición.
+- Crear, cambiar una orden y anular un presupuesto bloquean la fila del proyecto (`FOR UPDATE`) y
+  vuelven a leer antes de decidir: así no quedan dos órdenes activas ni una orden activa sobre un
+  presupuesto anulado. `lockProject` pasó a `src/infrastructure/prisma/lock-project.ts` y lo usa
+  también el descuento de stock.
+- La fecha de cada evento es siempre posterior a la del anterior, para que "el último" sea uno solo.
+- La migración suma índices en `ProductionOrder.issuedQuoteId` y en `orderId` de los eventos y los
+  pagos.
+- `dueDate` y `paidAt` se guardan como medianoche UTC (`@db.Date`) y viajan como `YYYY-MM-DD`.
+
+Probado contra PostgreSQL 18 local en una base temporal (`carpenter_prod012`, creada con
+`prisma migrate deploy` y borrada al terminar) con la API compilada: los criterios se recorrieron por
+HTTP con los números de la spec (`allowedTransitions` y `dueState`, sobre el motor compilado), y
+borrar un proyecto con órdenes y pagos respondió 204.
 
 ## Parte B · Pantallas
 
