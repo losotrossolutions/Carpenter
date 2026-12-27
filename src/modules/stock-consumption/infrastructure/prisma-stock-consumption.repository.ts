@@ -2,6 +2,10 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { Offcut, Prisma } from '@prisma/client';
 import { liveStockFromRows } from '@core/stock';
 import type { LiveStock, StockConsumption, StockUndoPlan } from '@core/stock';
+import {
+  lockProject,
+  PROJECT_TRANSACTION_OPTIONS,
+} from '../../../infrastructure/prisma/lock-project';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import {
   EDGE_BANDING_ORDER,
@@ -15,17 +19,9 @@ import {
   StockConsumptionWrite,
 } from '../domain/stock-consumption.repository';
 
-const TRANSACTION_OPTIONS = { timeout: 30_000 };
-
 /** Throws (rolling the transaction back) if the row no longer has the value that was read. */
 function expectOne({ count }: Prisma.BatchPayload): void {
   if (count !== 1) throw new ConflictException('The stock changed, try again');
-}
-
-/** Locks the project row until the transaction ends and reads it. */
-async function lockProject(tx: Prisma.TransactionClient, id: string) {
-  await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Project" WHERE "id" = ${id} FOR UPDATE`);
-  return tx.project.findUnique({ where: { id } });
 }
 
 /** The catalog, in the order GET returns it, and the offcuts. */
@@ -140,7 +136,7 @@ export class PrismaStockConsumptionRepository extends StockConsumptionRepository
         data: { stockConsumption: consumption as unknown as Prisma.InputJsonValue },
       });
       return { consumption, createdOffcuts };
-    }, TRANSACTION_OPTIONS);
+    }, PROJECT_TRANSACTION_OPTIONS);
   }
 
   undo(
@@ -160,6 +156,6 @@ export class PrismaStockConsumptionRepository extends StockConsumptionRepository
         data: { stockConsumption: Prisma.DbNull },
       });
       return plan;
-    }, TRANSACTION_OPTIONS);
+    }, PROJECT_TRANSACTION_OPTIONS);
   }
 }

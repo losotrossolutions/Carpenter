@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { IssuedQuote } from '@prisma/client';
+import {
+  lockProject,
+  PROJECT_TRANSACTION_OPTIONS,
+} from '../../../infrastructure/prisma/lock-project';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import {
   CreateIssuedQuoteData,
@@ -49,11 +53,22 @@ export class PrismaIssuedQuoteRepository extends IssuedQuoteRepository {
     return this.prisma.issuedQuote.findUnique({ where: { id } });
   }
 
-  async voidIfActive(id: string): Promise<IssuedQuote | null> {
-    const { count } = await this.prisma.issuedQuote.updateMany({
-      where: { id, voidedAt: null },
-      data: { voidedAt: new Date() },
-    });
-    return count === 0 ? null : this.findById(id);
+  voidIfActive(id: string): Promise<IssuedQuote | 'blocked' | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const where = { id };
+      // Only to know which project to lock: orders are read once it is locked.
+      const found = await tx.issuedQuote.findUnique({ where });
+      if (!found) return null;
+      await lockProject(tx, found.projectId);
+      const order = await tx.productionOrder.findFirst({
+        where: { issuedQuoteId: id, status: { not: 'cancelled' } },
+      });
+      if (order) return 'blocked';
+      const { count } = await tx.issuedQuote.updateMany({
+        where: { id, voidedAt: null },
+        data: { voidedAt: new Date() },
+      });
+      return count === 0 ? null : tx.issuedQuote.findUnique({ where });
+    }, PROJECT_TRANSACTION_OPTIONS);
   }
 }

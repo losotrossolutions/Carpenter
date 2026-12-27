@@ -14,6 +14,7 @@ import { CatalogModule } from './modules/catalog/catalog.module';
 import { SupplierModule } from './modules/supplier/supplier.module';
 import { OffcutModule } from './modules/offcut/offcut.module';
 import { StockConsumptionModule } from './modules/stock-consumption/stock-consumption.module';
+import { ProductionOrderModule } from './modules/production-order/production-order.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { StockConsumptionModule } from './modules/stock-consumption/stock-consum
     SupplierModule,
     OffcutModule,
     StockConsumptionModule,
+    ProductionOrderModule,
   ],
 })
 export class AppModule {}

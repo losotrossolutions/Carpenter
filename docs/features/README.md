@@ -33,4 +33,4 @@ Nombre de archivo: `NNN-titulo-en-kebab-case.md`, numerado en orden de creación
 | 009 | [Imágenes en el presupuesto](009-imagenes-en-el-presupuesto.md) | Implementada |
 | 010 | [Pedido de materiales](010-pedido-de-materiales.md) | Implementada |
 | 011 | [Stock de placas y retazos](011-stock-de-placas-y-retazos.md) | Implementada |
-| 012 | [Órdenes de producción](012-ordenes-de-produccion.md) | Lista para implementar |
+| 012 | [Órdenes de producción](012-ordenes-de-produccion.md) | Parte A implementada; falta la parte B |

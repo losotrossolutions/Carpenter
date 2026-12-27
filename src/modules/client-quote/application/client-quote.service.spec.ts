@@ -60,6 +60,7 @@ function setup(options: SetupOptions = {}) {
     quoteDrawings = 'both',
   } = options;
   const issued: Record<string, unknown>[] = [];
+  const orders: { issuedQuoteId: string; status: string }[] = [];
   const issuedQuoteRepository = {
     create: jest.fn().mockImplementation((data: Record<string, any>) => {
       const number = issued.length + 1;
@@ -89,6 +90,9 @@ function setup(options: SetupOptions = {}) {
     voidIfActive: jest.fn().mockImplementation((id: string) => {
       const row: any = issued.find((r: any) => r.id === id);
       if (!row || row.voidedAt) return Promise.resolve(null);
+      if (orders.some((o) => o.issuedQuoteId === id && o.status !== 'cancelled')) {
+        return Promise.resolve('blocked');
+      }
       row.voidedAt = new Date();
       return Promise.resolve(row);
     }),
@@ -161,7 +165,7 @@ function setup(options: SetupOptions = {}) {
     businessProfileService as unknown as BusinessProfileService,
     prisma as unknown as PrismaService,
   );
-  return { service, state, issued, issuedQuoteRepository };
+  return { service, state, issued, orders, issuedQuoteRepository };
 }
 
 const EXTRA = { id: '44444444-4444-4444-8444-444444444444', description: 'Flete', amount: 1000 };
@@ -464,5 +468,15 @@ describe('ClientQuoteService.list, findOne y void', () => {
     expect(voided.voidedAt).toBeInstanceOf(Date);
     await expect(service.void(issued.id)).rejects.toBeInstanceOf(ConflictException);
     await expect(service.void(PROJECT_ID)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('con una orden activa responde 409 y con la orden cancelada anula', async () => {
+    const { service, orders } = setup();
+    const issued = await service.issue(PROJECT_ID);
+    const order = { issuedQuoteId: issued.id, status: 'confirmed' };
+    orders.push(order);
+    await expect(service.void(issued.id)).rejects.toBeInstanceOf(ConflictException);
+    order.status = 'cancelled';
+    expect((await service.void(issued.id)).voidedAt).toBeInstanceOf(Date);
   });
 });

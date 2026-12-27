@@ -100,6 +100,9 @@ export class ClientQuoteService {
 
   async void(id: string): Promise<IssuedQuote> {
     const voided = await this.issuedQuoteRepository.voidIfActive(id);
+    if (voided === 'blocked') {
+      throw new ConflictException(`IssuedQuote with id ${id} has an active production order`);
+    }
     if (voided) return voided;
     await this.findOne(id);
     throw new ConflictException(`IssuedQuote with id ${id} is already void`);

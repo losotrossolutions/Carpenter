@@ -439,6 +439,10 @@ describe('stockPlanKey', () => {
   };
   const original = clave(modules);
 
+  it('da la huella de siempre: los descuentos guardados la comparan', () => {
+    expect(original).toBe('cd260992');
+  });
+
   it('es la misma con la foto del descuento y si solo se mueve un mueble', () => {
     const { stock, edges, hardware } = plan();
     expect(clave(modules, { materials: stock, edges, hardware })).toBe(original);
